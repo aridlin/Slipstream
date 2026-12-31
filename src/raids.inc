@@ -1,0 +1,92 @@
+// All three airframes enter from beyond the convoy. They commit before
+// impact and fly off the far side instead of tracking a dodge indefinitely.
+void Game::specialistTick(Enemy &e) {
+    constexpr float dt = timestep;
+    const float t = e.age, s = e.side;
+    vec3 centre = p + vec3(0, .97f - .52f * slidePose, 0);
+    e.pos += wind * dt;
+    e.shot += wind * dt;
+    e.muzzle = max(0.f, e.muzzle - dt);
+    vec3 prev = e.pos;
+    const float lock = e.kind == Harrier ? 1.62f : 1.4f;
+    if (t < lock) {
+        e.aim = p + vec3(0, e.kind == Scythe ? 1.38f : 1.05f, 0);
+        // Keep the body on screen as it drops into the attack lane.
+        vec3 slot = e.aim + (e.kind == Harrier  ? vec3(s * 7, 8, -27)
+                             : e.kind == Scythe ? vec3(s * 3, .1f, -18)
+                                                : vec3(s * 12, 4, -12));
+        e.pos = glm::mix(e.start, slot, ease(t / lock));
+        e.bank = s * .62f * sinf(t * 3.141593f / lock);
+        e.pitch = -.2f * (1.f - t / lock);
+        e.yaw = atan2f(e.pos.x - e.aim.x, e.pos.z - e.aim.z);
+        e.duration = lock + (e.kind == Harrier ? .92f : 1.08f);
+        return;
+    }
+    const float u = t - lock;
+    e.locked = true;
+    if (e.kind == Harrier) {
+        // A brief flash fixes the sightline. Stay on that line and the
+        // cannon can still hit even if you've run toward the attacker.
+        if (u < .92f && u + dt >= .92f) {
+            vec3 dir = glm::normalize(e.aim - e.pos);
+            float along = glm::dot(dir, centre - e.pos);
+            if (along > 0 && along < 52 && glm::distance(centre, e.pos + dir * along) < 1.17f)
+                hitRunner(e);
+            e.muzzle = .15f;
+            flags |= Volley;
+        }
+        if (u > 1.08f) {
+            e.locked = false;
+            e.pos += vec3(-s * 31, 14, 24) * dt;
+            e.bank = s * .72f;
+            if (u > 2.65f)
+                e.hp = 0;
+        }
+    } else if (e.kind == Winch) {
+        // The tether loads sideways, never teleports the player or
+        // pulls a hand off a rail. Burst, shoot or let it tow a long jump.
+        if (u < 1.46f && e.pistol == 0 && ride < 0 && dashLeft <= 0 && glm::distance(p, e.pos) < 33.f) {
+            e.shot = centre;
+            e.volley = 1;
+            e.pos += dt * vec3(s * 3, 1, -7);
+            if (mantle < 0) {
+                velocity.x += s * dt * (floor < 0 ? 14.f : 28.f);
+                if (floor < 0)
+                    velocity.y += dt * 7.f;
+            }
+        } else {
+            if (!e.pistol) {
+                e.pistol = t;
+                flags |= Snap;
+            }
+            e.locked = false;
+            e.volley = 0;
+            e.pos += dt * vec3(s * 24, 9, -14);
+            e.bank = -s * .63f;
+            if (t - e.pistol > 1.75f)
+                e.hp = 0;
+        }
+    } else {
+        // Raster across the captured deck height. Swept test against
+        // Sova's stance, including crouch clearance and jump height.
+        e.pos += dt * vec3(-s * 3.5f, 0, 20);
+        e.yaw = 3.141593f - s * .173f;
+        e.bank = 0;
+        if (!e.pistol && abs(p.z - e.pos.z) < 1.25f && abs(p.x - e.pos.x) < 5.35f && e.pos.y > p.y + .04f &&
+            e.pos.y < p.y + eyeHeight() + .22f) {
+            hitRunner(e);
+            e.pistol = 1;
+        }
+        if (u > 1.22f) {
+            e.locked = false;
+            e.pos.y += (u - 1.22f) * dt * 13;
+            e.bank = s * .53f;
+        }
+        if (u > 2.75f)
+            e.hp = 0;
+    }
+    if (!e.locked && glm::length(e.pos - prev) > .001f) {
+        e.yaw = atan2f(prev.x - e.pos.x, prev.z - e.pos.z);
+        e.pitch = .28f;
+    }
+}

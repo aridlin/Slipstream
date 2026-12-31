@@ -3,10 +3,12 @@
 HERE := $(ROOT)/tooling/android
 NDK_BIN := $(ANDROID_NDK_HOME)/toolchains/llvm/prebuilt/linux-x86_64/bin
 GLUE := $(ANDROID_NDK_HOME)/sources/android/native_app_glue
-CC := $(NDK_BIN)/aarch64-linux-android26-clang
+ANDROID_ABI ?= arm64-v8a
+TRIPLET := $(if $(filter x86_64,$(ANDROID_ABI)),x86_64,aarch64)
+CC := $(NDK_BIN)/$(TRIPLET)-linux-android26-clang
 CXX := $(CC)++
 STRIP := $(NDK_BIN)/llvm-strip
-LIB := package/lib/arm64-v8a
+LIB := package/lib/$(ANDROID_ABI)
 CFLAGS := -O2 -fPIC -ffunction-sections -fdata-sections
 CXXFLAGS := $(CFLAGS) -fexceptions -frtti -fvisibility=hidden -fvisibility-inlines-hidden -MMD -MP
 FLAGS := -std=c++20 -DGL_GLEXT_PROTOTYPES=1 -DSDL_MAIN_HANDLED -I$(ROOT)/src -Iwork/banks \
@@ -48,12 +50,23 @@ $(LIB)/libslipstream.so: $(OBJECTS) prefix/lib/libSDL2.so prefix/lib/libpng16.a 
 	$(CXX) $(LINK) -Wl,-soname,libslipstream.so $^ -lz $(SYSTEM) -o $@
 	$(STRIP) --strip-unneeded $@
 
+# The 0.25.0 Rookfall release includes the bridge in its own sources.
+# Older checkouts still use the generated story patch. Distinct objects
+# prevent a previous build directory from mixing either pair of headers.
+ifneq ($(wildcard $(ROOK_ROOT)/src/black_sun.hpp),)
+ROOK_APP := $(ROOK_ROOT)/src/app.cpp
+ROOK_OBJ := obj/rook-integrated.o
+else
+ROOK_APP := story/app.cpp
+ROOK_OBJ := obj/rook.o
+
 story/app.cpp: $(ROOT)/tooling/story.py $(wildcard $(ROOT)/tooling/rookfall/*.hpp) $(ROOK_ROOT)/src/app.cpp $(wildcard $(ROOK_ROOT)/src/*.hpp) | story
 	python3 -B $< --generate-only $(ROOK_ROOT) $(ANDROID_OUT)/story
+endif
 
-obj/rook.o: story/app.cpp $(HERE)/native.mk | obj
-	$(CXX) $(CXXFLAGS) -std=c++17 -Istory -I$(ROOK_ROOT)/src -I$(ROOK_ROOT)/include -I$(GLUE) \
-	  -Iprefix/include -DROOK_BALANCE_BUILD='"story-android"' -DROOKFALL_VERSION='"0.24.0"' -c $< -o $@
+$(ROOK_OBJ): $(ROOK_APP) $(HERE)/native.mk | obj
+	$(CXX) $(CXXFLAGS) -std=c++17 -I$(dir $<) -I$(ROOK_ROOT)/src -I$(ROOK_ROOT)/include -I$(GLUE) \
+	  -Iprefix/include -DROOK_BALANCE_BUILD='"0.25.0-android"' -DROOKFALL_VERSION='"0.25.0"' -c $< -o $@
 
 obj/bridge.o: $(HERE)/bridge.cpp $(HERE)/native.mk | obj
 	$(CXX) $(CXXFLAGS) -std=c++17 -I$(GLUE) -c $< -o $@
@@ -61,7 +74,7 @@ obj/bridge.o: $(HERE)/bridge.cpp $(HERE)/native.mk | obj
 obj/glue.o: $(GLUE)/android_native_app_glue.c | obj
 	$(CC) $(CFLAGS) -I$(GLUE) -c $< -o $@
 
-$(LIB)/librookfall.so: obj/rook.o obj/bridge.o obj/glue.o $(AUDIO) | $(LIB)
+$(LIB)/librookfall.so: $(ROOK_OBJ) obj/bridge.o obj/glue.o $(AUDIO) | $(LIB)
 	$(CXX) $(LINK) -Wl,-soname,librookfall.so $^ $(SYSTEM) -laaudio -o $@
 	$(STRIP) --strip-unneeded $@
 

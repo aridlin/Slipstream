@@ -35,6 +35,13 @@ static void iconFor(SDL_Window *window) {
     SDL_FreeSurface(icon);
 }
 struct App {
+    // Cap presentation only. Physics and scrap consumption stay at 144 Hz.
+    int frameLimit() const {
+        int limit=hud.settings.limit();
+        if (world.opening<0 && world.room<0 && world.ending<0 && mode!=Mode::Running)
+            return 30;
+        return limit;
+    }
     Rewind rewind;
     Telemetry telemetry;
     float entryWipe = 0;
@@ -85,6 +92,9 @@ struct App {
 #else
         constexpr auto windowMode = SDL_WINDOW_RESIZABLE;
 #endif
+#ifdef __EMSCRIPTEN__
+        hud.pad.enabled = EM_ASM_INT({return matchMedia('(pointer:coarse)').matches;});
+#endif
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
         SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
         SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
@@ -121,7 +131,9 @@ struct App {
         if (!window)
             throw std::runtime_error(SDL_GetError());
         iconFor(window);
+#ifndef __EMSCRIPTEN__
         SDL_SetWindowMinimumSize(window, 880, 540);
+#endif
         gl = SDL_GL_CreateContext(window);
         if (!gl)
             throw std::runtime_error(SDL_GetError());
@@ -144,6 +156,12 @@ struct App {
                 scorePath = prefs + "times-30.txt";
                 logPath = prefs + "beacon-v1.txt";
                 themePath = prefs + "theme.txt";
+#ifdef __EMSCRIPTEN__
+                browserRestore(scorePath.c_str());
+                browserRestore(logPath.c_str());
+                browserRestore(themePath.c_str());
+                browserRestore((prefs + "bko-v1.save").c_str());
+#endif
                 loadTheme();
                 readProfile();
                 loadCheckpoint();
@@ -680,6 +698,17 @@ struct App {
                 continue;
             }
             if (e.type == SDL_MOUSEBUTTONDOWN) {
+#ifdef __EMSCRIPTEN__
+                // A browser can deliver pointer movement and the press in
+                // one animation frame. Resolve the new position first.
+                if (mode != Mode::Running && !hud.pad.enabled && world.h > 0) {
+                    int w, h;
+                    SDL_GetWindowSize(window, &w, &h);
+                    if (w > 0 && h > 0)
+                        hud.draw(game, world, mode, float(e.button.x) / w, float(e.button.y) / h,
+                                 muted, scores[key()]);
+                }
+#endif
                 if (mode == Mode::Running)
                     runKey(-int(e.button.button));
                 else if (mode == Mode::Paused && hud.hot == Retry && e.button.button == SDL_BUTTON_LEFT)
@@ -865,6 +894,7 @@ struct App {
             x = ww * hud.pad.cursor.x;
             y = hh * hud.pad.cursor.y;
         }
+        hud.history.begin(hud.settings.graph);
         world.render(game, w, h, tm, mode == Mode::Menu);
         hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted, scores[key()]);
         if (entryWipe > 0) {
@@ -878,6 +908,7 @@ struct App {
             }
             glDisable(GL_SCISSOR_TEST);
         }
+        hud.history.end();
         if (!path.empty())
             world.screenshot(path);
         SDL_GL_SwapWindow(window);
@@ -1422,6 +1453,9 @@ struct App {
             SDL_DestroyWindow(window);
     }
 };
+#ifdef __EMSCRIPTEN__
+#include "browser_main.inc"
+#else
 #ifdef __ANDROID__
 extern "C" int slipstream_main(int argc, char **argv) {
 #else
@@ -1494,17 +1528,29 @@ int main(int argc, char **argv) {
             a.verify(record);
         else {
             auto last = std::chrono::steady_clock::now();
+            double next = 0;
             while (a.running) {
                 auto current = std::chrono::steady_clock::now();
                 float dt = std::chrono::duration<float>(current - last).count();
                 last = current;
                 a.events();
+                if (SDL_GetWindowFlags(a.window) & SDL_WINDOW_MINIMIZED) {
+                    SDL_Delay(100);
+                    next=0;
+                    continue;
+                }
                 a.advance(dt);
                 a.frame();
-                if (SDL_GetWindowFlags(a.window) & SDL_WINDOW_MINIMIZED)
-                    SDL_Delay(80);
-                else if (a.mode != Mode::Running)
-                    SDL_Delay(6);
+                // Sleep against a cumulative clock so a blocking vsync or
+                // an over-budget frame never costs an extra refresh.
+                if (int cap=a.frameLimit()) {
+                    auto seconds=[] {return double(SDL_GetPerformanceCounter())/SDL_GetPerformanceFrequency();};
+                    double now=seconds(),period=1./cap;
+                    if(next==0||next<now-period||next>now+period) next=now-dt;
+                    next+=period;
+                    double slack=next-now;
+                    if(slack>.001)SDL_Delay(Uint32(slack*1000.));
+                }else next=0;
             }
         }
     } catch (const std::exception &e) {
@@ -1518,3 +1564,4 @@ int main(int argc, char **argv) {
     SDL_Quit();
     return result;
 }
+#endif

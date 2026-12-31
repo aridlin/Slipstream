@@ -1,4 +1,5 @@
 #include "flight.hpp"
+#include "formation.hpp"
 #include "vehicles.hpp"
 #include <random>
 
@@ -381,7 +382,8 @@ void Game::land(int id, float y) {
             chain = 0;
     }
     floor = id;
-    last = max(last, id);
+    // Either lane completes the same row. Keep floor on the actual support.
+    last = max(last, formation::rowEnd(fleet, id));
     p.y = y;
     velocity.y = 0;
     carry = {};
@@ -699,6 +701,9 @@ void Game::poseTick() {
 }
 void Game::tick(Input i) {
     poseTick();
+    rocketCarry = floor < 0 ? max(0.f,rocketCarry-timestep) : 0.f;
+    if (run.rotary && i.board && (run.scrap || run.belt))
+        i.hold = false;
     flags = 0;
     if (dead || won)
         return;
@@ -885,6 +890,13 @@ void Game::tick(Input i) {
             change -= along * min(0.f, glm::dot(change, along) + 2.f);
             mag = glm::length(change);
             acc = min(acc, 14.f);
+        }
+        if (!grounded && (rocketCarry > 0 || spinning)) {
+            const float pace = glm::length(h);
+            if (pace > .1f)
+                change -= h * (min(0.f,glm::dot(h,change))/(pace*pace));
+            mag = glm::length(change);
+            if (spinning) acc = min(acc, 7.f);
         }
         if (mag > .00001f)
             velocity += change * (min(mag, dt * acc) / mag);

@@ -128,16 +128,19 @@ def pose(t):
     reach=b(2.96,3.8)
     secure=b(4.10,5.47)
     drag=reach-secure
-    load=c((2.38,0),(2.81,.042),(3.68,.112),(3.96,.14),(4.33,.012),(4.66,.081),(5.4,.02),(5.68,.043),(6.08,-.005),(6.41,.138),(6.86,.165),(7.36,0),(8.85,0),(9.14,.074),(9.28,-.026),(9.65,0))
+    load=c((2.38,0),(2.81,.042),(3.68,.036),(3.96,.043),(4.33,.012),(4.66,.081),(5.4,.02),(5.68,.043),(6.08,-.005),(6.41,.138),(6.86,.165),(7.36,0),(8.85,0),(9.14,.074),(9.28,-.026),(9.65,0))
     hip=V((.049*drag+.036*cos(phase-.65)*speed-.075*impact,.918-load+hop-.382*impact+.057*tuck,.079*impact+.04*drag))
-    lean=c((2.42,.12),(2.87,.071),(3.82,.38),(4.09,.43),(4.415,-.035),(4.83,.19),(5.43,.095),(5.67,.152),(6.12,.025),(6.48,.37),(6.94,.52),(7.48,.347),(8.57,.246),(9.12,.31),(9.31,.064),(9.99,.43),(10.66,.19),(11.3,.114),(11.73,.91),(12.35,.17),(12.7,.24))
-    twist=c((2.43,-.11),(2.99,.04),(3.83,.337),(4.44,-.167),(5.5,.04),(6.29,-.54),(6.72,-.3),(7.01,0),(9.25,0),(9.82,.41),(10.41,.71),(11.18,.08),(11.76,-.24),(12.46,0))-.245*cos(phase-.24)*speed
+    lean=c((2.42,.12),(2.87,.071),(3.82,.186),(4.09,.196),(4.49,.082),(4.91,.094),(5.43,.095),(5.67,.152),(6.12,.025),(6.48,.37),(6.94,.52),(7.48,.347),(8.57,.246),(9.12,.31),(9.31,.064),(9.99,.43),(10.66,.19),(11.3,.114),(11.73,.91),(12.35,.17),(12.7,.24))
+    twist=c((2.43,-.11),(2.99,.04),(3.83,.16),(4.44,.109),(5.5,-.05),(6.29,-.54),(6.72,-.3),(7.01,0),(9.25,0),(9.82,.41),(10.41,.71),(11.18,.08),(11.76,-.24),(12.46,0))-.245*cos(phase-.24)*speed
     chest=hip+turn(twist*.28,V((.026*sin(phase)*speed+.048*drag,.473*cos(lean),-.473*sin(lean))))
     neck=chest+turn(twist*.55,V((0,.203,-.073-.052*lean)))
     headYaw=c((2.4,-.23),(2.72,-.05),(3.4,-.18),(3.92,-.15),(4.24,-.35),(4.72,-.24),(5.55,-.03),(5.99,-1.17),(6.38,-1.29),(6.79,-.116),(7.4,0),(9.25,0),(9.81,.94),(10.52,.68),(11.14,.06),(11.74,-.23),(12.46,.14))
     nod=c((2.45,-.03),(2.79,-.27),(3.93,-.33),(4.35,-.087),(5.44,-.52),(5.76,-.21),(6.15,.064),(6.95,-.10),(8.70,-.06),(9.12,-.294),(9.82,-.28),(10.84,-.544),(11.72,-.58),(12.32,.08),(12.71,-.031))
-    prop=V((.281,1.331,-.41)).lerp(chest+turn(twist,V((.11,-.122,-.176))),secure)
-    prop.y+=.24*sin(pi*secure)-.058*b(3.75,4.0)*(1-b(4,4.29))+.027*b(5.40,5.5)*(1-b(5.5,5.63))
+    # Lift clear of the socket before drawing the cylinder toward the vest.
+    dock=chest+turn(twist,V((.104,-.172,-.216)))
+    prop=V((.281,1.331,-.681)).lerp(dock,b(4.32,5.48))
+    prop.y+=.119*b(4.02,4.39)*(1-b(4.46,5.26))-.012*b(3.82,4.0)*(1-b(4,4.14))
+    prop.x+=.056*b(4.22,4.64)*(1-b(4.64,5.32))
     bones={'Root':root,'Hips':hip,'Chest':chest,'Head':neck,'Yb':prop,'Attitude':V((yaw,headYaw,nod))}
     for s,tag in [(-1,'.L'),(1,'.R')]:
         ankle,pitch=foot(t,s,yaw,root)
@@ -151,22 +154,33 @@ def pose(t):
         drive=s*cos(phase-.02)
         carry=V((s*.10,-.5,-.15))
         if s<0:carry+=V((-.13,.12,.17))*drag
-        pump=V((s*(.069-.101*drive),-.21+.231*drive+.121*drive**2,-.146-.35*drive))
+        # Shorter, low hand carriage. The elbows swing behind the hips.
+        # The forward wrist tops out below the sternum, thumb up.
+        pump=V((s*(.05-.10*drive),-.38+.104*drive+.046*drive**2,-.175-.278*drive))
         hand=shoulder+carry.lerp(pump,speed)
+        grip=b(2.88,3.73)*(1-b(5.52,6.16)) if s>0 else 0
         if s>0:
-            grip=b(2.94,3.825)*(1-b(5.52,6.12))
-            aim=prop+V((.079,.012,.104))
-            aim.y+=.138*sin(pi*reach)
-            hand=hand.lerp(aim,grip)
+            # Wrist stays in line with its forearm. Reach around the near side
+            # like a bottle, fingers spread until the heel of the palm seats.
+            aim=prop+V((.075+.031*sin(pi*grip),-.012,.010))
+            axis=(aim-shoulder).normalized()
+            dist=min(.706,(aim-shoulder).length)
+            along=(dist**2+.313**2-.396**2)/(2*dist)
+            lower=V((.35,-1,.21))
+            pole=(lower-axis*lower.dot(axis)).normalized()
+            joint=shoulder+along*axis+pole*math.sqrt(max(.00009,.313**2-along**2))
+            target=joint+.313*(aim-joint).normalized()
+            hand=hand.lerp(target,grip)
         else:
-            hand=hand.lerp(chest+V((-.155,-.175,-.25)),b(4.31,4.95)*(1-b(5.66,6.09)))
+            hand=hand.lerp(chest+V((-.103,-.24,-.247)),b(4.58,5.25)*(1-b(5.64,6.13)))
         hand=hand.lerp(shoulder+V((.48*s,-.073,-.293*s)),b(9.085,9.52)*(1-b(10.21,11.38)))
         hand=hand.lerp(shoulder+V((.54*s,.08,.134)),b(10.25,10.94)*(1-b(11.04,11.61)))
         hand=hand.lerp(V((s*.341,.151 if s<0 else .68,-.645 if s<0 else .171)),impact)
         if (hand-shoulder).length>.621:hand=shoulder+(hand-shoulder).normalized()*.621
         # Flare the elbow on the braking hand so its pole never crosses
         # the wrist during the three-point catch.
-        pole=V((s*(.47+.93*impact),-.75+.72*impact,.83))
+        pole=V((s*(.28+1.12*impact),-.65+.62*impact,1.22))
+        if grip>0:pole=pole.lerp(V((.35,-1,.21)),grip)
         elbow=legIK(shoulder,hand,pole,.313)
         bones.update({'Hip'+tag:thigh,'Knee'+tag:knee,'Ankle'+tag:ankle,
                       'Sole'+tag:ankle+rotate(pitch,V((0,0,-.214))),

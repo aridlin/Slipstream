@@ -9,8 +9,8 @@
 #include "telemetry.hpp"
 #include "flight.hpp"
 #include "savefile.hpp"
-#ifdef __ANDROID__
-// Slipstream's Android port runs offline. There is no outbox or upload thread.
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+// The Android and web ports run offline. There is no outbox or upload thread.
 struct Telemetry::State {};
 Telemetry::Telemetry() = default;
 Telemetry::~Telemetry() = default;

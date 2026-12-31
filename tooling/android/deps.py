@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Android ARM64 SDL, image, font and audio libraries outside the source tree."""
+"""Build Android SDL, image, font and audio libraries outside the source tree."""
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -48,10 +48,11 @@ def dependency(name):
         'freetype': ['FT_DISABLE_ZLIB=ON','FT_DISABLE_BZIP2=ON','FT_DISABLE_PNG=ON',
                      'FT_DISABLE_HARFBUZZ=ON','FT_DISABLE_BROTLI=ON'],
         'xz': ['XZ_TOOL_XZ=OFF','XZ_TOOL_XZDEC=OFF','XZ_TOOL_LZMADEC=OFF',
-               'XZ_TOOL_LZMAINFO=OFF',# Static aircraft decoders run before liblzma's constructors on
+               'XZ_TOOL_LZMAINFO=OFF',
+               # Static aircraft decoders run before liblzma's constructors on
                # Android, so use precomputed CRC tables instead of XZ_SMALL.
                'XZ_DOC=OFF','XZ_NLS=OFF','XZ_SMALL=OFF','XZ_ARM64_CRC32=OFF',
-               'XZ_EXTERNAL_SHA256=OFF'],
+               'XZ_CLMUL_CRC=OFF','XZ_EXTERNAL_SHA256=OFF'],
         'audio': []
     }
     log = build / f'{name}.log'
@@ -66,7 +67,7 @@ def dependency(name):
         try:
             run('cmake', '-S', source, '-B', output, '-G', 'Ninja',
                 '-DCMAKE_TOOLCHAIN_FILE=' + str(ndk / 'build/cmake/android.toolchain.cmake'),
-                '-DANDROID_ABI=arm64-v8a','-DANDROID_PLATFORM=android-26',
+                '-DANDROID_ABI=' + os.getenv('ANDROID_ABI', 'arm64-v8a'),'-DANDROID_PLATFORM=android-26',
                 '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON','-DCMAKE_BUILD_TYPE=Release',
                 '-DCMAKE_POLICY_VERSION_MINIMUM=3.5','-DCMAKE_POSITION_INDEPENDENT_CODE=ON',
                 '-DBUILD_SHARED_LIBS=OFF','-DBUILD_TESTING=OFF',

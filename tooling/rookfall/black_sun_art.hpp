@@ -53,7 +53,7 @@ static void centered(float x,float y,const char* text,float size,float width,int
 }
 static void face(Brush h,float now){
  const bool wink=page<=1||page==9||page==11;
- const bool listen=page==2||page==6||page==10||page==13;
+ const bool listen=page>0&&lines[page].who[0]!='A';
  const bool surprised=page==6||page==7||page==10;
  const float blink=ease(.10f,0,std::abs(fmodf(now+.7f,3.8f)-2.5f));
  // Bob cut, side locks and underpainting.
@@ -215,7 +215,19 @@ static void scene(){
   float n=i%4==0?4.f:1.55f;
   star({u*uw,v*uh*.69f+7},n*(accessibilityMode?1:1+.16f*sinf(now*3+i)),i%3?2:rose);
  }
- portrait(now,size*pop,{x,y});
+ // Reverse shot on Sova's interruptions. His rook faces out of the screen.
+ if(page>0&&lines[page].who[0]!='A'){
+  const float u=size*(accessibilityMode?1:1+.035f*std::sin(age*4)*std::exp(-age*3));
+  auto p=[&](float a,float b){return vec2(x,y)+vec2(a,b)*u;};
+  panel(p(-40,-39),p(40,-39),p(26,-15),p(-26,-15),2);
+  panel(p(-26,-16),p(26,-16),p(33,38),p(-33,38),2);
+  for(int s=-1;s<=1;s++)box(p(31*s-9,-57).x,p(0,-57).y,18*u,19*u,2);
+  box(p(-40,-44).x,p(0,-44).y,80*u,8*u,2);
+  box(p(-40,33).x,p(0,33).y,80*u,10*u,2);
+  box(p(-46,46).x,p(0,46).y,92*u,9*u,2);
+  box(p(-24,-4).x,p(0,-4).y,48*u,12*u,0);
+  for(float s:{-1.f,1.f})box(p(12*s-2,-2).x,p(0,-2).y,4*u,8*u,rose);
+ }else portrait(now,size*pop,{x,y});
  const float top=uh*.718f;
  box(0,top,uw,uh-top,0);
  const Beat& line=lines[page];

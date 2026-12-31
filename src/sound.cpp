@@ -124,6 +124,17 @@ struct ThreatVoice {
             layer.play(fpv, .34f * gain, pan + .13f, .61f + .3f * turn, index + 5);
             break;
         }
+        case Winch:
+            main.play(heli,.41f*gain,pan,e.locked?1.8f:1.28f,index);
+            layer.play(fpv,.24f*gain,pan,.51f,index+3);
+            break;
+        case Scythe:
+            main.play(jet,.55f*gain,pan,.95f+near*.66f,index);
+            break;
+        case Harrier:
+            main.play(kite,.4f*gain,pan,.58f,index);
+            layer.play(missile,(e.locked?.3f:.08f)*gain,pan,1.42f,index+1);
+            break;
         case Gunship:
             main.play(heli, .52f * gain, pan, spool * (.72f + .08f * near), index);
             layer.play(jet, .22f * gain, pan, spool * (.67f + .14f * near), index + 2);
@@ -487,7 +498,13 @@ void Sound::battle(const Game &game) {
             for (const auto &e : game.foes)
                 if (e.hp && e.kind == Gunship && e.volley)
                     pan = bearing(game, e.pos);
-            mixer->hit(nailer, .22f, 1.31f, pan);
+            if(game.inCabin()){
+                mixer->hit(crack,.55f,1.18f,.09f);
+                mixer->hit(boom,.28f,1.83f,.08f,.013f);
+            } else if(game.spinning) {
+                mixer->hit(nailer,.24f,1.55f,-.28f);
+                if(game.rotaryClock%3==1)mixer->hit(boom,.145f,1.89f,-.28f);
+            } else mixer->hit(nailer, .22f, 1.31f, pan);
             mixer->hit(crack, .16f, .88f, pan, .041f);
         }
         if (flags & Snap)

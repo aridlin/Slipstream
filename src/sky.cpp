@@ -195,15 +195,65 @@ GLuint makeClouds() {
 const char *vert = R"GLSL(#version 330 core
 uniform mat4 unproject;
 out vec3 ray;
+out vec2 uv;
 void main(){
     vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1);
     vec2 ndc=p*2.-1.;
-    gl_Position=vec4(ndc,0.,1.);
+    uv=p;
+    gl_Position=vec4(ndc,1.,1.);
     ray=(unproject*vec4(ndc,0.,1.)).xyz;
 }
 )GLSL";
 
+// Integrate only the low-frequency light and opacity of the cloud deck
+// at half linear resolution. Mountains, sun, wisps and print stay at
+// display resolution. The second pair of channels preserves smooth fades.
+const char *volume = R"GLSL(#version 330 core
+uniform sampler3D cloudMap;
+uniform vec3 eye;
+uniform bool softSky,fullPrint;
+in vec3 ray;
+out vec4 color;
+void main(){
+    vec3 v=normalize(ray);
+    float down=-v.y;
+    float top=32.+eye.y;
+    if(down>max(.035,top/620.)){
+        float trans=1.,lum=0.;
+        // The unprinted modes use smaller steps to avoid horizontal
+        // bands at grazing angles. Correct opacity for the sample count.
+        int steps=fullPrint?32:(softSky||down<.21)?64:48;
+        float stepSize=1./float(steps);
+        for(int i=0;i<steps;i++){
+            float depth=(float(i)+.5)*stepSize;
+            float t=(top+depth*52.)/down;
+            if(t>620.||trans<.025)break;
+            vec2 pos=eye.xz+v.xz*t;
+            pos.x+=22.*sin(pos.y*.0082);
+            vec2 cell=textureLod(cloudMap,vec3(pos/480.,depth),0.).rg;
+            // The strongest possible wisp cannot push a thinner voxel
+            // above the opacity threshold. Skip its second 3D lookup.
+            if(cell.r<.0164)continue;
+            float wisps=textureLod(cloudMap,vec3(pos.yx/87.,.61+.28*depth),0.).r;
+            float a=clamp(cell.r*(.82+.58*wisps)-.023,0.,1.)*(1.-smoothstep(325.,620.,t))*.49;
+            if(steps==64)a=1.-sqrt(1.-a);
+            else if(!fullPrint)a=(2./3.)*a/(1.-.20*a);
+            float light=cell.g;
+            if(!fullPrint&&!softSky)light+=.106*(wisps-.42)*smoothstep(.15,.55,down);
+            lum+=a*trans*light;
+            trans*=1.-a;
+        }
+        vec2 value=clamp(vec2(lum,1.-trans),0.,1.)*255.;
+        color=vec4(floor(value)/255.,fract(value));
+    }else{
+        color=vec4(0.);
+    }
+}
+)GLSL";
+
 const char *frag = R"GLSL(#version 330 core
+in vec2 uv;
+uniform sampler2D deckLight;
 uniform sampler2D plates;
 uniform sampler2DArray ridges;
 uniform sampler3D cloudMap;
@@ -257,9 +307,9 @@ void main(){
         // Thin high cirrus cross the face of the sun independently of
         // the much faster deck of clouds under the player's feet.
         if(!fullPrint&&y>.012&&y<.56){
-            vec2 uv=vec2(angle+.000006*eye.z,y*1.63+.061*v.x);
-            float veil=textureLod(cloudMap,vec3(uv,.48),0.).r;
-            veil*=textureLod(cloudMap,vec3(uv*2.+.325,.53),0.).r;
+            vec2 cirrus=vec2(angle+.000006*eye.z,y*1.63+.061*v.x);
+            float veil=textureLod(cloudMap,vec3(cirrus,.48),0.).r;
+            veil*=textureLod(cloudMap,vec3(cirrus*2.+.325,.53),0.).r;
             float amount=veil*smoothstep(.012,.14,y)*(1.-smoothstep(.31,.56,y));
             gray=mix(gray,.985,amount*.41);
         }
@@ -270,7 +320,7 @@ void main(){
     float footprint=max(length(dFdx(v)),length(dFdy(v)));
     float lod=log2(max(.001,footprint*1140.))+(softSky?.96:-.38);
     float h=(y+.40)*1.5;
-    if(h<1.){
+    if(h<1.&&y>(fullPrint?-.331:-.40)){
         for(int i=0;i<3;i++){
             float stride=i==0?.23:i==1?.72:1.55;
             float pan=angle+drift*v.x*stride;
@@ -308,27 +358,9 @@ void main(){
             float cover=textureLod(cloudMap,vec3(ground.yx/367.,.44),0.).r;
             gray=mix(gray,.52+.32*bank.g,(.55*bank.r+.19*cover)*smoothstep(.20,.60,down));
         }
-        float trans=1.,lum=0.;
-        // The unprinted modes use smaller steps to avoid horizontal
-        // bands at grazing angles. Correct opacity for the sample count.
-        int steps=fullPrint?32:(softSky||down<.21)?64:48;
-        float stepSize=1./float(steps);
-        for(int i=0;i<steps;i++){
-            float depth=(float(i)+.5)*stepSize;
-            float t=(top+depth*52.)/down;
-            if(t>620.||trans<.025)break;
-            vec2 pos=eye.xz+v.xz*t;
-            pos.x+=22.*sin(pos.y*.0082);
-            vec2 cell=textureLod(cloudMap,vec3(pos/480.,depth),0.).rg;
-            float wisps=textureLod(cloudMap,vec3(pos.yx/87.,.61+.28*depth),0.).r;
-            float a=clamp(cell.r*(.82+.58*wisps)-.023,0.,1.)*(1.-smoothstep(325.,620.,t))*.49;
-            if(steps==64)a=1.-sqrt(1.-a);
-            else if(!fullPrint)a=(2./3.)*a/(1.-.20*a);
-            float light=cell.g;
-            if(!fullPrint&&!softSky)light+=.106*(wisps-.42)*smoothstep(.15,.55,down);
-            lum+=a*trans*light;
-            trans*=1.-a;
-        }
+        vec4 packedLight=textureLod(deckLight,uv,0.);
+        vec2 light=packedLight.xy+packedLight.zw/255.;
+        float trans=1.-light.y,lum=light.x;
         if(trans<.96){
             float value=mix(lum/(1.-trans),.89,1.-smoothstep(.09,.28,down));
             float coverage=smoothstep(.11,.40,1.-trans);
@@ -365,8 +397,9 @@ GLuint compile(GLenum type, const char *text) {
 }
 } // namespace
 
-void Sky::init() {
-    GLuint vs = compile(GL_VERTEX_SHADER, vert), fs = compile(GL_FRAGMENT_SHADER, frag);
+static GLuint linkSky(const char *fragment) {
+    GLuint shader;
+    GLuint vs = compile(GL_VERTEX_SHADER, vert), fs = compile(GL_FRAGMENT_SHADER, fragment);
     shader = glCreateProgram();
     glAttachShader(shader, vs);
     glAttachShader(shader, fs);
@@ -380,7 +413,18 @@ void Sky::init() {
         glGetProgramInfoLog(shader, sizeof(err), nullptr, err);
         throw std::runtime_error(std::string("Sky link failed: ") + err);
     }
+    return shader;
+}
+
+void Sky::init() {
+    volumeProgram = linkSky(volume);
+    glUseProgram(volumeProgram);
+    glUniform1i(glGetUniformLocation(volumeProgram, "cloudMap"), 2);
+    glGenFramebuffers(1, &lightBuffer);
+    glGenTextures(1, &lightMap);
+    shader = linkSky(frag);
     glUseProgram(shader);
+    glUniform1i(glGetUniformLocation(shader, "deckLight"), 3);
     glUniform1i(glGetUniformLocation(shader, "plates"), 0);
     glUniform1i(glGetUniformLocation(shader, "ridges"), 1);
     glUniform1i(glGetUniformLocation(shader, "cloudMap"), 2);
@@ -394,15 +438,58 @@ void Sky::init() {
     glUseProgram(0);
 }
 
+void Sky::prepare(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition, float travel, int w, int h) {
+    const int width = (w + 1) / 2, height = (h + 1) / 2;
+    glBindFramebuffer(GL_FRAMEBUFFER, lightBuffer);
+    if (lightWidth != width || lightHeight != height) {
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, lightMap);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, lightMap, 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            throw std::runtime_error("Cloud lighting target unavailable");
+        glBindTexture(GL_TEXTURE_2D, 0);
+        lightWidth = width;
+        lightHeight = height;
+    }
+    glViewport(0, 0, width, height);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(volumeProgram);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_3D, clouds);
+    glActiveTexture(GL_TEXTURE0);
+    const auto unproject = glm::inverse(glm::translate(viewProjection, cameraPosition));
+    auto loc = [&](const char *n) { return glGetUniformLocation(volumeProgram, n); };
+    glUniformMatrix4fv(loc("unproject"), 1, GL_FALSE, glm::value_ptr(unproject));
+    glUniform1i(loc("softSky"), smooth());
+    glUniform1i(loc("fullPrint"), mode == Halftone);
+    glUniform3f(loc("eye"), cameraPosition.x, 24.f * std::tanh(cameraPosition.y / 24.f), -travel);
+    glBindVertexArray(vao);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glBindVertexArray(0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 void Sky::draw(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition, float travel, bool menu,
                int w, int h, GLuint atlas) {
     const glm::mat4 rotation = glm::translate(viewProjection, cameraPosition);
     const auto unproject = glm::inverse(rotation);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
-    glDisable(GL_DEPTH_TEST);
+    // The full-screen quad sits on the far plane. Early depth testing
+    // leaves opaque aircraft, shop interiors and their materials alone.
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
     glDepthMask(GL_FALSE);
     glUseProgram(shader);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, lightMap);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_3D, clouds);
     glActiveTexture(GL_TEXTURE1);
@@ -422,6 +509,8 @@ void Sky::draw(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition,
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glBindVertexArray(0);
     glUseProgram(0);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, 0);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_3D, 0);
     glActiveTexture(GL_TEXTURE1);

@@ -1,0 +1,75 @@
+#include <emscripten/html5.h>
+
+// Drive the same simulation from the browser's compositor. The game must
+// outlive main(), so callbacks never reference an unwound stack frame.
+namespace {
+struct Browser {
+    App app;
+    double previous = 0, deadline=0;
+};
+void reportError(const char *error) {
+    std::cerr << "Slipstream: " << error << "\n";
+    EM_ASM({Module['showError'](UTF8ToString($0));}, error);
+}
+EM_BOOL drawFrame(double now, void *data) {
+    auto &browser = *static_cast<Browser *>(data);
+    auto &game = browser.app;
+    float delta = browser.previous ? float((now - browser.previous) / 1000.) : 0;
+    if(int limit=game.frameLimit()) {
+        if (browser.deadline>now+.5 && browser.deadline<now+40.)return EM_TRUE;
+        browser.deadline=std::max(browser.deadline,now-1000./limit)+1000./limit;
+        if(browser.deadline<=now)browser.deadline=now+1000./limit;
+    }else browser.deadline=0;
+    browser.previous = now;
+    try {
+        game.events();
+        if (!game.running) {
+            SDL_Quit();
+            EM_ASM({Module['leave']();});
+            return EM_FALSE;
+        }
+        game.advance(std::clamp(delta, 0.f, .1f));
+        game.frame();
+        EM_ASM({
+            const canvas = Module['canvas'];
+            canvas.dataset.phase = $0 ? 'room' : $1 ? 'opening' : $2 ? 'ending' :
+                $3 ? 'flight' : $4 ? 'menu' : 'hold';
+            document.getElementById('wait').hidden = true;
+        }, game.world.room >= 0, game.world.opening >= 0, game.world.ending >= 0,
+            game.mode == Mode::Running, game.mode == Mode::Menu);
+        return EM_TRUE;
+    } catch (const std::exception &e) {
+        reportError(e.what());
+        return EM_FALSE;
+    }
+}
+} // namespace
+
+int main(int argc, char **argv) {
+    static Browser browser;
+    auto &game = browser.app;
+    try {
+        bool story = false, reveal = false;
+        for (int i = 1; i < argc; ++i) {
+            std::string arg(argv[i]);
+            if (arg == "--story")
+                story = true;
+            if (arg == "--black-sun")
+                story = reveal = true;
+            if (arg == "--preview")
+                game.preview = true;
+        }
+        game.init(game.seeds(), 1, false, story);
+        if (story) {
+            game.act(game.hud.hasSave ? ContinueRun : Play);
+            game.entryWipe = .45f;
+        }
+        if (reveal)
+            game.blackSun();
+        emscripten_request_animation_frame_loop(drawFrame, &browser);
+        return 0;
+    } catch (const std::exception &e) {
+        reportError(e.what());
+        return 1;
+    }
+}

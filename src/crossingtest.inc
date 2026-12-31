@@ -10,8 +10,11 @@ void verifyCrossing() {
         previous.keys[Settings::Jump] = SDLK_BACKQUOTE;
         previous.keys[Settings::Board] = SDLK_SPACE;
         std::stringstream config;
+        previous.graph = true;
+        previous.limitIndex = 3;
         previous.write(config);
         restored.read(config);
+        require(restored.graph && restored.limit() == 120, "Frame options lost");
         require(restored.keys[Settings::Board] == SDLK_SPACE &&
                     restored.keys[Settings::Jump] == Settings::defaults[Settings::Board],
                 "Backtick migration failed");
@@ -26,6 +29,66 @@ void verifyCrossing() {
             keydown(key);
         keydown(SDLK_RETURN);
     };
+    {
+        cmd("gunship");
+        require(game.foes[0].kind == Gunship && game.foes[0].hp && hud.console.practice, "Gunship exercise");
+        keydown(SDLK_F3);
+        for (int n = 0; n < 12; ++n) {
+            advance(.02f);
+            frame();
+        }
+        frame("work/performance.png");
+        require(hud.history.used && glGetError() == GL_NO_ERROR, "Frame graph");
+        keydown(SDLK_F3);
+        cmd("exit");
+        for (int kind = Harrier; kind <= Scythe; ++kind) {
+            cmd("flight 9");
+            game.trigger = 99;
+            game.pitch = .03f;
+            auto &e = *game.spawn(kind, 1.f, 4);
+            for (int j = 0; j < 238; ++j)
+                game.step({});
+            frame(std::string("work/") + e.name() + ".png");
+            require(glGetError() == GL_NO_ERROR, "Attack render");
+            cmd("exit");
+        }
+        // Enter through a real grab. The camera, fire and escape use live input.
+        cmd("flight 12");
+        game.trigger = 99;
+        game.p.y += 7;
+        game.floor = -1;
+        game.started = true;
+        auto &heli = *game.spawn(Gunship, 1.f, 4);
+        heli.pos = game.p + vec3(1.7f, 1.52f, -3.6f);
+        Input hand;
+        hand.grab = true;
+        game.step(hand);
+        require(game.inCabin(), "Cabin grip");
+        for (int n = 0; n < 75; ++n)
+            game.step({});
+        frame("work/gunship-cabin.png");
+        Input fire;
+        fire.fire = true;
+        for (int n = 0; n < 60 && heli.pilot; ++n)
+            game.step(fire);
+        require(!heli.pilot, "Pilot aim");
+        Input tear;
+        tear.board = true;
+        for (int n = 0; n < 38; ++n)
+            game.step(tear);
+        frame("work/gunship-pull.png");
+        for (int n = 0; n < 28; ++n)
+            game.step(tear);
+        require(heli.stolen && game.run.rotary, "Cannon extraction");
+        Input escape;
+        escape.jump = true;
+        game.step(escape);
+        for (int n = 0; n < 26; ++n)
+            game.step(tear);
+        require(game.ride == -1 && game.spinning, "Bailout");
+        frame("work/gunship-boost.png");
+        cmd("exit");
+    }
     cmd("help");
     require(hud.console.help && hud.console.open, "Console did not open");
     frame("work/console.png");

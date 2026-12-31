@@ -2,14 +2,17 @@
 // side door and a gunner on the running board. +X faces out of the bay.
 // Mirror this equipment as a unit for port vs starboard approaches.
 struct GunshipArt : market::Sculpture {
-    Mesh bay, helmet, cannon, barrels, lamps;
+    Mesh bay, helmet, cannon, barrels, lamps, gunner, interior, legs, officer, sidearm, flash;
     using Ink = market::Ink;
     static constexpr Ink ink{0}, light{3}, signal{2}, oxide{1.05f, .36f}, metal{.51f, .49f, 5},
         shell{2.94f, .52f, 5}, twill{2.25f, .42f, 4};
     GunshipArt() {
         cabin();
-        crew();
         flush(bay);
+        crew();
+        flush(gunner);
+        cockpit();
+        aviator();
         // Two locking lights on the door brow illuminate before a burst.
         for (float z : {-.98f, .62f}) {
             rod({1.636f, .841f, z}, {1.691f, .841f, z}, .12f, .09f, signal, 12);
@@ -136,6 +139,123 @@ struct GunshipArt : market::Sculpture {
         rod({.15f, -.087f, .118f}, {.045f, -.011f, .24f}, .025f, .023f, ink);
         box({.038f, .219f, 0}, {.184f, .049f, .073f}, ink);
     }
+    // With the player aboard, open windscreen bays look directly into the
+    // level. The sliding door and pintle are on the side they climbed in on.
+    void cockpit() {
+        box({0, -.965f, 0}, {2.92f, .176f, 4.7f}, metal);
+        box({0, 1.228f, 0}, {2.95f, .202f, 4.7f}, ink);
+        box({0, 0, 2.284f}, {2.93f, 2.24f, .146f}, metal);
+        for (float s : {-1.f, 1.f}) {
+            float x = 1.41f * s;
+            // Pitched A-pillars, sills, overhead grab rails and two hoops.
+            vec3 c = {.912f * s, -.31f, -3.14f}, b = {.883f * s, .897f, -2.36f};
+            rod(c, b, .116f, .088f, ink);
+            rod(b, {x, 1.09f, -1.47f}, .093f, .122f, metal);
+            rod(c, {x, -.4f, -1.47f}, .153f, .16f, metal);
+            panel({x, -.84f, -1.46f}, {x, -.35f, -1.46f}, c, {.87f * s, -.84f, -3.14f}, ink);
+            rod({x, -.49f, -1.49f}, {x, -.49f, 2.18f}, .121f, .121f, ink);
+            rod({x, 1.03f, -1.49f}, {x, 1.03f, 2.18f}, .139f, .139f, metal);
+            rod({1.12f * s, .946f, -1.18f}, {1.12f * s, .946f, 1.6f}, .035f, .035f, shell);
+            for (float z : {-1.42f, 1.77f}) {
+                rod({x, -.936f, z}, {x, .67f, z}, .132f, .121f, metal);
+                rod({x, .67f, z}, {.98f * s, 1.085f, z}, .12f, .134f, metal);
+                rod({1.287f * s, -.51f, z}, {1.287f * s, .644f, z}, .046f, .046f, shell);
+                for (int i = 0; i < 4; i++) {
+                    float y = i * .175f - .31f;
+                    rod({1.287f * s, y, z}, {1.287f * s, y + .076f, z}, .049f, .049f, signal);
+                }
+            }
+            box({x, -.69f, .28f}, {.145f, .39f, 3.54f}, metal);
+            box({.76f * s, -.87f, .11f}, {.067f, .05f, 4.32f}, shell);
+            for (int i = 0; i < 13; i++)
+                box({.76f * s, -.842f, -1.92f + .32f * i}, {.054f, .01f, .174f}, ink);
+            // Overhead utility lamps in armoured troughs.
+            box({.656f * s, 1.09f, -.21f}, {.24f, .13f, 2.59f}, metal);
+            for (int i = 0; i < 4; i++)
+                box({.656f * s, 1.021f, -1.09f + .619f * i}, {.105f, .018f, .529f}, i == 0 ? signal : light);
+            // Flight instruments below the windshield with contrasting needles.
+            for (int i = 0; i < 3; i++) {
+                vec3 p = {s * (.225f + .264f * i), -.204f, -2.72f};
+                rod(p, p + vec3(0, 0, .033f), .117f, .114f, metal, 12);
+                rod(p, p + vec3(0, 0, .043f), .097f, .097f, ink, 12);
+                p.z += .049f;
+                rod(p, p + vec3(.039f * (i - 1) * s, .065f, 0), .014f, .009f, light);
+                rod(p, p + vec3(0, 0, .01f), .019f, .019f, signal);
+            }
+            // Seat bolsters and harness spool.
+            rod({s * .249f, -.521f, -2.035f}, {s * .249f, .166f, -2.167f}, .095f, .075f, metal);
+            box({s * .257f, -.432f, -1.824f}, {.083f, .097f, .465f}, shell);
+        }
+        box({0, -.49f, -2.969f}, {1.89f, .728f, .504f}, metal);
+        rod({-.928f, -.095f, -2.732f}, {.928f, -.095f, -2.732f}, .062f, .062f, ink);
+        rod({0, -.13f, -3.14f}, {0, .897f, -2.36f}, .038f, .04f, ink);
+        rod({-.97f, .897f, -2.36f}, {.97f, .897f, -2.36f}, .107f, .104f, ink);
+        panel({-1.44f, 1.145f, -2.22f}, {1.44f, 1.145f, -2.22f}, {.93f, .897f, -2.36f},
+              {-.93f, .897f, -2.36f}, metal);
+        for (float z : {-1.42f, 1.77f})
+            rod({-1.11f, 1.079f, z}, {1.11f, 1.079f, z}, .091f, .091f, metal);
+        box({0, -.716f, -1.873f}, {.49f, .31f, .487f}, ink);
+        box({0, -.554f, -1.836f}, {.609f, .134f, .655f}, metal);
+        // Pintle, locking fork and feed box remain after dismount.
+        rod({1.23f, -.924f, -.24f}, {1.3f, -.12f, -.24f}, .083f, .055f, metal);
+        rod({1.294f, -.295f, -.24f}, {1.308f, -.154f, -.24f}, .083f, .076f, signal);
+        for (float z : {-.41f, -.07f})
+            rod({1.305f, -.171f, -.24f}, {1.3f, .032f, z}, .057f, .032f, ink);
+        box({1.235f, -.52f, .285f}, {.36f, .457f, .525f}, metal);
+        box({1.231f, -.359f, .29f}, {.39f, .066f, .557f}, signal);
+        flush(interior);
+    }
+    void aviator() {
+        // The officer is twisting around in the seat. The hips stay put as
+        // the upper body recoils and slumps over the armrest.
+        for (float s : {-1.f, 1.f}) {
+            vec3 knee = {s * .209f, -.389f, -2.204f};
+            rod({s * .148f, -.419f, -1.791f}, knee, .132f, .121f, twill);
+            rod(knee, {s * .215f, -.758f, -2.293f}, .11f, .079f, metal);
+            oval({s * .207f, -.773f, -2.38f}, {.1f, .086f, .162f}, ink);
+        }
+        flush(legs);
+        loft({0, 0, 0},
+             {{-.495f, 0, 0},
+              {-.436f, .234f, .168f},
+              {-.295f, .192f, .174f},
+              {-.032f, .281f, .199f},
+              {.088f, .244f, .173f},
+              {.147f, .112f, .118f}},
+             metal);
+        rod({0, .087f, 0}, {0, .322f, 0}, .133f, .126f, ink);
+        for (float s : {-1.f, 1.f}) {
+            oval({s * .265f, .012f, 0}, {.129f, .141f, .127f}, twill);
+            rod({s * .185f, .074f, .112f}, {s * .081f, -.292f, .173f}, .043f, .039f, shell);
+            box({s * .153f, -.069f, .169f}, {.109f, .074f, .069f}, signal);
+        }
+        box({0, -.275f, .184f}, {.202f, .097f, .052f}, ink);
+        box({0, -.275f, .211f}, {.089f, .068f, .011f}, shell);
+        // One arm braces, the other presents a short sidearm past the visor.
+        rod({.266f, .034f, 0}, {.4f, -.242f, -.083f}, .115f, .081f, twill);
+        rod({.4f, -.24f, -.083f}, {.287f, -.343f, .136f}, .085f, .059f, shell);
+        oval({.282f, -.356f, .124f}, {.082f, .069f, .087f}, ink);
+        rod({-.254f, .041f, 0}, {-.352f, -.011f, .246f}, .114f, .081f, twill);
+        rod({-.352f, -.011f, .246f}, {-.218f, .116f, .48f}, .091f, .062f, shell);
+        rod({-.254f, .086f, .416f}, {-.224f, .112f, .477f}, .079f, .069f, signal);
+        oval({-.202f, .142f, .536f}, {.073f, .077f, .094f}, metal);
+        for (int i = 0; i < 3; i++)
+            rod({-.217f, .11f + .028f * i, .618f}, {-.16f, .11f + .028f * i, .597f}, .017f, .015f, ink);
+        flush(officer);
+        rod({0, -.154f, -.033f}, {0, 0, 0}, .032f, .047f, ink, 6);
+        box({0, 0, .042f}, {.077f, .072f, .261f}, shell);
+        box({0, .044f, .137f}, {.016f, .026f, .023f}, signal);
+        rod({0, 0, .149f}, {0, 0, .191f}, .032f, .031f, metal, 10);
+        rod({0, 0, .189f}, {0, 0, .194f}, .019f, .019f, ink, 10);
+        flush(sidearm);
+        for (int i = 0; i < 9; i++) {
+            float a = i * market::tau / 9;
+            vec3 d = {cosf(a), sinf(a), 0}, w = {-d.y * .042f, d.x * .042f, 0};
+            tri(-w, w, d * (i % 2 ? .28f : .146f) + vec3(0, 0, .157f), signal);
+            tri(-w, w, d * .101f + vec3(0, 0, .196f), light);
+        }
+        flush(flash);
+    }
     void weapon() {
         // Receiver and cradle stay fixed while six tubes and their collars spin.
         rod({0, 0, -.135f}, {0, 0, .315f}, .167f, .15f, metal, 12);
@@ -162,11 +282,50 @@ GunshipArt &gunship() {
     return art;
 }
 
+void drawGunshipInterior(Renderer &r, const Enemy &e, const mat4 &base, float t) {
+    auto &art = gunship();
+    const mat4 kit = glm::scale(base, {e.side > 0 ? -1.f : 1.f, 1, 1});
+    r.draw(art.interior, kit);
+    if (!e.stolen) {
+        mat4 mount = kit * T({1.3f, 0, -.24f}) * Y(1.91f) * X(.104f);
+        r.draw(art.cannon, mount);
+        r.draw(art.barrels, mount * Z(-e.volley * 34.f));
+    }
+    // Rolling the whole helicopter also rolls the rail and the horizon.
+    // Keep the seat and boots locked while the pilot twists at the hips.
+    r.draw(art.legs, base);
+    const bool alive = e.pilot > 0;
+    const float fall = alive ? 0 : e.fall;
+    const float down = ease(fall / .53f);
+    const float kick = alive ? sat(e.muzzle / .091f) : 0;
+    const float flinch = sat(e.hit / .123f);
+    mat4 body = base * T({0, -.414f, -1.768f}) * Z(.023f * sinf(t * 3.f) - .086f * flinch + down * 1.287f) *
+                X(.187f + .012f * sinf(4.f * t) - kick * .073f + down * .45f) * T({0, .414f, 0});
+    r.draw(art.officer, body);
+    r.draw(art.helmet,
+           body * T({0, .312f, .015f}) * X(-.226f + down * .711f) * Y(-1.571f + .025f * sinf(t * 4.2f)));
+    // A loose sidearm spins away from the collapsing left arm, then bounces
+    // on the deck. Work in aircraft space so it travels with the crash.
+    mat4 pistol = body * T({-.2f, .215f, .516f}) * Y(.109f) * X(-.247f - .179f * kick);
+    if (!alive) {
+        float u = sat(fall / .453f), bounce = sat((fall - .453f) / .183f);
+        vec3 p = {-.2f - .49f * u, .102f - .899f * u * u + .093f * sinf(bounce * 3.14159f),
+                  -1.136f + .605f * u + .109f * bounce};
+        pistol = base * T(p) * Y(.109f + u * 2.7f) * Z(u * 4.712f) * X(-.06f);
+    }
+    r.draw(art.sidearm, pistol);
+    if (kick > 0)
+        r.draw(art.flash, glm::scale(pistol * T({0, 0, .197f}) * Z(t * 19), vec3(sqrtf(kick))));
+}
+
 void drawGunship(Renderer &r, const Enemy &e, const mat4 &base, float t) {
     auto &art = gunship();
     const mat4 kit = glm::scale(base, {e.side > 0 ? -1.f : 1.f, 1, 1});
     r.rotorcraft(base, t);
     r.draw(art.bay, kit);
+    if (e.stolen)
+        return;
+    r.draw(art.gunner, kit);
     if (e.locked)
         r.draw(art.lamps, kit);
     const vec3 pivot = vec3(kit * glm::vec4(2.17f, -.19f, -.32f, 1));

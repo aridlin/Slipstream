@@ -1,5 +1,6 @@
 void Game::hitRunner(const Enemy &attacker) {
-    if (damage > 0 || ride >= 0 || dead || (run.has(Insulator) && dashLeft > 0))
+    if (damage > 0 || (ride >= 0 && !(inCabin() && attacker.boarded)) || dead ||
+        (run.has(Insulator) && dashLeft > 0))
         return;
     flags |= Impact;
     vec3 toward = attacker.pos - p - vec3(0, .84f, 0);
@@ -62,7 +63,19 @@ void Game::gunshipTick(Enemy &e) {
     e.muzzle = max(0.f, e.muzzle - dt);
     vec3 station = p + vec3(e.side * (13.f + 2.f * cosf(e.age * 1.1f)), 5.9f + 1.5f * sinf(1.6f * e.age),
                             -14.5f + 3.1f * sinf(e.age * .94f));
-    vec3 lag = station - e.pos;
+    // A close pass commits to a line. The pilot cannot read our steering
+    // every frame and keep the side hatch permanently out of reach.
+    if (floor < 0 && ride < 0 && glm::distance(p, e.pos) < 25.f &&
+        (rocketCarry > 0 || dashLeft > 0 || speed > 19.f))
+        e.approachLock = 1.15f;
+    e.approachLock = max(0.f, e.approachLock - dt);
+    vec3 lag = e.approachLock > 0 ? vec3(-e.side * .48f, 0, -.8f) : station - e.pos;
+    if (e.stolen) {
+        e.pos += dt * vec3(e.side * 13, 6, 9);
+        if (glm::distance(p, e.pos) > 105)
+            e.hp = 0;
+        return;
+    }
     e.pos += lag * min(3.1f, 27.f / max(.1f, glm::length(lag))) * dt;
     e.yaw = e.side * (.16f + .096f * sinf(e.age * .98f));
     e.bank = clamp(.032f * lag.x, -.31f, .31f);

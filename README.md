@@ -1,6 +1,6 @@
 # Slipstream
 
-**Windows and Linux x86-64 • 0.4.0**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.4.0**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -57,6 +57,10 @@ Press **A** at a shop or supply stop to open the **BKO Bank Olski** ATM. Deposit
 
 ![PLIK on the phone and aircraft ATM](docs/plik.png)
 
+## Choosing a route
+
+The thirty flights use different turns, climbs and descents. The seed varies the aircraft and mirrors the route. At a fork, take the lower taxi or spring deck for a launch, or catch the high sling for a direct crossing. Both lead back to the convoy.
+
 ## A moving target
 
 The first two flights are clear. From flight 3, listen for a quadcopter climbing from the clouds, a propeller-driven Kite on the horizon, or the twin buzz of a Brood descending to release its two drones. A fighter pass signals missile separation. The direction and distance of each sound follow the aircraft.
@@ -72,11 +76,22 @@ When you take a hit, the crescent around your crosshair points towards the attac
 - Jump toward a falling part and hold **right mouse** to grab it. A small drone yields one scrap and a larger wreck yields two. Gunships yield three. Catch a live FPV and press **left mouse** to tear it apart for three scrap. You can also hang beneath passing Kites and missiles. Scrap is separate from the shop wallet.
 - Your standard riveter is automatic. The scattergun can clear multiple close targets and the rail lance pierces a line. Each new purchase replaces the equipped weapon.
 
+**From flight 7**, the Scythe cuts across the deck. Slide under its striped wing or jump above it. The Harrier holds a line before its cannon fires. Cross the line after it locks. The Winch tows you sideways. Burst to break the cable or ride the pull across a gap.
+
+### Stealing the minigun
+
+1. Sprint towards the side door of a gunship, rocket jump and hold **right mouse** while looking at the hatch. The gunship commits to its pass when you launch.
+2. Hold **E** to rip the gun free. The pilot draws a pistol. Shoot him with **left mouse** and the helicopter starts falling. You can also steal the gun and leave him alive.
+3. Jump or dash out. Hold **E** to fire the minigun. Aim down to nearly hover, or backwards to cross a long gap. Each scrap powers one second of fire. A partial belt survives short bursts and beacon saves. Boarding a nearby ride takes priority.
+4. Type `gunship` in the console for an isolated practice pass. Use `exit` to return.
+
 ![A Brood approaching the formation](docs/pursuit.png)
 
 ## Settings and accessibility
 
 Open **Settings** from the main menu or pause screen, or press **F1**. The default **Horizon** sky pairs smooth clouds with a dithered sun and distant ridges. **Smooth** removes sky patterns, reduces the hit reaction and removes the rewind streaks and field-of-view effect. **Halftone** restores the printed clouds. Press **F2** to cycle through the three skies in flight. Pick a custom accent with the colour field or enter a six-digit hex value. Controls supports key or mouse remapping for 21 actions and separate look sensitivity. Audio has master, effects and music levels.
+
+**Settings → Display** lets you cap flight at 30, 60 (default), 90, 120 or 144 FPS, or follow the display. Still menus are capped at 30. Press **F3** or use Graph in Display to see 120 frames of history. The white trace shows presentation intervals. The readout shows average FPS, mean frame time and the slowest of the last 60 frames. Desktop OpenGL also shows GPU draw time in the accent colour when timer queries are available. The horizontal guides mark 60 and 30 FPS. The simulation always steps at 144 Hz.
 
 **Settings → Data** offers optional stage summaries and a separate choice to link runs with a random local identifier. Both start off. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
 
@@ -132,7 +147,7 @@ The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic 
 
 ## Separate Rookfall edition
 
-See [The Black Sun Era](STORY-BUILD.md) for Linux, Windows and Android, the Floor 30 transition, console commands and the Blender animation workflow.
+Slipstream runs on its own. [Rookfall](https://github.com/aridlin/rookfall) also includes the flight campaign after the solo finale. See [The Black Sun Era](STORY-BUILD.md) for Linux, Windows and Android, the Floor 30 transition, console commands and the Blender animation workflow.
 
 ## Build and test
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the signed story payload, including symbols resolved at runtime by Android."""
+"""Check both Android ABIs, native entry points and edition-specific assets."""
 import os
 from pathlib import Path
 import re
@@ -10,30 +10,38 @@ from zipfile import ZipFile, ZIP_STORED
 
 ndk = Path(os.environ["ANDROID_NDK_HOME"])
 reader = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-exports = {
-    "librookfall.so": "ANativeActivity_onCreate",
-    "libSDL2.so": "JNI_OnLoad",
-    "libslipstream.so": "SDL_main",
-}
+exports = {"libSDL2.so": "JNI_OnLoad", "libslipstream.so": "SDL_main"}
+machines = {"arm64-v8a": "AArch64", "x86_64": "Advanced Micro Devices X86-64"}
+story = sys.argv[2] != "slipstream"
+if story:
+    exports["librookfall.so"] = "ANativeActivity_onCreate"
+if sys.argv[2] == "rookfall" and Path(sys.argv[1]).stat().st_size > 32 * 1024**2:
+    raise ValueError("The Android release exceeds the Rookfall update feed limit")
 
 with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as work:
     if apk.testzip():
         raise ValueError("Corrupt APK")
     libs = {p for p in apk.namelist() if p.startswith("lib/") and p.endswith(".so")}
-    if libs != {"lib/arm64-v8a/" + name for name in exports}:
+    if libs != {f"lib/{abi}/{name}" for abi in machines for name in exports}:
         raise ValueError("Unexpected native library set")
     music = [p for p in apk.infolist() if p.filename.startswith("assets/music-")]
-    if not music or any(entry.compress_type != ZIP_STORED for entry in music):
-        raise ValueError("Rookfall tracks must be stored uncompressed")
-    for lib, symbol in exports.items():
-        binary = Path(work) / lib
-        binary.write_bytes(apk.read("lib/arm64-v8a/" + lib))
-        elf = subprocess.check_output([reader, "-W", "-h", "-l", "-d", "--dyn-syms", binary], text=True)
-        if not re.search(r"Machine:\s+AArch64", elf) or "libc++_shared.so" in elf:
-            raise ValueError(f"{lib} must target ARM64 and link the C++ runtime statically")
-        if not re.search(r"GLOBAL\s+DEFAULT\s+\d+\s+" + symbol + "$", elf, re.M):
-            raise ValueError(f"Missing export {symbol} in {lib}")
-        loads = [int(line.split()[-1], 0) for line in elf.splitlines() if line.strip().startswith("LOAD ")]
-        if not loads or min(loads) < 16384:
-            raise ValueError(f"{lib} has a segment incompatible with 16 KiB pages")
-    print("Verified three ARM64 libraries, JNI and game entry points, 16 KiB ELF alignment and audio assets")
+    if bool(music) != story or any(entry.compress_type != ZIP_STORED for entry in music):
+        raise ValueError("Only Rookfall packages may contain the uncompressed Rookfall tracks")
+    dex = apk.read("classes.dex")
+    if (b"/RookfallActivity;" in dex) != story:
+        raise ValueError("Wrong activity set")
+    if (b"/RookfallUpdate;" in dex) != (sys.argv[2] == "rookfall"):
+        raise ValueError("Unexpected update client")
+    for abi, machine in machines.items():
+        for lib, symbol in exports.items():
+            binary = Path(work) / lib
+            binary.write_bytes(apk.read(f"lib/{abi}/{lib}"))
+            elf = subprocess.check_output([reader, "-W", "-h", "-l", "-d", "--dyn-syms", binary], text=True)
+            if not re.search(r"Machine:\s+" + re.escape(machine), elf) or "libc++_shared.so" in elf:
+                raise ValueError(f"{lib} must target {abi} and link the C++ runtime statically")
+            if not re.search(r"GLOBAL\s+DEFAULT\s+\d+\s+" + symbol + "$", elf, re.M):
+                raise ValueError(f"Missing export {symbol} in {lib}")
+            loads = [int(line.split()[-1], 0) for line in elf.splitlines() if line.strip().startswith("LOAD ")]
+            if not loads or min(loads) < 16384:
+                raise ValueError(f"{lib} has a segment incompatible with 16 KiB pages")
+    print("Verified ARM64 and x86_64 exports, 16 KiB ELF alignment, activities and audio assets")

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Slipstream</title>
+  <style>
+    * { box-sizing: border-box }
+    html,body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #191815 }
+    body { display: grid; place-items: center; color: #f4edda; font: bold 15px monospace }
+    canvas { width: min(100vw, 222vh); height: min(100vh, 75vw); outline: none; touch-action: none }
+    #wait { position: absolute; text-align: center; max-width: 90%; letter-spacing: .03em }
+    #wait::before { content: ''; display: block; width: 60px; height: 5px;
+                     margin: 0 auto 15px; background: #ee653c; transform: skewX(-25deg) }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="Slipstream"></canvas>
+  <div id="wait" role="status">LOADING SLIPSTREAM</div>
+  <script>
+    const surface = document.getElementById('canvas');
+    const statusLine = document.getElementById('wait');
+    const params = new URLSearchParams(location.search);
+    const flags = ['story','black-sun','preview'].filter(k =>
+        params.has(k) && !['false','0'].includes(params.get(k))).map(k => '--' + k);
+    function showError(reason) {
+        statusLine.hidden = false;
+        statusLine.textContent = 'Could not start Slipstream. ' + reason;
+    }
+    function leave() {
+        const parentPage = new URL('../index.html', location.href);
+        const dir = new URL('./', parentPage).pathname;
+        // The live site's immutable runtime lives one level below its page.
+        const home = /\/native-[a-f0-9]{12}\/$/i.test(dir) ? new URL('../', parentPage) : parentPage;
+        let target;
+        try {target = new URL(params.get('return') || home, location.href)} catch {}
+        location.href = target && target.origin === parentPage.origin &&
+            [dir, parentPage.pathname, dir + 'play.html'].includes(target.pathname)
+            ? target.href : home.href;
+    }
+    var Module = {
+        canvas: surface, arguments: flags, leave, showError,
+        onAbort: () => showError('WebGL 2 and WebAssembly are required.')
+    };
+    surface.addEventListener('contextmenu', event => event.preventDefault());
+    surface.addEventListener('pointerdown', () => surface.focus());
+    surface.addEventListener('webglcontextlost', () => showError('Graphics context lost. Reload to continue.'));
+    surface.focus();
+  </script>
+  <script src="slipstream.js" onerror="showError('Reload the page to retry.')"></script>
+</body>
+</html>

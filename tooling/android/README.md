@@ -1,18 +1,33 @@
-# Rookfall + Slipstream on Android
+# Android builds
 
-The signed ARM64 package uses its own application ID, `pl.aridlin.blacksun`. It keeps
-both games' saves separate from their standalone editions. Rookfall's launcher
-opens an internal SDL activity for Slipstream. Quitting Slipstream returns to
-Rookfall. The standalone update check is omitted.
+The ARM64 and x86-64 packages support Android 8 or later and OpenGL ES 3.
 
-## Build from Linux
+| Command from the native project | Output in `$ANDROID_OUT` | Application ID |
+| --- | --- | --- |
+| `bash tooling/android/build.sh rookfall` | `Rookfall-Android.apk` | `pl.aridlin.rookfall` |
+| `bash tooling/android/build.sh slipstream` | `Slipstream.apk` | `pl.aridlin.slipstream` |
+| `bash tooling/android/build.sh local` | `Rookfall-Local.apk` | `pl.aridlin.blacksun` |
 
-Use Android SDK platform 35, build tools 35.0.0, NDK r27c, JDK 21, CMake,
-Ninja, GNU Make, Python 3.12+, FFmpeg with libopus, curl, zip and GLM.
-Create a dedicated build directory on a drive with several GiB free.
-Keep the signing key outside the source and build trees. Use a private PKCS12
-keystore with a key and store password that match, and a password file readable
-only by its owner. Supply absolute paths, with no spaces in compiler paths.
+Rookfall 0.25.0 (115) keeps the original Android save location, online
+services and updater. The build checks that the signer matches the public
+certificate of release 0.24.0 and enforces the updater's 32 MiB limit.
+Rookfall launches Slipstream in a private SDL activity. Leaving the flight
+returns to Rookfall.
+
+Standalone Slipstream has its own icon, saves and settings. It omits
+Rookfall's native runtime and requests no Internet permission. For a test
+build of both games, use `local`. This keeps a separate application ID and
+omits the release updater.
+
+## Building on Linux
+
+Install Android SDK platform 35, build tools 35.0.0, NDK r27c, JDK 21,
+CMake, Ninja, GNU Make, Python 3.12+, FFmpeg with libopus, curl, zip and GLM.
+Create an external build directory with several GiB free. Use absolute paths
+without spaces. All targets use the Rookfall checkout for audio dependencies
+and licences. A checkout of the Rookfall 0.25.0 release already has the story
+integration. The build detects it and compiles that source directly. For 0.24.0,
+it generates the story code in the Android build directory.
 
 ```sh
 export ANDROID_HOME=/path/to/sdk
@@ -20,19 +35,22 @@ export ANDROID_NDK_HOME=/path/to/ndk/27.2.12479018
 export JAVA_HOME=/path/to/jdk
 export ROOK_ROOT=/path/to/rookfall-0.24.0
 export ANDROID_OUT=/path/to/existing/android-build
-export APK_KEYSTORE=/private/story.p12
-export APK_PASSWORD_FILE=/private/story.pass
-export APK_KEY_ALIAS=blacksun
-bash tooling/android/build.sh
+export APK_KEYSTORE=/private/slipstream.p12
+export APK_PASSWORD_FILE=/private/slipstream.pass
+export APK_KEY_ALIAS=slipstream
+bash tooling/android/build.sh slipstream
 ```
 
-The first build checks existing dependency archives in `work/win64/src` or
-`ANDROID_ARCHIVES`, then downloads any missing archives and verifies their
-SHA-256 digests. GLM defaults to `/usr/include/glm` with its licence at
-`/usr/share/licenses/glm/copying.txt`. Set `GLM_DIR` and `GLM_LICENSE`
-for a different installation.
+Select a separate signing identity for each application ID and retain it
+for future updates. Keep keys and password files private, outside source
+and distribution directories. Use a matching key and store password.
+The signing script accepts a protected file in `APK_PASSWORD_FILE` or
+an existing `APK_STORE_PASS` environment variable. Set `NATIVE_ONLY=1`
+to compile both ABIs without packaging or signing.
 
-The output is `$ANDROID_OUT/Rookfall-Slipstream.apk`, for Android 8 or later
-with OpenGL ES 3. The build verifies the signature, ZIP and ELF alignment,
-native entry points, ABI and audio packaging. Retain the same signing key for
-updates to this edition.
+The first build checks `work/win64/src` or `ANDROID_ARCHIVES` for dependency
+archives, downloads any missing archives and checks SHA-256 digests.
+GLM defaults to `/usr/include/glm` with its licence in
+`/usr/share/licenses/glm/copying.txt`. Set `GLM_DIR` and `GLM_LICENSE` for
+a different installation. Packaging verifies the APK signature, ZIP and ELF
+alignment, native entry points, libraries and audio assets.

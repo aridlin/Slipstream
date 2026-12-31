@@ -22,8 +22,9 @@ float sizeOf(S::View view) {
 float leftEdge(float width, S::View view) {
     return std::max(0.f, std::min(width * .047f, (width - sizeOf(view) - leftPad * 2) * .5f));
 }
-constexpr Hit patch{0, 410, span, 188};
-constexpr Hit spectrum{0, 615, span, 34};
+constexpr Hit patch{0, 410, span, 133};
+constexpr Hit spectrum{0, 558, span, 34};
+constexpr Hit paceChoice{0,610,249,45}, graphChoice{265,610,263,45};
 constexpr Hit field{324, 289, 204, 48};
 constexpr Hit option{0, 675, 249, 55};
 Hit done(S::View view) {
@@ -69,6 +70,7 @@ bool assignable(SDL_Keycode k) {
     switch (k) {
     case SDLK_ESCAPE:
     case SDLK_F1:
+    case SDLK_F3:
     case SDLK_F2:
     case SDLK_F11:
     case SDLK_BACKQUOTE:
@@ -251,6 +253,7 @@ void Settings::write(std::ostream &out) const {
     for (auto k : keys)
         out << ' ' << k;
     out << "\nBALANCE " << sharing << ' ' << (sharing && !playerId.empty() ? playerId : "-") << '\n';
+    out<<"RENDER "<<limitIndex<<' '<<graph<<'\n';
 }
 void Settings::read(std::istream &in) {
     sharing = false;
@@ -287,12 +290,13 @@ void Settings::read(std::istream &in) {
                 }
         }
         k = normalizeKey(k);
-        if ((!assignable(k) && k != SDLK_BACKQUOTE) || std::count(restored.begin(), restored.end(), k) != 1)
+        if ((!assignable(k) && k != SDLK_F3 && k != SDLK_BACKQUOTE) || std::count(restored.begin(), restored.end(), k) != 1)
             return;
     }
     // Older profiles could bind the console key. Recover just that action,
     // preserving the rest of the map and all options following it.
-    if (auto old = std::find(restored.begin(), restored.end(), SDLK_BACKQUOTE); old != restored.end()) {
+    for(auto key: {SDLK_BACKQUOTE, SDLK_F3})
+    if (auto old = std::find(restored.begin(), restored.end(), key); old != restored.end()) {
         auto spare = [&](SDL_Keycode key) {
             return std::find(restored.begin(), restored.end(), key) == restored.end();
         };
@@ -306,6 +310,12 @@ void Settings::read(std::istream &in) {
         sharing = true;
         if (id != "-")
             playerId = id;
+    }
+    int limit;
+    bool overlay;
+    if(in>>token>>limit>>overlay && token=="RENDER" && limit>=0 && limit<int(std::size(limits))){
+        limitIndex=limit;
+        graph=overlay;
     }
 }
 
@@ -370,6 +380,8 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
                 if (slider(d).has(x, y))
                     dragging = d;
         } else {
+            if (paceChoice.has(x,y)) limitIndex=(limitIndex+1)%std::size(limits);
+            if (graphChoice.has(x,y)) graph=!graph;
             if (!mobile && field.has(x, y))
                 editing = true;
             for (int i = 0; i < Sky::ModeCount; ++i)
@@ -608,6 +620,10 @@ void Settings::draw(HUD &ui, Renderer &r) {
     ui.center(x + span * .5f, 265, details[r.sky.mode], 15, p.ink);
     ui.rect(x, 275, span, 2, p.ink);
     ui.text(x, 320, "ACCENT", 34, p.ink, true);
+    frame(paceChoice, over(paceChoice)?p.disabled:p.paper, p.ink);
+    frame(graphChoice,graph?p.ink:over(graphChoice)?p.disabled:p.paper,p.ink);
+    ui.center(x+124,639,limit()?"LIMIT    "+std::to_string(limit())+" FPS":"LIMIT    DISPLAY",18,p.ink);
+    ui.center(x+396,639,std::string(mobile?"GRAPH   ":"[F3]  GRAPH   ")+(graph?"ON":"OFF"),18,graph?p.paper:p.ink);
     frame(field, p.paper, p.ink, editing ? 4 : 2);
     frame({field.x + 9, field.y + 8, 40, 32}, p.accent, p.ink, 1);
     char label[8];

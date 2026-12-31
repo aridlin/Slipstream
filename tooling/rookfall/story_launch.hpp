@@ -5,6 +5,17 @@
 #include <unistd.h>
 #endif
 
+#ifdef ROOK_BUNDLED
+// Both games share SDL, with a clean shutdown between contexts.
+int slipstream_game_main(int,char**);
+static int enterFlight(bool check){
+ char name[]="Slipstream", test[]="--verify", scene[]="black-sun";
+ char story[]="--story", reveal[]="--black-sun", preview[]="--preview";
+ char* args[]={name,check?test:story,check?scene:(blackSunActive?reveal:nullptr),
+               !check&&storyPreview?preview:nullptr,nullptr};
+ return slipstream_game_main(check?3:storyPreview?4:blackSunActive?3:2,args);
+}
+#else
 static int enterFlight(bool check){
 #ifdef _WIN32
  std::wstring path(32768,L'\0');
@@ -25,6 +36,8 @@ static int enterFlight(bool check){
  perror("Cannot start Slipstream alongside Rookfall");
  return 1;
 }
+
+#endif
 
 // The package shortcut shares the console's scene without opening a save
 // or starting native services. Closing its window or pressing Esc cancels.
@@ -59,6 +72,51 @@ static int previewBlackSun(SDL_Window* window){
  }
  SDL_Quit();
  return storyLaunch?enterFlight(false):0;
+}
+
+// Exercise the on-screen keyboard without starting a persistent run.
+static int verifyAureliaInput(){
+ touch=true;
+ render();
+ const auto center=titleRookCenter;
+ auto tap=[](int phase,vec2 p){pointer(phase,p.x/uw,p.y/uh,true);};
+ tap(0,center);tap(6,center);
+ for(vec2 d:std::array<vec2,5>{{{-19,0},{19,0},{0,-19},{0,19},{0,0}}}){
+  tap(0,center);tap(2,center+d);
+ }
+ if(!sandboxShortcut||!debugConsoleOpen)return 71;
+ tap(6,center);
+ if(debugConsoleOpen)return 72;
+ start(starting,123,selectedDifficulty,RunPreset::Classic);
+ rig.reset();show(Screen::Play);
+ if(screen!=Screen::Play)return 73;
+ for(int i=0;i<80&&irisDuration>0;++i)tickFrame(1.f/60.f);
+ if(irisDuration>0)return 74;
+ auto type=[&](const std::string& command){
+  tap(6,center);
+  if(!debugConsoleOpen)return false;
+  render();
+  for(char key:command){
+   auto button=std::find_if(buttons.begin(),buttons.end(),[key](Button btn){return btn.id==debugKeyBase+key;});
+   if(button==buttons.end())return false;
+   vec2 xy{button->x+button->w*.5f,button->y+button->h*.5f};
+   tap(0,xy);tap(2,xy);
+  }
+  return !debugConsoleOpen&&blackSunActive&&storyPreview;
+ };
+ const auto save=captureRun();
+ if(!type("aurelia\r")){puts(debugStatus);return 75;}
+ for(int j=0;j<450;++j)tickFrame(1.f/60.f);
+ render();
+ if(!blackSunActive||blackSun::page!=0)return 76;
+ inputKey(5,true,false);
+ if(screen!=Screen::Play||storyPreview||blackSunActive||captureRun()!=save)return 77;
+ show(Screen::Paused);
+ if(!type(" floor 30 \r"))return 78;
+ inputKey(5,true,false);
+ if(screen!=Screen::Paused||storyPreview||blackSunActive||captureRun()!=save)return 79;
+ puts("Touch unlock, dungeon AURELIA, interrupted preview, paused FLOOR 30 and run bytes passed");
+ return 0;
 }
 
 // The same console, frame clocks, palette and presentation path used in play.
@@ -99,13 +157,15 @@ static int verifyBlackSun(bool capture,int w,int h){
   if(blackSun::age>=.8f&&blackSun::age<.8f+1.f/60.f){
    if(blackSun::page==0&&!shot("hello.rgba"))return 37;
    if(blackSun::page==1&&!shot("aurelia.rgba"))return 37;
-   if(blackSun::page==blackSun::count-2&&!shot("code.rgba"))return 37;
+   if(blackSun::page==6&&!shot("sova.rgba"))return 37;
+   if(blackSun::page==blackSun::count-1&&!shot("code.rgba"))return 37;
   }
  }
  if(!storyLaunch||!blackSunActive||!storyPreview||!shot("last.rgba")||
     encodeProfile(profile,{})!=before||flightUnlocked())return 38;
  blackSun::reset();
  if(storyGain!=1.f||storyLaunch||blackSunActive||storyPreview)return 39;
+ if(!capture){if(int code=verifyAureliaInput())return code;}
  puts("Floor 30 passed: solo gate, console preview and exit, music fade, silent dialogue, launch signal, unchanged profile");
  return 0;
 }

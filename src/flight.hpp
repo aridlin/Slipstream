@@ -104,7 +104,7 @@ enum Event {
     Slide = 2097152,
     Flyby = 4194304
 };
-enum Threat { Hornet, Kite, Dart, Splitter, Gunship };
+enum Threat { Hornet, Kite, Dart, Splitter, Gunship, Harrier, Winch, Scythe };
 struct Enemy {
     int kind = 0, hp = 0, deck = -1;
     float age = 0, duration = 3, bank = 0, yaw = 0, hit = 0, side = 1, pitch = 0;
@@ -113,16 +113,19 @@ struct Enemy {
     vec3 shot{};
     float arrival = 0, arrivalLength = 0, flyTime = 0;
     vec3 fighter{}, source{};
-    bool locked = false;
+    bool locked = false, boarded = false, stolen = false;
+    int pilot = 3;
+    float fall = 0, pistol = 0, detachTime = 0, approachLock = 0;
     bool mounted() const { return kind == Dart && arrival > .33f; }
     int plating() const {
-        return kind == Gunship ? 16 : kind == Kite ? 8 : kind == Dart ? 5 : kind == Splitter ? 5 : 2;
+        return kind == Harrier ? 4 : kind == Winch ? 6 : kind == Scythe ? 3 : kind == Gunship ? 16 : kind == Kite ? 8 : kind == Dart ? 5 : kind == Splitter ? 5 : 2;
     }
     bool mountable() const { return kind == Kite || kind == Dart; }
     float remaining() const { return duration - age; }
     const char *name() const { return nameOf(kind); }
     static const char *nameOf(int kind) {
-        return kind == Gunship    ? "GUNSHIP"
+        return kind == Harrier ? "HARRIER" : kind == Winch ? "WINCH" : kind == Scythe ? "SCYTHE" :
+               kind == Gunship    ? "GUNSHIP"
                : kind == Kite     ? "KITE"
                : kind == Dart     ? "MISSILE"
                : kind == Splitter ? "BROOD"
@@ -204,6 +207,14 @@ struct Game {
     HurtCue hitCue;
     void hitRunner(const Enemy &attacker);
     void gunshipTick(Enemy &e);
+    void specialistTick(Enemy &e);
+    bool inCabin() const { return ride >= 0 && foes[ride].kind == Gunship; }
+    void cabinTick(Enemy &, Input);
+    void crashTick(Enemy &);
+    void rotaryTick(Input);
+    bool spinning = false;
+    float spin = 0, rotorHeat = 0, rocketCarry = 0, unhook = 0;
+    int rotaryClock = 0;
     void missileApproach(Enemy &e);
     void approach(Enemy &e);
     void arrivalTick(Enemy &e);

@@ -1,0 +1,154 @@
+// The pilot loses visual contact below the sill. The pull-up stays in
+// the moving cabin frame, then the runner can turn and aim independently.
+void Game::cabinTick(Enemy &e, Input i) {
+    constexpr float dt = timestep;
+    elapsed += dt;
+    e.age += dt;
+    e.muzzle = max(0.f, e.muzzle - dt);
+    e.hit = max(0.f, e.hit - dt);
+    if (!e.pilot)
+        crashTick(e);
+    else {
+        e.pos += dt * (wind + vec3(-e.side * 1.8f, .52f * sinf(e.age * 2), -8));
+        e.bank = std::lerp(e.bank, .045f * sinf(2 * e.age), .035f);
+        e.pitch *= .968f;
+    }
+    const mat3 rot(Y(e.yaw) * X(e.pitch) * Z(e.bank));
+    grabPoint = e.pos + rot * vec3(-e.side * 1.57f, .68f, .61f);
+    float pull = ease(rideTime / .44f);
+    vec3 floorPoint = e.pos + rot * vec3(0, -1.19f, .82f);
+    p = glm::mix(mountPoint + wind * rideTime, floorPoint, pull);
+    p.y += .29f * sinf(pull * 3.141593f);
+    roll = e.bank;
+    speed = 8;
+    if (rideTime < .44f) {
+        yaw = std::lerp(tether.x, e.yaw, pull);
+        pitch = std::lerp(tether.y, -.06f, pull);
+    }
+    clinging = rideTime < .32f;
+    if ((i.jump || i.dash) && rideTime > .18f) {
+        // Kick out of the side hatch. Preserve the helicopter's forward lead.
+        p = e.pos + rot * vec3(-2.32f * e.side, -.63f, .3f);
+        velocity = vec3(-e.side * 7.5f - 15.f * sinf(yaw), 12.f, -8.f - 15.f * cosf(yaw));
+        ride = -1;
+        e.boarded = clinging = false;
+        e.stagger = e.pilot ? .85f : 0;
+        e.detachTime = roll = rideBuffer = 0;
+        unhook = .62f;
+        charged = true;
+        takeoffFX = dashFX = .27f;
+        flags |= Leap | Boost;
+        return;
+    }
+    if (rideTime < .44f)
+        return;
+    if (i.board && !e.stolen) {
+        e.detachTime += dt;
+        if (e.detachTime >= .42f) {
+            e.stolen = run.rotary = true;
+            // The first short belt comes off the mount with the gun.
+            collect(grabPoint, 1);
+            flags |= Snap;
+        }
+    } else
+        e.detachTime = 0;
+    if (e.pilot && i.fire && cool <= 0) {
+        const vec3 eye = p + vec3(0, eyeHeight(), 0);
+        const vec3 aim = e.pos + rot * vec3(0, .32f, -1.62f) - eye;
+        cool = weapon == 1 ? .148f : .415f;
+        flags |= Fire;
+        shotFX = .16f;
+        tracer = eye + sight() * glm::length(aim);
+        if (glm::dot(sight(), glm::normalize(aim)) > .966f) {
+            hitFX = e.hit = .115f;
+            flags |= Contact;
+            e.pilot = max(0, e.pilot - (weapon == 1 ? 1 : 2));
+            if (!e.pilot) {
+                e.muzzle = 0;
+                e.fall = dt;
+                explode(e.pos + rot * vec3(0, 1.35f, 0), .69f);
+                return;
+            }
+        }
+    }
+    if (e.pilot && (e.pistol -= dt) <= 0) {
+        e.pistol = 1.24f;
+        e.muzzle = .14f;
+        flags |= Volley;
+        auto bullet = e;
+        bullet.pos = e.pos + rot * vec3(0, .32f, -1.62f);
+        hitRunner(bullet);
+    }
+}
+
+void Game::crashTick(Enemy &e) {
+    e.fall += timestep;
+    e.pos += (wind + vec3(-1.6f * e.side, -12.f * e.fall, -8.f)) * timestep;
+    e.yaw += timestep * e.side * e.fall * .61f;
+    e.bank += timestep * e.side * .34f;
+    e.pitch -= timestep * .22f;
+    if (e.fall < 1.94f)
+        return;
+    if (e.boarded) {
+        e.boarded = clinging = false;
+        ride = -1;
+        run.hearts = 0;
+        dead = true;
+        flags |= Impact;
+    }
+    destroy(e);
+}
+
+void Game::rotaryTick(Input i) {
+    // At 144 Hz a belt contains exactly 144 impulses. Tapping the trigger
+    // neither wastes the unused fraction nor gives a free first round.
+    spinning = run.rotary && i.board && !i.fire && ride < 0 && mantle < 0 && !clinging && !summon &&
+               rocketFX <= 0 && (run.belt || run.scrap);
+    rotorHeat = clamp(rotorHeat + (spinning ? 10.f : -4.f) * timestep, 0.f, 1.f);
+    spin = fmodf(spin + rotorHeat * 31.f * timestep, 6.283185f);
+    if (!spinning)
+        return;
+    if (!run.belt) {
+        --run.scrap;
+        run.belt = 144;
+    }
+    --run.belt;
+    const auto dir = sight();
+    if (floor < 0) {
+        // Thrust offsets 96 percent of gravity when shooting straight down.
+        // Cut the sail first so it cannot turn recoil into infinite lift.
+        velocity -= vec3(dir.x * 36.f, dir.y * 22.1f, dir.z * 36.f) * timestep;
+        float rate = glm::length(vec2(velocity.x, velocity.z));
+        if (rate > 48.f) {
+            velocity.x *= 48.f / rate;
+            velocity.z *= 48.f / rate;
+        }
+    } else {
+        velocity -= vec3(dir.x, 0, dir.z) * (.24f);
+    }
+    if ((rotaryClock++ % 8) != 0)
+        return;
+    const vec3 eye = p + vec3(0, eyeHeight(), 0);
+    float range = 87;
+    Enemy *target = nullptr;
+    for (auto &e : foes) {
+        if (!e.hp || e.mounted() || !e.pilot)
+            continue;
+        const vec3 delta = e.pos - eye;
+        float d = glm::dot(delta, dir);
+        if (d > 0 && d < range &&
+            glm::length(delta - d * dir) < (e.kind == Gunship ? 2.85f : .82f) + d * .037f) {
+            target = &e;
+            range = d;
+        }
+    }
+    flags |= Volley;
+    shotFX = .071f;
+    tracer = eye + dir * range;
+    if (target) {
+        hitFX = target->hit = .082f;
+        // A three-round group does the damage of one standard rivet.
+        if (rotaryClock % 3 == 1 && --target->hp <= 0)
+            destroy(*target);
+    }
+}

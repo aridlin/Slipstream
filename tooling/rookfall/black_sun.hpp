@@ -23,7 +23,6 @@ constexpr Beat lines[]={
  {"SOVA",". . .  THAT STILL DOESN'T ANSWER MY-","",2.8f},
  {"AURELIA","LOOKS LIKE I'M GONNA BE YOUR ASSISTANT","FOR A WHILE. DESTINY'S ORDERS :)",4.7f},
  {"AURELIA","CODE PHRASE","'THE BLACK SUN ERA'",3.45f},
- {"SOVA",". . .  FUCK...","",2.25f},
 };
 constexpr int count=int(sizeof(lines)/sizeof(Beat));
 constexpr float walk=6.9f;

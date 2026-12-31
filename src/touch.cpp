@@ -25,6 +25,8 @@ void TouchPad::draw(HUD &ui, const Theme &p, const Game &g) const {
     disc(pad + thumb * (77.f * k), 56 * k, down(Move) ? p.accent : p.paper, .85f);
     buttons(ui.width, [&](int role, float x, float y, float r, std::string label) {
         bool pressed = down(role);
+        if (role == Settings::Board)
+            label = g.inCabin() ? "RIP" : g.run.rotary ? "GUN" : label;
         if (role == Settings::Dive && g.floor < 0)
             label = "DIVE";
         if (role == Settings::Rocket && g.rocket.active)

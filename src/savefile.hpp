@@ -22,6 +22,10 @@
 #include <unistd.h>
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include "browser_store.hpp"
+#endif
+
 namespace savefile {
 // SDL paths are UTF-8. Keep that encoding in the app, converting to wide
 // strings at the OS boundary instead of using the Windows ANSI code page.
@@ -69,6 +73,11 @@ class ProfileLock {
     ProfileLock(const ProfileLock &) = delete;
     ProfileLock &operator=(const ProfileLock &) = delete;
     explicit ProfileLock(const std::string &name) {
+#ifdef __EMSCRIPTEN__
+        // Re-read the current revision when another tab advanced this run.
+        browserRestore(name.c_str());
+        lock = 0;
+#else
         auto dir = path(name).parent_path();
 #ifdef _WIN32
         lock = CreateFileW((dir / "bko-v1.lock").c_str(), GENERIC_WRITE | DELETE, 0, nullptr, OPEN_ALWAYS,
@@ -79,6 +88,7 @@ class ProfileLock {
             ::close(lock);
             lock = -1;
         }
+#endif
 #endif
     }
     explicit operator bool() const {
@@ -92,7 +102,7 @@ class ProfileLock {
         if (*this) {
 #ifdef _WIN32
             CloseHandle(lock);
-#else
+#elif !defined(__EMSCRIPTEN__)
             ::close(lock);
 #endif
         }
@@ -105,7 +115,10 @@ class ProfileLock {
 inline bool write(const std::string &name, std::string_view bytes, bool durable = true) {
     if (name.empty())
         return false;
-#ifdef _WIN32
+#ifdef __EMSCRIPTEN__
+    (void)durable;
+    return browserStore(name.c_str(), bytes.data(), bytes.size());
+#elif defined(_WIN32)
     const auto target = path(name);
     static std::atomic_uint serial{0};
     std::wstring tmp;

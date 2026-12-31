@@ -10,6 +10,11 @@
 #define SLIP_EMBED_END ".popsection\n"
 #endif
 
+#ifdef __EMSCRIPTEN__
+// tooling/web/assets.py supplies the linked data and its one-past-end pointer.
+#define SLIP_EMBED(NAME, FILE) extern "C" const unsigned char NAME[], *const NAME##_end
+#else
 #define SLIP_EMBED(NAME, FILE) \
     asm(SLIP_EMBED_BEGIN ".balign 16\n" #NAME ":\n.incbin \"" FILE "\"\n" #NAME "_end:\n" SLIP_EMBED_END); \
     extern "C" const unsigned char NAME[], NAME##_end[]
+#endif

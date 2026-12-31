@@ -1,7 +1,9 @@
 #include "flight.hpp"
+#include "formation.hpp"
 
 void Game::stage(Run campaign, int mode) {
     generate(campaign.nextSeed(), mode);
+    formation::arrange(*this, campaign.stage);
     run = campaign;
     run.newLeg();
     if (run.sideJob() != Run::Rewire)
@@ -69,6 +71,9 @@ bool canSnag(const Game &g, vec3 point, float reach) {
 } // namespace
 
 bool Game::grabbable(const Enemy &e) const {
+    if (e.kind == Gunship)
+        return e.hp > 0 && e.pilot && !e.stolen && unhook <= 0 && e.arrival <= 0 &&
+               canSnag(*this, e.pos + mat3(Y(e.yaw)) * vec3(-1.7f * e.side, -.24f, .48f), radius() + 1.65f);
     return e.hp > 0 && !e.mounted() && (e.kind == Hornet || e.mountable()) && canSnag(*this, e.pos, radius());
 }
 bool Game::recoverable(const Wreckage &part) const {
@@ -245,8 +250,15 @@ void Game::detonate() {
     }
     delta.y = 0;
     const float offset = glm::length(delta);
+    const float sprint = glm::length(vec2(velocity.x, velocity.z));
+    if (sprint > 3.f) {
+        float boost = power * min(13.f, sprint * .62f) / sprint;
+        velocity.x += boost * velocity.x;
+        velocity.z += boost * velocity.z;
+    }
+    rocketCarry = .98f * power;
     if (offset > .30f)
-        velocity += delta * (10.6f * power * ease((offset - .30f) / .95f) / offset);
+        velocity += delta * (19.8f * power * ease((offset - .30f) / .95f) / offset);
     // Launching as a jump leaves the deck adds its rising impulse. An early
     // jump at the beginning of the draw will already be near its apex.
     const float boost = rising ? min(7.5f, velocity.y + 1.4f) * ease(takeoffFX / .045f) : 0;
@@ -395,6 +407,16 @@ void Game::rideOn(int index) {
     e.entry = e.pos;
     mountPoint = p;
     rideLength = clamp((p.z - fleet[rideGoal].pose.p.z) / (e.kind == Dart ? 44.f : 31.f), .63f, 1.65f);
+    if (e.kind == Gunship) {
+        e.boarded = true;
+        e.muzzle = e.volley = e.detachTime = e.stagger = 0;
+        e.locked = false;
+        e.pistol = .84f;
+        tether = vec3(e.yaw + std::remainder(yaw - e.yaw, 6.283185f), pitch, 0);
+        summon = 0;
+        started = true;
+        ++run.rides;
+    }
     if (e.mountable()) {
         ++run.rides;
         extra = true;
@@ -412,6 +434,10 @@ void Game::rideOn(int index) {
 void Game::rideTick(Input i) {
     rideTime += timestep;
     auto &e = foes[ride];
+    if (e.kind == Gunship) {
+        cabinTick(e, i);
+        return;
+    }
     float u = sat(rideTime / rideLength);
     auto &deck = fleet[rideGoal];
     float h = e.kind == Kite ? .39f : .34f;
@@ -458,6 +484,8 @@ void Game::rideTick(Input i) {
     }
 }
 #include "pursuit.inc"
+#include "boarding.inc"
+#include "raids.inc"
 void Game::strike(Enemy &e) {
     int id = e.deck;
     bool shield = run.has(Insulator) && dashLeft > 0;
@@ -481,7 +509,8 @@ void Game::combat(Input i) {
     fade(pulseFX);
     fade(pulseCD);
     fade(rideBuffer);
-    if (i.board)
+    fade(unhook);
+    if (i.board && !inCabin())
         rideBuffer = .19f;
     tracer += dt * wind;
     for (auto &b : sparks)
@@ -493,7 +522,7 @@ void Game::combat(Input i) {
         return;
     fade(reloadFX);
     scavenge(i);
-    const bool occupied = clinging;
+    const bool occupied = clinging || inCabin();
     if (ride >= 0) {
         fade(dashFX);
         fade(padFX);
@@ -502,7 +531,15 @@ void Game::combat(Input i) {
         fade(takeoffFX);
         rideTick(i);
     }
-    missileTick(i);
+    Input gear = i;
+    if (occupied)
+        gear.board = gear.rocket = false;
+    missileTick(gear);
+    if (gear.board && run.rotary)
+        for (auto &e : foes)
+            if (inReach(e))
+                gear.board = false;
+    rotaryTick(gear);
     if (!weapon)
         return;
     if (run.stage >= 3 && started && last >= trigger && last + 1 < int(fleet.size())) {
@@ -519,16 +556,21 @@ void Game::combat(Input i) {
             type = Dart;
         if ((n == 4 && wave == 2) || (n == 5 && wave == 1) || (n == 6 && wave == 1))
             type = Gunship;
-        if (n > 6) {
-            // Five recurring convoy roles. Rotate secondary attacks with the
-            // sector so each checkpoint introduces a different combination.
-            constexpr int patrol[5][5] = {{Hornet, Kite, Hornet, Splitter, Dart},
-                                          {Kite, Hornet, Splitter, Kite, Hornet},
-                                          {Splitter, Gunship, Hornet, Kite, Hornet},
-                                          {Kite, Dart, Splitter, Hornet, Gunship},
-                                          {Dart, Gunship, Kite, Splitter, Hornet}};
-            int slot = wave ? 1 + (wave + run.sector() - 3) % 4 : 0;
-            type = patrol[run.leg() - 1][slot];
+        // Teach one dodge at a time. Later flights mix supporting roles,
+        // varying both the first approach and the response to a fast route.
+        if (n >= 7) {
+            constexpr int pattern[][5] = {
+                {Scythe, Kite, Hornet, Scythe, Gunship}, {Harrier, Hornet, Dart, Kite, Splitter},
+                {Winch, Kite, Gunship, Hornet, Dart},    {Gunship, Scythe, Splitter, Kite, Harrier},
+                {Dart, Winch, Harrier, Hornet, Gunship}, {Splitter, Harrier, Scythe, Gunship, Winch},
+                {Kite, Winch, Scythe, Splitter, Dart},   {Harrier, Gunship, Winch, Dart, Scythe}};
+            int part = n <= 9 ? n - 7 : (n - 7 + run.sector()) % 8;
+            int beat = wave % 5;
+            if (beat && n > 9)
+                beat = 1 + (beat - 1 + int((seed >> 4) % 4)) % 4;
+            type = pattern[part][beat];
+            if (n < 9 && type == Winch)
+                type = Hornet;
         }
         spawn(type, s, (type == Splitter ? 3.9f : 3.05f) - .09f * difficulty, true);
         if ((n == 6 && wave % 2) || (n > 10 && wave == 2) || (n > 20 && wave == 3))
@@ -613,6 +655,10 @@ void Game::combat(Input i) {
             arrivalTick(e);
             continue;
         }
+        if (e.kind == Gunship && !e.pilot) {
+            crashTick(e);
+            continue;
+        }
         if (e.stagger > 0) {
             fade(e.stagger);
             fade(e.hit);
@@ -627,6 +673,12 @@ void Game::combat(Input i) {
         fade(e.hit);
         e.start += wind * dt;
         e.aim += wind * dt;
+        if (e.kind >= Harrier) {
+            specialistTick(e);
+            if (dead)
+                break;
+            continue;
+        }
         if (e.kind == Gunship) {
             gunshipTick(e);
             if (dead)

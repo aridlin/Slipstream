@@ -66,6 +66,21 @@ void Mesh::upload(const void *ptr, int count, bool dynamic) {
     }
     glBindBuffer(GL_ARRAY_BUFFER, buf);
     n = count;
+    // Keep a conservative box for static geometry. Streams change every
+    // frame, so the particles and character never pay for a bounds scan.
+    extent = vec3(-1.f);
+    if (!dynamic && count > 0) {
+        vec3 lo(1e20f), hi(-1e20f);
+        const auto *bytes = static_cast<const unsigned char *>(ptr);
+        for (int i = 0; i < count; ++i) {
+            vec3 p;
+            std::memcpy(&p, bytes + i * sizeof(Vertex), sizeof(p));
+            lo = glm::min(lo, p);
+            hi = glm::max(hi, p);
+        }
+        center = (hi + lo) * .5f;
+        extent = (hi - lo) * .5f + vec3(.005f);
+    }
     glBufferData(GL_ARRAY_BUFFER, n * sizeof(Vertex), ptr, dynamic ? GL_STREAM_DRAW : GL_STATIC_DRAW);
 }
 namespace {
@@ -175,6 +190,19 @@ void Renderer::applyTheme() {
     glUniform3fv(glGetUniformLocation(prog, "inks[0]"), 4, rgb);
 }
 void Renderer::draw(Mesh &m, const mat4 &model) {
+    if (!m.n)
+        return;
+    if (worldSpace && m.extent.x >= 0) {
+        // Transform six clip planes into mesh space. Reject only if every
+        // corner is outside the same plane, including for nonuniform scales.
+        mat4 planes = glm::transpose(vp * model);
+        for (int axis = 0; axis < 3; ++axis)
+            for (float sign : {-1.f, 1.f}) {
+                const auto p = planes[3] + sign * planes[axis];
+                if (glm::dot(vec3(p), m.center) + p.w + glm::dot(glm::abs(vec3(p)), m.extent) < -.005f)
+                    return;
+            }
+    }
     glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
     glBindVertexArray(m.vao);
     glDrawArrays(GL_TRIANGLES, 0, m.n);
@@ -294,7 +322,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                                   (g.weapon == 1 ? .019f * g.recoil() : .028f * ease(g.shotFX / .16f)))) *
             Z(motion * (-.082f * g.slidePose + .62f * g.roll + .028f * g.lean + bank + .024f * transfer +
                         .007f * walk * sinf(phase)));
-        if (chase && avatar == Avatar::Sonic && form > 0 && g.pitch > -1.11f) {
+        if (chase && !g.inCabin() && avatar == Avatar::Sonic && form > 0 && g.pitch > -1.11f) {
             const vec3 origin = g.p + vec3(0, 1.59f, 0);
             const vec3 back = -g.sight() * (3.85f + .24f * ease(g.dashFX / .35f));
             if (chaseClear(g, origin, back)) {
@@ -333,19 +361,23 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     if (rewindPhase >= 0 && !sky.smooth())
         fov += 10 * sinf(3.14159265f * rewindPhase);
     vp = glm::perspective(glm::radians(fov), ratio, .055f, 610.f) * glm::transpose(camera) * T(-eye);
+    const bool roomScene = room >= 0 || ending >= 11.4f;
+    const float travel = menu ? t * 11 : -eye.z;
+    if (!roomScene)
+        sky.prepare(vp, eye, travel, w, h);
     glViewport(0, 0, w, h);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
     glClearColor(.94f, .94f, .94f, 1);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    if (room >= 0 || ending >= 11.4f) {
+    if (roomScene) {
         glDepthFunc(GL_LEQUAL);
         drawRoom(*this, room >= 0 ? room : 6.45f * ease((15.9f - ending) / 4.3f));
         glDisable(GL_DEPTH_TEST);
         return;
     }
-    sky.draw(vp, eye, menu ? t * 11 : -eye.z, menu, w, h, plate);
-    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
     glDepthFunc(GL_LEQUAL);
     glUseProgram(prog);
     glUniformMatrix4fv(glGetUniformLocation(prog, "vp"), 1, GL_FALSE, glm::value_ptr(vp));
@@ -359,10 +391,12 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     strip.clear();
     if (opening >= 0) {
         prologueDraw(*this);
+        sky.draw(vp, eye, travel, menu, w, h, plate);
         glBindVertexArray(0);
         glDisable(GL_DEPTH_TEST);
         return;
     }
+    worldSpace = true;
     if (menu) {
         float scale = clamp(ratio / 1.76f, .82f, 1.67f);
         mat4 m = T({6.94f * scale, .08f + sinf(t * .79f) * .3f, -29.f - .7f * cosf(.39f * t)}) *
@@ -419,9 +453,12 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
             }
             if (d.style == 5) {
                 drawCarrier(*this, d, t);
-                if (g.run.stage % 2)
+                if (g.run.stage % 2) {
+                    // The bazaar uses a separate carrier-relative projection.
+                    worldSpace = false;
                     drawBazaar(*this, d, g.shop ? g.shopTime : t, g);
-                else
+                    worldSpace = true;
+                } else
                     drawRescue(*this, d, g.shop ? now : t, g);
                 if (g.run.beacon())
                     drawBeacon(*this, d, g.shop ? now : t);
@@ -471,7 +508,11 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         drawPanel(*this, g);
         drawSalvage(*this, g);
         drawBlast(*this, g);
-        if (g.shotFX > .075f) {
+        if (g.spinning && g.shotFX > .035f) {
+            auto tip = eye + mat3(camera)*vec3(-.25f,-.161f,-1.11f);
+            ribbon(tip,g.tracer,.017f,2);
+            ribbon(tip,g.tracer,.007f,3);
+        } else if (g.shotFX > .075f) {
             float len = g.weapon == 2 ? .812f : g.weapon == 3 ? .98f : .899f;
             vec3 muzzle = eye + mat3(camera) * vec3(-.281f, -.161f, -len);
             if (following)
@@ -525,6 +566,12 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     if (!strip.empty()) {
         effects.upload(strip.data(), strip.size(), true);
         draw(effects, mat4(1));
+    }
+    worldSpace = false;
+    sky.draw(vp, eye, travel, menu, w, h, plate);
+    if ((menu && form > 0) || (!menu && !g.shop)) {
+        glUseProgram(prog);
+        glBindTexture(GL_TEXTURE_2D, plate);
     }
     if (menu && form > 0) {
         glClear(GL_DEPTH_BUFFER_BIT);

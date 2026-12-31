@@ -64,13 +64,13 @@ struct Departure {
             roll = -.075f + .12f * u;
         } else if (t < 4.18f) {
             float u = (t - 2.45f) / 1.73f;
-            eye = {.43f - .39f * u, 1.50f - .12f * u, -.79f + .22f * u};
+            eye = {.69f + .22f * u, 1.63f - .155f * u, -1.32f + .29f * u};
             focus = at(glm::mix(vec3(-.06f, 1.49f, -.08f), prop, ease(u * 1.35f)));
             fov = 38;
             roll = .061f;
         } else if (t < 5.86f) {
             float u = (t - 4.18f) / 1.68f;
-            eye = {.05f + u * 1.29f, 1.34f + .19f * u, -.47f + .44f * u};
+            eye = {-.447f - u * .34f, 1.43f + .104f * u, -1.26f + .60f * u};
             focus = at(glm::mix(prop, chest + vec3(0, .12f, 0), ease(u)));
             fov = 41;
             roll = .112f * sinf(6.28f * u);
@@ -166,7 +166,7 @@ struct Departure {
         static Cradle props;
         if (t < 9.5f) {
             drawBeacon(r, ship, h);
-            r.draw(props.casework, space * T({.211f, .035f, .67f}));
+            r.draw(props.casework, space * T({.211f, .035f, .399f}));
             for (int i = 0; i < 16; ++i) {
                 float a = i * 2.39f, drift = fmodf(h * 1.73f + i * .91f, 9.3f);
                 vec3 p{1.86f * sinf(a) + .21f * sinf(h * 4 + a), .33f + .48f * (1 + cosf(a + h * 2.5f)),
@@ -193,17 +193,18 @@ struct Departure {
             vec3 shoulder = p[4], elbow = p[5], wrist = p[6];
             float close = side > 0 ? reach * (1 - beat(5.52f, 6.12f)) : 0;
             s.sleeve(shoulder, elbow, wrist, side);
-            vec3 dir = unit(glm::mix(unit(wrist - elbow), vec3(-.57f, 0, -.82f), close));
-            vec3 normal = unit(glm::mix(vec3(0, 1, 0), vec3(.82f, 0, -.57f), close));
+            vec3 dir = unit(wrist - elbow);
+            // Knuckles face out, thumb up. Let the forearm orient the wrist.
+            vec3 normal = unit(glm::mix(right * side, up, side < 0 ? landing : 0.f));
             vec3 x = unit(glm::cross(dir, normal));
             float curl = std::lerp(.68f - .54f * airborne - (side < 0 ? .58f * landing : 0.f),
-                                   .1f + .88f * latch, close);
+                                    .085f + .78f * latch * (1 - beat(5.48f, 5.72f)), close);
             s.glove({wrist, x * side, glm::cross(x, dir), dir}, curl, .28f + .47f * airborne, side);
         }
         auto model = space * body;
         s.mesh.upload(s.triangles.data(), s.triangles.size(), true);
         r.draw(s.mesh, model);
-        r.draw(props.fuel, model * T(prop) * Z(.29f * secure) * Y(1.47f * secure));
+        r.draw(props.fuel, model * T(prop) * Z(.065f * secure) * Y(.22f * secure));
         if (t > 3.97f && t < 5.56f) {
             // A seal fractures into flecks of ink, catches in midair and
             // flows back toward the moving cartridge in reverse order.

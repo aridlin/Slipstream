@@ -57,6 +57,18 @@ void Game::approach(Enemy &e) {
         e.arrivalLength = 1.58f;
         offset = {59.f, 18.f, -154.f};
         break;
+    case Harrier:
+        e.arrivalLength=1.48f;
+        offset={73,28,-130};
+        break;
+    case Winch:
+        e.arrivalLength=1.21f;
+        offset={56,-35,-16};
+        break;
+    case Scythe:
+        e.arrivalLength=1.05f;
+        offset={12,-13,-91};
+        break;
     case Gunship:
         e.arrivalLength = 1.45f;
         offset = {51.f, -22.f, -43.f};

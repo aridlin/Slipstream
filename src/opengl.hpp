@@ -1,6 +1,6 @@
 #pragma once
 
-#if defined(__ANDROID__) || defined(SLIP_TEST_ES)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || defined(SLIP_TEST_ES)
 #define SLIP_GLES
 #include <GLES3/gl3.h>
 inline void loadOpenGL() {}
@@ -31,6 +31,7 @@ inline void loadOpenGL() {}
 // Resolve every entry (including OpenGL 1.1) from the current SDL context.
 // Use the SDL declarations for the ABI, never untyped calls or opengl32 imports.
 #define SLIP_GL_ENTRIES(X)                                                                                   \
+    X(glBindFramebuffer) X(glGenFramebuffers) X(glFramebufferTexture2D) X(glCheckFramebufferStatus) \
     X(glActiveTexture)                                                                                       \
     X(glAttachShader) X(glBindBuffer) X(glBindTexture) X(glBindVertexArray) X(glBlendFunc) X(glBufferData)   \
         X(glClear) X(glClearColor) X(glCompileShader) X(glCreateProgram) X(glCreateShader) X(glDeleteShader) \
@@ -68,6 +69,10 @@ inline void loadOpenGL() {
 }
 #undef SLIP_GL_ENTRIES
 
+#define glBindFramebuffer ::slipGL::p_glBindFramebuffer
+#define glGenFramebuffers ::slipGL::p_glGenFramebuffers
+#define glFramebufferTexture2D ::slipGL::p_glFramebufferTexture2D
+#define glCheckFramebufferStatus ::slipGL::p_glCheckFramebufferStatus
 #define glActiveTexture ::slipGL::p_glActiveTexture
 #define glAttachShader ::slipGL::p_glAttachShader
 #define glBindBuffer ::slipGL::p_glBindBuffer

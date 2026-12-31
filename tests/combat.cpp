@@ -172,6 +172,71 @@ void rockets() {
     assert(blast.run.cash == blast.run.bounty(Run::Mission));
 }
 
+void boardingAndRecoil() {
+    Game g = stage(12);
+    g.trigger = 99;
+    auto &e = *g.spawn(Gunship, 1.f, 4);
+    g.p.y += 7;
+    g.floor = -1;
+    g.started = true;
+    e.pos = g.p + vec3(1.7f, 1.52f, -3.6f);
+    Input hand;
+    hand.grab = true;
+    g.step(hand);
+    assert(g.inCabin() && e.boarded);
+    for (int k = 0; k < 69; ++k)
+        g.step({});
+    assert(!g.clinging && g.run.rides == 1);
+    auto stay = g;
+    while (stay.rideTime < 1.39f)
+        stay.step({});
+    assert(stay.run.hearts == 2 && !stay.dead);
+    Input jump;
+    jump.jump = true;
+    stay.step(jump);
+    assert(!stay.inCabin() && !stay.foes[0].boarded && stay.foes[0].pilot == 3);
+    Input fire;
+    fire.fire = true;
+    for (int k = 0; k < 55 && e.pilot; ++k)
+        g.step(fire);
+    assert(e.pilot == 0 && e.fall > 0);
+    stay = g;
+    for (int k = 0; k < 300 && !stay.dead; k++)
+        stay.step({});
+    assert(stay.dead && stay.run.kills == 1);
+    Input rip;
+    rip.board = true;
+    for (int k = 0; k < 64; ++k)
+        g.step(rip);
+    assert(g.run.rotary && e.stolen && g.run.scrap == 1);
+    g.step(jump);
+    assert(!g.inCabin() && g.velocity.y > 8 && !g.dead);
+    for (int k = 0; k < 245; ++k)
+        g.step({});
+    assert(g.run.kills == 1 && e.hp == 0);
+    g = stage(12);
+    g.trigger = 99;
+    g.floor = -1;
+    g.p.y += 13;
+    g.run.rotary = true;
+    g.run.scrap = 1;
+    g.pitch = -1.569f;
+    for (int k = 0; k < 72; k++)
+        g.step(rip);
+    assert(!g.run.scrap && g.run.belt == 72 && g.spinning && g.velocity.y > -.6f && g.velocity.y < 0);
+    for (int k = 0; k < 22; k++)
+        g.step({});
+    assert(g.run.belt == 72);
+    g.pitch = 0;
+    g.yaw = 3.14159f;
+    for (int k = 0; k < 72; k++)
+        g.step(rip);
+    assert(g.velocity.z < -17 && g.run.belt == 0 && g.spinning);
+    g.step(rip);
+    assert(!g.spinning && !g.run.scrap);
+    puts("Gunship entry, sidearm, crash, bailout, minigun and 144-tick split belt passed");
+}
+
 void rocketJumps() {
     // All timing is relative to the real catch and release, without seeding
     // a launch velocity, faking a hit or skipping any stages of the draw.
@@ -352,9 +417,59 @@ void heavyThreats() {
 }
 } // namespace
 int main() {
+    {
+        auto g = stage(12);
+        g.trigger = 99;
+        g.pitch = -1.47f;
+        g.yaw = -.73f;
+        auto &e = *g.spawn(Gunship, 1.f, 4);
+        for (int j = 0; j < 250; ++j)
+            g.step({});
+        for (int j = 0; j < 300 && !g.inCabin(); ++j) {
+            Input i{};
+            i.f = 1;
+            i.rocket = j == 0;
+            i.jump = g.summon > 0 && g.summon <= timestep;
+            if (g.rocketCarry > 0) {
+                i.grab = true;
+                vec3 d = e.pos - g.p - vec3(0, 1.4f, 0);
+                g.yaw = atan2f(-d.x, -d.z);
+                g.pitch = asinf(d.y / glm::length(d));
+            }
+            g.step(i);
+        }
+        assert(g.inCabin());
+    }
+    for (int kind = Harrier; kind <= Scythe; ++kind) {
+        for (int evade = 0; evade < 2; ++evade) {
+            Game g = stage(10);
+            g.trigger = 99;
+            auto &e = *g.spawn(kind, 1.f, 3);
+            int hearts = g.run.hearts;
+            for (int j = 0; j < 395; ++j) {
+                g.p+=wind*timestep; // Step the test target in the convoy frame.
+                if (evade && e.locked) {
+                    if (kind == Scythe)
+                        g.slidePose = 1;
+                    if (kind == Winch)
+                        g.dashLeft = .1f;
+                    if (kind == Harrier && g.p.x < 4)
+                        g.p.x += 8;
+                }
+                g.combat({});
+            }
+            if (kind == Winch) {
+                if (evade)
+                    assert(!e.volley && e.pistol > 0);
+                else
+                    assert(e.volley && g.velocity.x > 5);
+            } else
+                assert(g.run.hearts == hearts - 1 + evade);
+        }
+    }
     heavyThreats();
     for (float side : {-1.f, 1.f}) {
-        for (int kind = Hornet; kind <= Gunship; ++kind) {
+        for (int kind = Hornet; kind <= Scythe; ++kind) {
             auto g = stage(5);
             g.trigger = 99;
             auto &foe = *g.spawn(kind, side, 3, true);
@@ -401,6 +516,7 @@ int main() {
     snatch(5);
     rockets();
     rocketJumps();
+    boardingAndRecoil();
     recover();
     checkCrash(Hornet, 0, false);
     checkCrash(Hornet, 2, true);

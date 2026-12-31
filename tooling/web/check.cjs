@@ -1,0 +1,122 @@
+// Offline, temporary browser context. Pass a dist folder followed by an
+// optional Playwright module path. No game profile or live server is used.
+const {chromium} = require(process.argv[3] && process.argv[3] !== '--touch' ? process.argv[3] : 'playwright');
+const {readFileSync} = require('node:fs');
+const {createServer} = require('node:http');
+const {resolve} = require('node:path');
+const assert = require('node:assert/strict');
+
+async function run() {
+    const dist = resolve(process.argv[2] || 'dist');
+    const mime = {'index.html':'text/html', 'slipstream.js':'text/javascript', 'slipstream.wasm':'application/wasm'};
+    const server = createServer((req, res) => {
+        const path = new URL(req.url, 'http://localhost').pathname;
+        if (path === '/rookfall/') return res.end('Versioned return target');
+        if (path === '/index.html') return res.end('Return target');
+        const root = path.startsWith('/rookfall/native-abc012345def/slipstream/')
+            ? '/rookfall/native-abc012345def/slipstream/' : '/slipstream/';
+        const name = path.slice(root.length);
+        if (!path.startsWith(root) || !Object.hasOwn(mime, name)) {
+            res.writeHead(404);
+            return res.end();
+        }
+        res.writeHead(200, {'Content-Type':mime[name]});
+        res.end(readFileSync(resolve(dist, name)));
+    });
+    await new Promise(ready => server.listen(0, '127.0.0.1', ready));
+    const base = 'http://127.0.0.1:' + server.address().port;
+    let browser;
+    try {
+        browser = await chromium.launch({
+            headless: true,
+            executablePath: process.env.CHROME || undefined,
+            args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader']
+        });
+        const touch = process.argv.includes('--touch');
+        const ctx = await browser.newContext({viewport:{width:960,height:540}, hasTouch:touch, isMobile:touch});
+        await ctx.route('**/*', route => route.request().url().startsWith(base + '/')
+            ? route.continue() : route.abort());
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('console', m => {
+            if (m.type() !== 'debug') console.log(m.type(), m.text().slice(0, 420));
+            if (m.type() === 'error') errors.push(m.text());
+        });
+        page.on('pageerror', e => {console.error(e.message, e.stack); errors.push(e.message)});
+        const open = query => page.goto(base + '/slipstream/index.html' + query);
+        const phase = async p => {
+            await page.waitForFunction(t => document.querySelector('#canvas')?.dataset.phase === t ||
+                document.getElementById('wait')?.textContent.includes('Could not start'), p, {timeout:30000});
+            assert.equal(await page.locator('#canvas').getAttribute('data-phase'), p);
+            console.log('reached', p);
+        };
+        if (touch) {
+            await open('');
+            await phase('menu');
+            await page.touchscreen.tap(137,424);
+            await phase('opening');
+            await page.touchscreen.tap(381,376);
+            await phase('flight');
+            await page.waitForTimeout(1150);
+            await page.screenshot({path:'mobile.png'});
+            await page.touchscreen.tap(748,89);
+            await phase('hold');
+            await page.touchscreen.tap(482,302);
+            await phase('flight');
+            assert.deepEqual(errors, []);
+            console.log('Touch play, pause and resume passed');
+            return;
+        }
+        const saves = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('slipstream.v1:')));
+        await open('?story=1&black-sun=1&preview=1');
+        await phase('room');
+        await page.screenshot({path:'room.png'});
+        await page.keyboard.press('Space');
+        await phase('opening');
+        await page.keyboard.press('Space');
+        await phase('flight');
+        await page.keyboard.down('w');
+        await page.waitForTimeout(380);
+        await page.keyboard.up('w');
+        await page.screenshot({path:'flight.png'});
+        assert.deepEqual(await saves(), []);
+        await open('?story');
+        await phase('opening');
+        await page.keyboard.press('Space');
+        await phase('flight');
+        assert.ok((await saves()).some(k => k.endsWith('Slipstream-story/bko-v1.save')));
+        await page.reload();
+        await phase('flight');
+        await open('?return=../index.html%3Fback');
+        await phase('menu');
+        await page.screenshot({path:'menu.png'});
+        await page.keyboard.press('Escape');
+        await page.waitForURL(base + '/index.html?back', {timeout:8000});
+        await page.goto(base + '/rookfall/native-abc012345def/slipstream/index.html');
+        await phase('menu');
+        await page.keyboard.press('Escape');
+        await page.waitForURL(base + '/rookfall/', {timeout:8000});
+        await open('');
+        await phase('menu');
+        await page.mouse.click(136,423);
+        await phase('opening');
+        await page.keyboard.press('Space');
+        await phase('flight');
+        await page.mouse.click(480,270);
+        await page.waitForFunction(() => document.pointerLockElement === document.getElementById('canvas'));
+        await page.mouse.move(493,288);
+        assert.equal(await page.evaluate(() => Module.SDL2.audioContext.state), 'running');
+        await page.keyboard.press('Escape');
+        await phase('hold');
+        await page.waitForFunction(() => document.pointerLockElement === null);
+        await page.mouse.click(482,302);
+        await phase('flight');
+        console.log('Mouse play, pointer lock, audio, pause and resume passed');
+        assert.deepEqual(errors, []);
+        console.log('Browser story, skips, preview isolation, save reload, menu and return passed');
+    } finally {
+        if (browser) await browser.close();
+        server.close();
+    }
+}
+run().catch(e => {console.error(e);process.exitCode=1;});

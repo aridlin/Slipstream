@@ -84,7 +84,9 @@ struct Run {
             return 0;
         return perks & (1 << bko::Crew) ? 1 : 2;
     }
-    bool loaded = true;
+    bool loaded = true, rotary = false;
+    // Unused ticks stay on the belt when the trigger is released.
+    int belt = 0;
     bool salvage(int n) {
         scrap += n;
         if (loaded || scrap < 3)

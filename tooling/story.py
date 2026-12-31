@@ -7,6 +7,7 @@ import argparse
 import shutil
 
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--primary', action='store_true', help='use the normal Rookfall saves')
 parser.add_argument('--generate-only', action='store_true', help='emit sources for a native build')
 parser.add_argument('root', type=Path, help='original Rookfall project')
 parser.add_argument('out', type=Path, help='isolated output directory')
@@ -111,13 +112,18 @@ app = edit(app,' if(finger&&debugTouchInput(phase,p))return;', '''
  if(blackSunActive){if(phase==2)blackSun::advance(false);return;}
  if(finger&&debugTouchInput(phase,p))return;''')
 debug = (source/'debug_console.hpp').read_text()
+debug = debug.replace('UNLOCKS DEFEAT   /   UNLOCKS WIN','AURELIA    UNLOCKS DEFEAT    UNLOCKS WIN')
 debug = edit(debug, ' const std::string_view command(debugInput);', '''
- const std::string_view command(debugInput);
- if(command=="aurelia"){
-  if(screen!=Screen::Title||trailerTake||irisDuration>0||onlineMatch()||coopActive){
-   debugStatus="START THIS PREVIEW FROM THE MAIN MENU";return;
+ std::string_view command(debugInput);
+ while(!command.empty()&&command.front()==' ')command.remove_prefix(1);
+ while(!command.empty()&&command.back()==' ')command.remove_suffix(1);
+ if(command=="aurelia"||command=="floor 30"){
+  if(trailerTake||irisDuration>0||brassPartyAge>=0||onlineMatch()||coopActive||
+     (screen!=Screen::Title&&screen!=Screen::Play&&screen!=Screen::Paused)){
+   debugStatus="USE AURELIA IN SOLO PLAY OR AT TITLE";return;
   }
-  debugConsoleOpen=false;blackSun::begin(true);return;
+  debugConsoleOpen=false;debugStatus="TYPE HELP FOR COMMANDS";
+  blackSun::begin(true);return;
  }''')
 debug = edit(debug, 'static bool sandboxChordKey(char letter,bool down,bool repeat){',
              '''static bool sandboxChordKey(char letter,bool down,bool repeat){
@@ -147,6 +153,21 @@ android = edit(android,'  bool presented=runFrame(elapsed);last=now;', '''
 for path in (Path(__file__).parent/'rookfall').glob('*.hpp'):
     shutil.copyfile(path, out/path.name)
 
+patch(' runFrame(elapsed);}prev=now;return true;', r''' runFrame(elapsed);
+ if(storyLaunch){
+  if(screen==Screen::Play&&!sandboxRun)checkpoint(true);
+  EM_ASM({
+    const script=document.querySelector('script[src$="rook-runtime.js"]');
+    const target=new URL("slipstream/index.html",script ? script.src : window.location.href);
+    target.searchParams.set("story","1");
+    if($0)target.searchParams.set("black-sun","1");
+    if($1)target.searchParams.set("preview","1");
+    window.location.assign(target.href);
+  },int(blackSunActive),int(storyPreview));
+  blackSun::reset();
+  return false;
+ }
+ }prev=now;return true;''')
 patch('int main(int argc,char** argv){', r'''
 #include "story_launch.hpp"
 int main(int argc,char** argv){
@@ -164,7 +185,8 @@ int main(int argc,char** argv){
     SDL_setenv("SDL_AUDIO_DRIVER","dummy",1);
  }
 ''')
-patch('SDL_GetPrefPath("aridlin","rookfall")','SDL_GetPrefPath("aridlin","rookfall-story")')
+if not args.primary:
+    patch('SDL_GetPrefPath("aridlin","rookfall")','SDL_GetPrefPath("aridlin","rookfall-story")')
 patch(' loadDesktopPrefs();',' if(!verifyStory)loadDesktopPrefs();')
 patch(' Uint32 flags=SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;', '''
  if(verifyStory){windowed.w=1440;windowed.h=810;}

@@ -242,6 +242,19 @@ void HUD::flightHUD(Game &g, Renderer &r) {
             scrapPiece(*this, {launcherX + 211 + 20.f * k, row}, t, c.scrap > k);
         text(launcherX + 266, row + 6, std::to_string(c.scrap) + "/3", 16, paper);
     }
+    if(c.rotary && !g.inCabin()) {
+        const int tenth = (c.belt*10+143)/144;
+        const std::string ammo = std::to_string(c.scrap + tenth/10) + "." + std::to_string(tenth%10) + " S";
+        rect(launcherX,row-63,312,39,ink);
+        for (int j=-1;j<2;++j) {
+            vec2 a(launcherX+12,row-38+5*j);
+            line(a,a+vec2(48,-10),3, j==0?mark:paper);
+        }
+        line({launcherX+20,row-49},{launcherX+24,row-33},6,mark);
+        line({launcherX+49,row-55},{launcherX+53,row-39},5,mark);
+        text(launcherX+76,row-38,(pad.enabled ? std::string("GUN") : key(Settings::Board))+"  MINIGUN",16,paper);
+        text(launcherX+219,row-38,(c.scrap||c.belt)?ammo:"SCRAP",16,mark);
+    }
     if (g.lootFX > 0)
         ribbon(cx, 495 - 75 * (.42f - g.lootFX), "+" + std::to_string(g.lootAmount) + " SCRAP", true);
 
@@ -272,7 +285,25 @@ void HUD::flightHUD(Game &g, Renderer &r) {
                        true);
         }
     }
-    if (g.mantle >= 0 && !g.pulling) {
+    if (g.inCabin()) {
+        const auto &ship = g.foes[g.ride];
+        if (g.rideTime < .44f)
+            ribbon(cx,556,"BOARDING",true);
+        else {
+            if (ship.pilot) {
+                ribbon(cx,260,ship.pistol < .29f ? "SIDEARM   /   INCOMING" :
+                       key(Settings::Fire)+"  PILOT     "+std::to_string(ship.pilot)+"/3",true);
+                rect(cx-70,278,140,5,ink);
+                rect(cx-70,278,140*sat(1-ship.pistol/1.24f),5,mark);
+            } else {
+                const int left=int(ceilf(max(0.f,1.94f-ship.fall)*10));
+                ribbon(cx,265,"GOING DOWN     "+std::to_string(left/10)+"."+std::to_string(left%10)+" S",true);
+            }
+            ribbon(cx,560,(ship.stolen ? std::string("MINIGUN TAKEN") :
+                        "HOLD "+(pad.enabled ? std::string("RIP") : key(Settings::Board))+"  RIP MINIGUN")+"    /    "+jump+"  BAIL OUT",true);
+            if(!ship.stolen && ship.detachTime>0)rect(cx-98,578,196*sat(ship.detachTime/.42f),5,mark);
+        }
+    } else if (g.mantle >= 0 && !g.pulling) {
         gripHUD(g, r);
     } else if (g.clinging && g.ride >= 0) {
         auto desc = g.foes[g.ride].kind == Hornet ? key(Settings::Fire) + "  RIP APART     " : "";

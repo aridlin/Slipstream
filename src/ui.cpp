@@ -223,7 +223,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             rect(0, 0, width, 810, black, ease((t - 15.9f) / .57f));
     } else if (r.room >= 0) {
         float t = r.room;
-        if (t >= 5.96f) {
+        if (t >= 1.08f && t < 3.48f) {
+            rect(0, 724, width, 86, black, .94f);
+            center(cx, 776, "SOVA   /   ...Fuck.", min(25.f, width / 24.f), white);
+        } else if (t >= 5.96f) {
             const char *line = t < 7.84f    ? "AURELIA   /   Hello again."
                                : t < 10.77f ? "SOVA   /   I took an oath here. I serve Ukraine."
                                : t < 14.19f ? "AURELIA   /   You were DESTINY's sleeper long before that."
@@ -671,7 +674,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     g.canWreck(e, e.deck))
                     lock = true;
                 if (q.x < 0 || q.x > width || q.y < 0 || q.y > 810) {
-                    if (e.kind == Dart || (e.kind == Gunship && e.locked)) {
+                    if (e.kind == Dart || (e.kind >= Gunship && e.locked)) {
                         vec3 local = glm::transpose(mat3(Y(g.yaw) * X(g.pitch))) * (e.pos - r.eye);
                         vec2 v(local.x, -local.y);
                         if (glm::length(v) < .05f)
@@ -704,6 +707,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 float y = max(110.f, q.y - .72f * h - 32);
                 rect(q.x - 45, y, 90, 25, black);
                 const char *state = e.stagger > 0  ? "STUNNED"
+                                    : e.locked && e.kind==Scythe ? "SLIDE"
+                                    : e.locked && e.kind==Winch ? "DASH"
+                                    : e.locked && e.kind==Harrier ? "DODGE"
                                     : e.volley > 0 ? "FIRING"
                                     : e.locked     ? "LOCKED"
                                                    : e.name();
@@ -724,6 +730,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                                        [&](const auto &part) { return g.recoverable(part); });
             std::string call;
             if (g.clinging || g.mantle >= 0 || g.pulling || g.nearBox() || snag || scrap)
+                call = "";
+            else if (g.inCabin())
                 call = "";
             else if (g.ride >= 0)
                 call = "RIDING   /   " + key(Settings::Jump) + " TO LAUNCH";
@@ -938,6 +946,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         hot = None;
         console.draw(*this, r.theme(), pad.enabled);
     }
+    if (settings.graph && !console.open && !settings.open)
+        history.plot(*this,r.theme());
     glUseProgram(prog);
     glUniform1f(glGetUniformLocation(prog, "width"), width);
     glActiveTexture(GL_TEXTURE0);

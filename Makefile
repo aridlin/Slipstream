@@ -17,7 +17,7 @@ work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/t
 work/obj/render.o: assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/room.o: assets/aurelia.xz assets/rookfall.png
 work/obj/runner.o: assets/runner.bin
-work/obj/combat.o: src/pursuit.inc
+work/obj/combat.o: src/pursuit.inc src/boarding.inc
 work/obj/flight.o: src/panel.inc src/climbing.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/obj/main.o: src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png

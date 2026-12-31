@@ -164,6 +164,7 @@ ThreatMeshes &threats() {
 }
 #include "gunship.inc"
 #include "arrival.inc"
+#include "raidmodels.inc"
 } // namespace
 
 void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden) {
@@ -172,8 +173,12 @@ void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden) {
     const auto base = glm::scale(T(e.pos) * Y(e.yaw) * X(e.pitch) * Z(e.bank), vec3(scale));
     Mesh *mesh = !ridden && e.hit > .038f ? models.alternate : models.normal;
     Mesh *paint = ridden ? models.alternate : models.normal;
-    if (e.kind == Gunship) {
-        drawGunship(r, e, base, t);
+    if(e.kind>=Harrier)drawRaid(r,e,base,t);
+    else if (e.kind == Gunship) {
+        if (e.boarded)
+            drawGunshipInterior(r, e, base, t);
+        else
+            drawGunship(r, e, base, t);
     } else if (e.kind == Kite) {
         r.draw(mesh[Wing], base);
         r.draw(paint[WingMark], base);

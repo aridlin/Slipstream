@@ -15,6 +15,7 @@ struct Vertex {
 struct Mesh {
     GLuint vao{}, buf{};
     int n = 0;
+    vec3 center{}, extent{-1.f};
     void upload(const void *, int, bool dynamic = false);
 };
 // The art stores indices into four inks. Only the UI uses the muted fifth colour.
@@ -50,6 +51,7 @@ struct Renderer {
     Mesh planes[10], parts[17], effects, marks[2];
     int modelLoc{}, w = 0, h = 0;
     mat4 vp{};
+    bool worldSpace = false;
     vec3 eye{};
     std::vector<Vertex> strip;
     void init();

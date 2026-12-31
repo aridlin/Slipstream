@@ -156,6 +156,11 @@ bool settingsKey(SDL_Keycode k) {
         }
         return true;
     }
+    if (k == SDLK_F3) {
+        s.graph=!s.graph;
+        saveTheme();
+        return true;
+    }
     if (k == SDLK_F2) {
         world.sky.cycle();
         saveTheme();

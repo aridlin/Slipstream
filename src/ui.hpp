@@ -1,6 +1,7 @@
 #pragma once
 #include "render.hpp"
 #include "settings.hpp"
+#include "frame_history.hpp"
 #include "wiring.hpp"
 #include "atm.hpp"
 #include "terminal.hpp"
@@ -44,6 +45,7 @@ struct HUD {
     ATM atm;
     void rewindHUD(Game &g, Renderer &r);
     Settings settings;
+    FrameHistory history;
     Wiring wires;
     void flightHUD(Game &g, Renderer &r);
     void damageHUD(const Game &, const Renderer &);

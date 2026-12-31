@@ -25,7 +25,7 @@ struct State {
     Run anchor{};
 
     // Explicit fields avoid depending on struct padding or compiler ABI.
-    static constexpr int format = 5;
+    static constexpr int format = 6;
     template <class Archive> void fields(int version, Archive archive) {
         auto &r = run;
         archive(r.root, difficulty, attempt, r.stage, aboard, elapsed, time, shopTime, perfects, r.clock,
@@ -36,6 +36,8 @@ struct State {
         // Both the current launch and the beacon carry their own one-flight reward.
         if (version >= 5)
             archive(r.kit);
+        if (version >= 6)
+            archive(r.rotary, r.belt);
     }
     bool valid() const {
         if (!account.valid())
@@ -63,7 +65,7 @@ struct State {
             return false;
         if (!between(r.capacity, 3, 6) || !between(r.hearts, 1, r.capacity) ||
             (r.kit != 0 && (aboard || !between(r.kit, Run::FirstTrial, Run::KitCount - 1))) ||
-            !between(r.shields, 0, stages) || !between(r.saves, 0, 1) || !between(r.gun, 1, 3) ||
+            !between(r.belt, 0, 143) || (!r.rotary && r.belt) || !between(r.shields, 0, stages) || !between(r.saves, 0, 1) || !between(r.gun, 1, 3) ||
             !between(r.upgrades, 0, (1 << Count) - 1) || !between(r.scrap, 0, r.loaded ? 1000000 : 2) ||
             !between(r.kills, 0, 1000000) || !between(r.drones, 0, r.kills) ||
             !between(r.initialDrones, 0, r.drones) || !between(r.rides, 0, 1000000) ||

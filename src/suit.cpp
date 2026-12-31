@@ -460,6 +460,29 @@ struct Suit {
              true);
         rib(grip.shifted(0, .068f, 0), .007f, .006f, .02f, .098f, black);
         rib(gun.shifted(0, -.094f, 0), .009f, .006f, .027f, .085f, black);
+        if (g.rotorHeat > .01f && !g.inCabin()) {
+            // Door mount stripped down to the drive, six tubes and two bearings.
+            loft<14>(gun,{{-.196f,.058f,.064f,web},{-.175f,.091f,.1f,rubber},
+                {-.128f,.108f,.105f,flare},{-.109f,.106f,.104f,web},
+                {.039f,.101f,.098f,cloth},{.046f,.109f,.105f,black},{.065f,.096f,.092f,tape},
+                {.081f,.086f,.084f,rubber},{.151f,.085f,.083f,web},{.174f,.067f,.066f,black}},true);
+            for (int j=0;j<6;++j) {
+                float a=g.spin+j*tau/6;
+                auto tube=gun.shifted(.044f*cosf(a),.044f*sinf(a),0);
+                loft<10>(tube,{{.137f,.019f,.019f,web},{.24f,.018f,.018f,cloth},
+                    {.55f,.015f,.015f,rubber},{.59f,.018f,.018f,flare},{.615f,.019f,.019f,black}},true);
+                if (g.spinning && j==g.rotaryClock%6 && g.shotFX>.043f)
+                    loft<6>(tube,{{.61f,.009f,.009f,tape},{.67f,.047f,.048f,flare},
+                        {.87f,0,0,light}},true);
+            }
+            for(float b:{.205f,.454f,.55f})
+                loft<14>(gun,{{b,.072f,.072f,web},{b+.013f,.073f,.073f,flare},
+                    {b+.022f,.071f,.071f,black}},true);
+            rib(gun.shifted(-.084f,0,-.038f),.048f,.072f,-.058f,.129f,black);
+            for(int j=0;j<9;++j)
+                rib(gun.shifted(-.086f-.023f*j,-.006f*j*j,.008f),.011f,.018f,-.045f,.055f,j%3?rust:tape);
+            return;
+        }
         Frame tank = gun.shifted(0, -.056f, .083f);
         loft<16>(tank, {{.008f, 0, 0, web},
                         {.021f, .029f, .029f, black},

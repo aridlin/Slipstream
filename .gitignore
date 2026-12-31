@@ -8,3 +8,4 @@
 *.o
 *.tmp
 __pycache__/
+.fuse_hidden*

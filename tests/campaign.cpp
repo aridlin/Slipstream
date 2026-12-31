@@ -1,4 +1,5 @@
 #include "flight.hpp"
+#include "formation.hpp"
 #include <cstdio>
 #include <fstream>
 #include <cstdlib>
@@ -76,12 +77,18 @@ float runway(const Game &g, int id) {
     return deck.pose.yaw - asinf(vx / 16.f);
 }
 
+bool upper = false;
+int nextDeck(const Game &g) {
+    return upper ? g.last + 1 : formation::rowEnd(g.fleet, g.last + 1);
+}
+
 struct Approach {
     float launch, dash, dive, side;
 };
 float jump(Game &g, Tape &tape, int id, Approach a) {
     auto &from = g.fleet[id];
-    auto &dest = g.fleet[id + 1];
+    int next = nextDeck(g);
+    auto &dest = g.fleet[next];
     // Space during an armed vault can launch us on the very next tick.
     // The simulation expires one tick of the buffer before testing it.
     const bool vault = g.buffer > timestep;
@@ -93,7 +100,7 @@ float jump(Game &g, Tape &tape, int id, Approach a) {
     vec3 goal = dest.compact() ? vec3(0, 0, 1.8f) : vec3(a.side * 1.04f, 0, 9.1f);
     float start = g.time;
     int bumps = 0, burst = int(a.dash / timestep);
-    for (int i = 0; i < 390 && !g.dead && g.floor != id + 1; i++) {
+    for (int i = 0; i < 390 && !g.dead && g.floor != next; i++) {
         if (i && g.floor >= 0)
             return -100;
         auto aim = [&](float eta) { return dest.at(g.time + eta).world(goal) - wind * eta; };
@@ -111,14 +118,14 @@ float jump(Game &g, Tape &tape, int id, Approach a) {
         if (g.flags & Bump)
             bumps++;
     }
-    if (g.dead || g.floor != id + 1)
+    if (g.dead || g.floor != next)
         return -100;
     vec3 landing = dest.pose.local(g.p);
     if (landing.z < (dest.compact() ? -.85f : .6f))
         return -100;
     while (!dest.compact() && dest.pose.local(g.p).z > 4.9f) {
-        drive(g, tape, runway(g, id + 1));
-        if (g.dead || g.floor != id + 1 || tape.size() > 600)
+        drive(g, tape, runway(g, next));
+        if (g.dead || g.floor != next || tape.size() > 600)
             return -100;
     }
     return 20 - abs(landing.z - goal.z) * .6f - abs(dest.pose.local(g.p).x) * 2.f - bumps * 2.f -
@@ -132,7 +139,8 @@ bool planStage(Game &g, Leg &leg) {
         leg.tape.push_back(idle);
     }
     const int last = int(g.fleet.size()) - 1;
-    for (int id = 0; id < last; id++) {
+    while (g.last < last) {
+        int id = g.floor;
         Game best;
         Tape winner;
         // Stop once we have a clean, usable landing. Hunting for a perfect
@@ -140,7 +148,7 @@ bool planStage(Game &g, Leg &leg) {
         constexpr float goodLanding = 11.f;
         float score = -100;
         auto &from = g.fleet[id];
-        auto &dest = g.fleet[id + 1];
+        auto &dest = g.fleet[nextDeck(g)];
         float sign = from.base.x > dest.base.x ? 1.f : -1.f;
         for (float dash : {-1.f, .55f, .32f, .74f, .17f, 0.f, .9f}) {
             for (float offset : {0.f, 1.6f, -.8f, 3.8f, 6.f}) {
@@ -327,9 +335,10 @@ bool campaign(unsigned seed, int difficulty, const char *prefix) {
             if (g.flags & Saved)
                 saved++;
             if (g.last > touched) {
-                if (g.last != touched + 1 || !(g.flags & Touch))
+                int end = formation::rowEnd(g.fleet, touched + 1);
+                if (g.last != end || g.floor != (upper ? touched + 1 : end) || !(g.flags & Touch))
                     return false;
-                touched++;
+                touched = end;
             }
         }
         if (!g.won || g.dead || g.run.hearts <= 0 || touched != int(g.fleet.size()) - 1 || g.floor != touched)
@@ -359,5 +368,6 @@ bool campaign(unsigned seed, int difficulty, const char *prefix) {
 int main(int argc, char **argv) {
     unsigned seed = argc > 1 ? std::strtoul(argv[1], nullptr, 10) : 1;
     int difficulty = argc > 2 ? std::atoi(argv[2]) : 0;
+    upper = std::getenv("SLIP_UPPER") != nullptr;
     return campaign(seed, difficulty, argc > 3 ? argv[3] : nullptr) ? 0 : 1;
 }

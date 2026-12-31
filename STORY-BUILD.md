@@ -4,19 +4,15 @@ Win the final boss fight in a normal solo run. The corridor beyond the crown tak
 
 ## Play
 
-- **Linux x86-64** — Extract the folder and run `./Rookfall`. Install SDL2, libopusfile, libopus, GLESv2, libepoxy, libpng, FreeType, liblzma and a recent GNU C++ runtime. Slipstream needs OpenGL 3.3 core. Optional reporting uses libcurl.so.4.
-- **Windows x64** — Extract the whole ZIP and start **Rookfall.exe**. Use Windows 10 or 11 with OpenGL 3.3 support.
-- **Android ARM64** — Install the APK and open **Rookfall + Slipstream** in landscape. Requires Android 8 or later and OpenGL ES 3. Drag on the left to move, swipe on the right to look and hold Jump in the air to glide. Quit Slipstream to return to Rookfall.
-
-Keep both desktop executables together. The crossover has its own game profiles. Launching the included Slipstream executable directly opens the standalone profile. On Android the package is `pl.aridlin.blacksun`.
+Download [Rookfall](https://github.com/aridlin/rookfall/releases) for both games together or [Slipstream](https://github.com/aridlin/Slipstream/releases) to start in flight. Linux and Windows Rookfall each ship as one executable. The combined Android app keeps the existing `pl.aridlin.rookfall` save location. Standalone Slipstream uses its own profile. The web version runs at [aridlin.pl/rookfall](https://aridlin.pl/rookfall/).
 
 ## Preview the transition
 
-On Linux run `./Preview-ending.sh`. On Windows open **Preview-ending.cmd**. Both shortcuts start Rookfall with `--preview-ending`. Press Enter or tap to advance the conversation, or let it play. Esc cancels the preview while you're still in Rookfall. In Slipstream, Space skips the current scene. You can skip the conversation in the room and the theft separately.
+Pass `--preview-ending` to the Rookfall desktop executable. Press Enter or tap to advance the conversation, or let it play. Esc cancels the preview while you're still in Rookfall. In Slipstream, Space skips the current scene. You can skip the conversation in the room and the theft separately.
 
 ## Console
 
-**Rookfall** — At the title, hold the backtick key, type `papaj`, release the key, then tap it once. Enter `aurelia` to visit Floor 30 without winning a run. On touchscreens place four fingers on the title rook. Lift them and swipe from the rook left, right, up and down in that order. Tap the rook. Four fingers toggle the console after that.
+**Rookfall** — At the title, hold the backtick key, type `papaj`, release the key, then tap it once. Enter `aurelia` or `floor 30` from the title or inside a solo dungeon to preview the encounter. Escape returns to the dungeon without granting a win. On touchscreens place four fingers on the title rook. Lift them and swipe from the rook left, right, up and down in that order. Tap the rook. Four fingers toggle the console after that.
 
 **Slipstream** — Press backtick, or touch with four fingers in the menu or while paused. Enter a command without a slash.
 
@@ -25,6 +21,7 @@ On Linux run `./Preview-ending.sh`. On Windows open **Preview-ending.cmd**. Both
 | `aurelia` | Start at Sova’s desk and continue into the theft |
 | `theft` | Start at the Ytterbium locker |
 | `flight 30` or `floor 30` | Play Last Light in practice |
+| `gunship` | Practise boarding and stealing a minigun |
 | `ending` | Preview the extraction and the final results screen |
 | `exit` | Return to the menu and leave practice |
 | `help` | List commands in the console |
@@ -44,7 +41,7 @@ work/story/Rookfall --verify-handoff
 outputs/Slipstream --verify crossing
 ```
 
-For Windows, build Slipstream with `make -f tooling/windows.mk -j8`, then run `bash tooling/rookfall-win.sh /path/to/rookfall-0.24.0 work/story-win` and copy `outputs/Slipstream.exe` next to `Rookfall.exe`. Android signing and build instructions are in `tooling/android/README.md`.
+For the official single-file releases, use [Linux instructions](tooling/rookfall-linux.md). On Windows cross-build with `make -f tooling/windows.mk -j8`, then use `bash tooling/rookfall-win-bundled.sh /path/to/rookfall-0.24.0 /path/to/rookfall-0.25.0 /path/to/out /path/to/scratch`. See [Android packaging](tooling/android/README.md) and [WebGL builds](tooling/web/README.md) for the other targets.
 
 ### Editing Sova’s movement
 

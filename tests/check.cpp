@@ -1,4 +1,5 @@
 #include "flight.hpp"
+#include "formation.hpp"
 #include <cassert>
 #include <cstdio>
 static void check(bool heli, vec3 start, vec3 finish, bool catchExpected, bool low = false) {
@@ -267,7 +268,55 @@ static void extraction() {
     assert((high.flags & Bump) && !high.won && high.velocity.y < 0);
 }
 
+// Cover every campaign station including the link into and out of each fork.
+// campaign.cpp separately plays the physical routes with and without SLIP_UPPER.
+static void formations() {
+    for (int difficulty = 0; difficulty < 3; ++difficulty)
+        for (unsigned seed = 0; seed < 80; ++seed) {
+            Run run;
+            run.begin(seed, {});
+            int forks = 0;
+            float top = 0, bottom = 0, drift = 0;
+            for (run.stage = 1; run.stage <= stages; ++run.stage) {
+                Game g;
+                g.stage(run, difficulty);
+                auto &fleet = g.fleet;
+                assert(fleet.back().style == 5 && g.dist == -fleet.back().base.z);
+                top = max(top, fleet.back().base.y);
+                bottom = min(bottom, fleet.back().base.y);
+                drift = max(drift, abs(fleet.back().base.x));
+                int climbs = 0, wings = 0;
+                for (int first = 0; first + 1 < int(fleet.size());) {
+                    int end = formation::rowEnd(fleet, first);
+                    int next = end + 1;
+                    if (first != end) {
+                        ++forks;
+                        auto &high = fleet[first], &low = fleet[end];
+                        assert(high.climb && low.compact() && !low.climb);
+                        assert(high.base.y - low.base.y >= 5);
+                        for (float t : {0.f, 2.f, 5.f, 13.f})
+                            assert(abs(high.at(t).p.x - low.at(t).p.x) > 12);
+                    }
+                    climbs += fleet[end].climb > 0;
+                    wings += fleet[end].style == 3;
+                    for (int a = first; a <= end; ++a)
+                        for (int b = next; b <= formation::rowEnd(fleet, next); ++b) {
+                            auto &from = fleet[a], &to = fleet[b];
+                            float gap = from.base.z - to.base.z - (from.compact() ? 2.45f : 10.45f)
+                                        - (to.compact() ? 2.4f : 10.4f);
+                            assert(gap > 9.f && gap <= 29.f);
+                            assert(to.base.y - from.base.y < (to.climb ? 6.5f : 2.2f));
+                            assert(from.base.y - to.base.y < 7.6f);
+                        }
+                    first = next;
+                }
+                assert(climbs >= 2 && wings >= 1);
+            }
+            assert(top > 12 && bottom < -10 && drift > 34 && forks >= 20);
+        }
+}
 int main() {
+    formations();
     extraction();
     curvedContact();
     sweptContacts();

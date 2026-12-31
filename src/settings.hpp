@@ -17,7 +17,7 @@ struct Settings {
         Controls,
         Audio,
         Data,
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
         Views = Data
 #else
         Views
@@ -59,6 +59,10 @@ struct Settings {
     bool reserved = false, resetting = false;
     bool fullscreen = false, muted = false, musicOff = false;
     bool sharing = false;
+    bool graph = false;
+    static constexpr int limits[]{30,60,90,120,144,0};
+    int limitIndex = 1;
+    int limit() const { return limits[limitIndex]; }
     std::string playerId;
     float sensitivity = 1, master = 1, music = 1, effects = 1;
     bool pending() const { return capture >= 0 || resetting; }
