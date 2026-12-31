@@ -29,6 +29,9 @@ Enemy *Game::spawn(int type, float side, float seconds, bool incoming) {
         if (!e.hp && e.flyTime <= 0) {
             if (rocket.target >= 0 && &foes[rocket.target] == &e)
                 rocket.target = -1;
+            // Keep reeling towards the last impact, never the replacement craft.
+            if (harpoonTarget >= 0 && &foes[harpoonTarget] == &e)
+                harpoonTarget = -1;
             e = {};
             e.kind = type;
             e.side = side;
@@ -78,7 +81,7 @@ bool Game::grabbable(const Enemy &e) const {
     return e.hp > 0 && !e.mounted() && (e.kind == Hornet || e.mountable()) && canSnag(*this, e.pos, radius());
 }
 bool Game::recoverable(const Wreckage &part) const {
-    return part.age < 3.f && canSnag(*this, part.pos, radius() + 1.5f);
+    return canClimb() && part.age < 3.f && canSnag(*this, part.pos, radius() + 1.5f);
 }
 
 void Game::collect(vec3 at, int amount) {
@@ -124,6 +127,8 @@ void Game::destroy(Enemy &e, bool inHand) {
 void Game::scavenge(Input i) {
     lootFX = max(0.f, lootFX - timestep);
     lootPoint += wind * timestep;
+    const bool bareLeft = !weapon && i.fire && !i.grab;
+    const bool reaching = i.grab || bareLeft;
     Wreckage *nearest = nullptr;
     float distance = 1e5f;
     for (auto &part : parts) {
@@ -132,7 +137,7 @@ void Game::scavenge(Input i) {
         part.age += timestep;
         part.drift.y -= 4.65f * timestep;
         part.pos += (part.drift + wind) * timestep;
-        if (i.grab && lootFX < .27f && recoverable(part)) {
+        if (reaching && lootFX < .27f && recoverable(part)) {
             float d = glm::distance(p + vec3(0, 1.4f, 0), part.pos);
             if (d < distance) {
                 distance = d;
@@ -141,14 +146,15 @@ void Game::scavenge(Input i) {
         }
     }
     if (nearest) {
+        leftSnag = bareLeft;
         collect(nearest->pos, nearest->kind == Gunship ? 3 : nearest->kind == Hornet ? 1 : 2);
         nearest->age = 3.f;
         return;
     }
-    if (!i.grab || ride >= 0 || lootFX > .25f)
+    if (!reaching || ride >= 0 || lootFX > .25f)
         return;
     // Prefer the closest approach to the centre of the screen when two
-    // live chassis overlap. Holding RMB through a leap buffers the catch.
+    // live chassis overlap. Holding the free hand through a leap buffers the catch.
     int target = -1;
     float score = 1e5f;
     for (int k = 0; k < int(foes.size()); ++k) {
@@ -166,9 +172,11 @@ void Game::scavenge(Input i) {
         return;
     auto &e = foes[target];
     clinging = true;
-    tearing = i.fire && e.kind == Hornet;
-    tether = mat3(Y(yaw)) * (e.kind == Hornet ? vec3(.32f, 1.81f, -.71f)
-                                              : vec3(.23f, e.kind == Kite ? 2.16f : 2.06f, -.74f));
+    leftSnag = bareLeft;
+    tearing = !bareLeft && i.fire && e.kind == Hornet;
+    const float side = leftReach() ? -1.f : 1.f;
+    tether = mat3(Y(yaw)) * (e.kind == Hornet ? vec3(side * .32f, 1.81f, -.71f)
+                                              : vec3(side * .23f, e.kind == Kite ? 2.16f : 2.06f, -.74f));
     grabPoint = e.pos - vec3(0, .24f, 0);
     rideOn(target);
 }
@@ -537,23 +545,31 @@ void Game::rideTick(Input i) {
         destination = e.pos - tether + vec3(.14f * e.bank + .066f * swing, .041f * swing, .074f * swing);
         grabPoint =
             e.pos - mat3(Y(e.yaw) * X(e.pitch) * Z(e.bank)) * vec3(0, e.kind == Hornet ? .16f : .24f, 0);
-        if (i.fire && e.kind == Hornet)
+        if ((leftSnag ? i.grab : i.fire) && e.kind == Hornet)
             tearing = true;
     }
     p = glm::mix(mountPoint + wind * rideTime, destination, ease(rideTime / .135f));
     speed = glm::distance(end, start) / rideLength;
     roll = e.bank * .23f;
-    bool rip = clinging && tearing && rideTime >= .14f;
+    // A deliberate jump takes priority over an FPV rip on the same tick.
+    // Reaching the deck and letting go of a grip remain ordinary releases.
+    const bool cut = i.jump && u < 1 && e.hp > 0 && (e.kind == Kite || e.kind == Hornet);
+    const bool rip = clinging && tearing && rideTime >= .14f;
     // Board can take over the grip from the grab button. Letting go of
     // both releases an underslung rider, even with the cover open.
-    const bool holding = i.grab || (e.kind == Dart && i.board);
-    if ((i.jump && rideTime > .10f) || u >= 1 || (clinging && (!holding || rip))) {
+    const bool holding = (leftSnag ? i.fire : i.grab) || (e.kind == Dart && i.board);
+    if (cut || (i.jump && rideTime > .10f) || u >= 1 || (clinging && (!holding || rip))) {
         bool jump = u < 1;
         velocity = jump ? vec3(-sinf(yaw) * 21.f, 10.8f, -cosf(yaw) * 21.f) : vec3(0, -5, -4);
         flags |= Leap;
         ride = -1;
         panelProgress = 0;
-        if (rip)
+        if (cut) {
+            katanaFX = katanaTime;
+            flags |= Katana;
+            grabPoint = e.pos;
+        }
+        if (cut || rip)
             destroy(e, true);
         else
             e.hp = 0;
@@ -562,7 +578,7 @@ void Game::rideTick(Input i) {
         roll = 0;
         if (jump) {
             dashFX = .2f;
-            if (!rip)
+            if (!rip && !cut)
                 explode(e.pos, .41f);
         }
     }
@@ -598,6 +614,7 @@ void Game::combat(Input i) {
     fade(hitFX);
     fade(shotFX);
     fade(shotgunFX);
+    fade(katanaFX);
     fade(harpoonFX);
     fade(flakFX);
     if (flakFX > 0)
@@ -624,6 +641,7 @@ void Game::combat(Input i) {
     if (dead || won)
         return;
     fade(reloadFX);
+    const bool wasRiding = ride >= 0;
     scavenge(i);
     const bool occupied = clinging || inCabin() || (onMissile() && i.board);
     if (ride >= 0) {
@@ -632,7 +650,10 @@ void Game::combat(Input i) {
         fade(perfectFX);
         fade(landingFX);
         fade(takeoffFX);
-        rideTick(i);
+        // A jump used to reach a grab cannot also spend it on that tick.
+        Input rider = i;
+        rider.jump = wasRiding && i.jump;
+        rideTick(rider);
     }
     Input gear = i;
     if (occupied)
@@ -706,8 +727,7 @@ void Game::combat(Input i) {
             }
         }
     }
-    // Holstering a gun changes how it is triggered, not its cooldown.
-    // The usual fire control always works for a single remaining gun.
+    // Each hand retains its own cooldown even when the other gun is stowed.
     const int right = run.rightGun();
     const bool freeHand = !pulling && (right ? hands == 1 : hands == 2);
     if (!occupied && !summon && !rocketFX && (mantle < 0 || freeHand)) {

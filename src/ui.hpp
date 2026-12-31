@@ -1,5 +1,6 @@
 #pragma once
 #include "render.hpp"
+#include "dialogue.hpp"
 #include "settings.hpp"
 #include "frame_history.hpp"
 #include "wiring.hpp"
@@ -38,9 +39,10 @@ enum Action {
     OpenSettings, SellLeft, SellRight
 };
 struct HUD {
+    dialogue::Caption speech;
     Terminal console;
     TouchPad pad;
-    bool hasSave = false;
+    bool hasSave = false, saveFailed = false;
     int savedStage = 1;
     ATM atm;
     void rewindHUD(Game &g, Renderer &r);
@@ -74,6 +76,15 @@ struct HUD {
     void quad(vec2, vec2, vec2, vec2, unsigned, float alpha = 1);
     void rect(float, float, float, float, unsigned, float alpha = 1);
     void line(vec2, vec2, float, unsigned);
+    static std::string cap(const std::string &name) { return '\x1e' + name + '\x1f'; }
+    std::string key(Settings::Bind id) const;
+    std::string gripKey(const Game &g) const {
+        return key(!pad.enabled && g.rightOnly() ? Settings::Fire : Settings::Grab);
+    }
+    std::string triggerKey(const Game &g) const {
+        return key(!pad.enabled && g.rightOnly() ? Settings::Grab : Settings::Fire);
+    }
+    void keyFace(float, float, const std::string &, float, float);
     void text(float, float, const std::string &, float, unsigned, bool title = false, float angle = 0);
     void center(float, float, const std::string &, float, unsigned);
     bool button(Action, Hit);

@@ -52,7 +52,7 @@ Hit toggle(S::Drag d) {
 }
 constexpr const char *names[] = {
     "FORWARD",      "BACK",        "STRAFE LEFT",      "STRAFE RIGHT", "JUMP / GLIDE", "BURST",
-    "SLIDE / DIVE", "GRAB / HANG", "INTERACT / BOARD", "FIRE",         "RPG",          "EMP",
+    "SLIDE / DIVE", "RIGHT HAND", "INTERACT / BOARD", "LEFT HAND",         "RPG",          "EMP",
     "LOOK LEFT",    "LOOK RIGHT",  "LOOK UP",          "LOOK DOWN",    "CHASE CAMERA", "RESTART (HOLD)",
     "PAUSE",        "CONTRACTS",   "YB TIME SLIP", "LEFT GUN", "RIGHT GUN"};
 static_assert(std::size(names) == S::Count);
@@ -251,7 +251,9 @@ void Settings::write(std::ostream &out) const {
         << percent(effects) << ' ' << fullscreen << ' ' << muted << ' ' << musicOff << "\nKEYS";
     for (auto k : keys)
         out << ' ' << k;
-    out << "\nBALANCE " << sharing << ' ' << (sharing && !playerId.empty() ? playerId : "-") << '\n';
+    // A player can deliberately rebind the entire previous layout.
+    // The suffix is ignored by older builds that read only the key list.
+    out << " V2\nBALANCE " << sharing << ' ' << (sharing && !playerId.empty() ? playerId : "-") << '\n';
     out<<"RENDER "<<limitIndex<<' '<<graph<<'\n'<<"EXPERIMENTAL "<<style<<'\n';
 }
 void Settings::read(std::istream &in) {
@@ -276,35 +278,64 @@ void Settings::read(std::istream &in) {
     std::getline(in, line);
     std::istringstream bindings(line);
     Map restored{};
-    for (auto &k : restored) {
-        if (!(bindings >> k)) {
-            if (&k < &restored[TimeSlip] || !bindings.eof())
-                return;
-            bindings.clear();
-            // Migrate only the old defaults. Keep deliberate remaps.
-            if (&k == &restored[Swap]) {
-                if (restored[Board]==SDLK_e) restored[Board]=SDLK_b;
-                if (restored[Pulse]==SDLK_q && std::find(restored.begin(),restored.end(),SDLK_g)==restored.end()) restored[Pulse]=SDLK_g;
-            }
-            for (auto next : {defaults[&k-restored.data()], SDL_Keycode(SDLK_z), SDL_Keycode(SDLK_c), SDL_Keycode(SDLK_h), SDL_Keycode(SDLK_l), SDL_Keycode(SDLK_k), SDL_Keycode(SDLK_i), SDL_Keycode(SDLK_o), SDL_Keycode(SDLK_u), SDL_Keycode(SDLK_y), SDL_Keycode(SDLK_4), SDL_Keycode(SDLK_5), SDL_Keycode(SDLK_6), SDL_Keycode(SDLK_7), SDL_Keycode(SDLK_8), SDL_Keycode(SDLK_9), SDL_Keycode(SDLK_0), SDL_Keycode(SDLK_HOME), SDL_Keycode(SDLK_END), SDL_Keycode(SDLK_PAGEUP)})
-                if (assignable(next) && std::find(restored.begin(), restored.end(), next) == restored.end()) {
-                    k = next;
+    int count = 0;
+    for (; count < Count; ++count) {
+        bindings >> std::ws;
+        if (bindings.eof())
+            break;
+        auto &k = restored[count];
+        if (!(bindings >> k))
+            return;
+        k = normalizeKey(k);
+        if ((!assignable(k) && k != SDLK_F3 && k != SDLK_BACKQUOTE) ||
+            std::find(restored.begin(), restored.begin() + count, k) != restored.begin() + count)
+            return;
+    }
+    if (count < TimeSlip)
+        return;
+
+    // The first two layouts ended after Contracts or TimeSlip. The
+    // dual-gun release moved use and EMP to free the holster keys.
+    // Only migrate complete, untouched factory maps. A single deliberate
+    // remap keeps the whole existing layout, including the other hand.
+    std::string version;
+    bindings >> version;
+    Map legacy = defaults;
+    legacy[TimeSlip] = SDLK_x;
+    if (count == Count) {
+        legacy[Board] = SDLK_b;
+        legacy[Pulse] = SDLK_g;
+        legacy[Swap] = SDLK_q;
+        legacy[RightGun] = SDLK_e;
+    }
+    if (version.empty() && (count == TimeSlip || count == Swap || count == Count) &&
+        std::equal(restored.begin(), restored.begin() + count, legacy.begin()))
+        restored = defaults;
+
+    // Fill only missing actions or keys since reserved for the console
+    // and graph. Prefer unused spares over stealing another action.
+    auto freeKey = [&](SDL_Keycode key) {
+        return std::find(restored.begin(), restored.end(), key) == restored.end();
+    };
+    for (int i = 0; i < Count; ++i) {
+        auto &k = restored[i];
+        if (k && k != SDLK_BACKQUOTE && k != SDLK_F3)
+            continue;
+        if (freeKey(defaults[i]))
+            k = defaults[i];
+        else if (i >= count) {
+            for (auto spare : {SDLK_z, SDLK_h, SDLK_g, SDLK_x, SDLK_l, SDLK_k, SDLK_i, SDLK_o})
+                if (freeKey(spare) && assignable(spare)) {
+                    k = spare;
                     break;
                 }
         }
-        k = normalizeKey(k);
-        if ((!assignable(k) && k != SDLK_F3 && k != SDLK_BACKQUOTE) || std::count(restored.begin(), restored.end(), k) != 1)
-            return;
-    }
-    // Older profiles could bind the console key. Recover just that action,
-    // preserving the rest of the map and all options following it.
-    for(auto key: {SDLK_BACKQUOTE, SDLK_F3})
-    if (auto old = std::find(restored.begin(), restored.end(), key); old != restored.end()) {
-        auto spare = [&](SDL_Keycode key) {
-            return std::find(restored.begin(), restored.end(), key) == restored.end();
-        };
-        auto preferred = defaults[old - restored.begin()];
-        *old = spare(preferred) ? preferred : *std::find_if(defaults.begin(), defaults.end(), spare);
+        if (!k || k == SDLK_BACKQUOTE || k == SDLK_F3) {
+            auto spare = std::find_if(defaults.begin(), defaults.end(), freeKey);
+            if (spare == defaults.end())
+                return;
+            k = *spare;
+        }
     }
     keys = restored;
     std::string choice, id;

@@ -106,12 +106,12 @@ void Game::climbTick(Input i) {
     // Holding both controls still only transfers once.
     if ((buttons & ~lastButtons) & other)
         stepQueue = other;
-    if (i.jump)
+    if (i.jump || gripPressed(i))
         stepQueue = stepHand;
     lastButtons = buttons;
     buffer = 0;
     gripAge += timestep;
-    releaseGrace = buttons ? .085f : max(0.f, releaseGrace - timestep);
+    releaseGrace = buttons ? (weapon ? .16f : .085f) : max(0.f, releaseGrace - timestep);
     if (i.dive || d.wreck >= 0 || gripAge > 6 || (!buttons && releaseGrace <= 0 && !i.jump)) {
         detach();
         return;

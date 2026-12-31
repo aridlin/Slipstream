@@ -19,7 +19,7 @@ work/obj/room.o: assets/aurelia.xz assets/rookfall.png
 work/obj/runner.o: assets/runner.bin
 work/obj/combat.o: src/pursuit.inc src/boarding.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc
 work/obj/flight.o: src/panel.inc src/climbing.inc
-work/obj/suit.o: src/wingsuit.inc src/newguns.inc
+work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katana.inc
 work/obj/threats.o: src/heavymodels.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/obj/main.o: src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
@@ -40,6 +40,9 @@ work/jobcheck: tests/contracts.cpp work/obj/flight.o work/obj/combat.o work/obj/
 work/telemetry: tests/telemetry.cpp src/telemetry.cpp $(wildcard src/*.hpp)
 	@mkdir -p work
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_TELEMETRY_TEST tests/telemetry.cpp src/telemetry.cpp -o $@
+work/dialogue: tests/dialogue.cpp src/dialogue.hpp src/dialogue_mix.hpp src/dialogue_pcm.hpp
+	@mkdir -p work
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< -o $@
 work/sfx: tests/audio.cpp work/obj/sound.o work/obj/music.o work/obj/packed.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/audio.cpp work/obj/music.o work/obj/packed.o $(LDLIBS) -o $@
 work/score: tests/score.cpp work/obj/music.o work/obj/packed.o
@@ -48,10 +51,10 @@ work/check: tests/check.cpp work/obj/flight.o work/obj/combat.o work/obj/arrival
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/campaign: tests/campaign.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
-work/pilot: tests/pilot.cpp work/obj/flight.o
+work/pilot: tests/pilot.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 .PHONY: test
-test: outputs/Slipstream work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies
+test: outputs/Slipstream work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies
 	work/supplies
 	work/traversal
 	work/telemetry
@@ -65,6 +68,7 @@ test: outputs/Slipstream work/check work/pilot work/score work/sfx work/campaign
 	work/campaign 1 2
 	work/score
 	work/sfx
+	work/dialogue
 	work/check
 	work/pilot 1 1 work/run
 	outputs/Slipstream --verify work/run-1-2.txt --seed 1 --difficulty 2

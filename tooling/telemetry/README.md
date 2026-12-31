@@ -1,6 +1,6 @@
 # Slipstream balance observations
 
-The native game can send a short summary of a flight segment. Each accepted observation covers one stage of one run, including attempts spent on rewinds. Retrying the route starts a new run. Delivery, defeat, retry and departure are separate outcomes. The report describes the shared observations, so a player who opts out is absent from the sample.
+New desktop profiles send a short summary of each flight segment and link runs using a random profile ID by default. Settings → Data lets players opt out or disable linking separately. Existing choices are preserved. Web and Android stay offline. Each accepted observation covers one stage of one run, including attempts spent on rewinds. Retrying the route starts a new run. Delivery, defeat, retry and departure are separate outcomes. The report describes the shared observations, so a player who opts out is absent from the sample.
 
 ## Install the intake
 

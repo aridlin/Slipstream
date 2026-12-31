@@ -36,14 +36,140 @@ void scrapPiece(HUD &ui, vec2 p, const Theme &t, bool filled) {
     ui.quad(pt(2, -10), pt(7, -6), pt(8, 4), pt(6, 0), filled ? t.paper : c);
     ui.quad(pt(-3, -4), pt(-1, -5), pt(0, -3), pt(-2, -2), t.ink);
 }
+
+// Slanted flight number, call sign and a pair of wing-root gauges. The
+// fixed-step timers in Game drive every entrance, pulse and dismissal.
+vec2 styleMeter(HUD &ui, const Game::Style &s, const Renderer &r, float top) {
+    using Style = Game::Style;
+    constexpr const char *grades[] = {"D", "C", "B", "A", "S", "SS", "SSS", ""};
+    constexpr const char *names[] = {"DRIFT", "CLIMB", "BREAKAWAY", "AFTERBURN",
+                                     "SLINGSHOT", "SUPERSONIC", "SKYFIRE", "SLIPSTREAM"};
+    static_assert(std::size(grades) == Style::thresholds.size() && std::size(names) == std::size(grades));
+    const auto &theme = r.theme();
+    const auto ink = theme.ink, paper = theme.paper, mark = legibleAccent(theme);
+    const int rank = s.rank();
+    const bool peak = rank == int(std::size(grades)) - 1;
+    const bool touch = ui.pad.enabled;
+    // On touchscreens Yb sits to the left, USE just below. Reserve
+    // extra height for the light-frame warning and expanded contracts.
+    const int count = touch && ui.contracts ? 2 : int(s.feed.size());
+    const float room = (404.f - top) / (88 + 24 * count);
+    const float k = touch ? min({.87f, TouchPad::scale(ui.width), room}) : 1.f;
+    const float x = touch ? 282 * TouchPad::scale(ui.width) : 26.f;
+    const float life = sat(s.remaining / Style::window);
+    const float beat = ease(s.pulse / Style::kickTime);
+    const float flash = ease(s.flash / Style::flashTime);
+    const float motion = r.sky.smooth() ? 0.f : 1.f;
+    const float punch = motion * (beat * .04f + flash * .085f);
+    const size_t start = ui.rows.size();
+    auto slash = [&](float x, float y, float w, float h, unsigned color, float a = 1.f) {
+        float d = h * .215f;
+        ui.quad({x + d, y}, {x + w + d, y}, {x + w, y + h}, {x, y + h}, color, a);
+    };
+    // Fit to the rendered outline, including the narrower triple-S. Shear
+    // display letters only. Leave the score and award list on hinted text.
+    auto stamp = [&](const char *str, float left, float y, float w, float h, unsigned color) {
+        const size_t first = ui.rows.size();
+        ui.text(0, 0, str, 60, color, true);
+        vec2 lo(9999), hi(-9999);
+        for (size_t i = first; i < ui.rows.size(); ++i) {
+            lo = glm::min(lo, ui.rows[i].xy);
+            hi = glm::max(hi, ui.rows[i].xy);
+        }
+        float extent = min(w, h * (hi.x - lo.x) / (hi.y - lo.y) * 1.14f);
+        for (size_t i = first; i < ui.rows.size(); ++i) {
+            auto &pt = ui.rows[i].xy;
+            vec2 uv = (pt - lo) / (hi - lo);
+            pt = {left + uv.x * extent + h * .215f * (1 - uv.y), y + uv.y * h};
+        }
+    };
+    const float gradeWidth = rank == 6 ? 83.f : rank == 5 ? 66.f : 40.f;
+    const float title = peak ? 18.f : 31 + gradeWidth;
+    // Offset ink and the split trailing vanes make the promotion visible
+    // even against a bright sky or with the monochrome theme selected.
+    slash(8, 6, 262, 65, theme.shadow);
+    slash(4, 0, 264, 65, ink);
+    const float sweep = motion * (1 - s.flash / Style::flashTime);
+    for (int j = 0; j < 3; ++j) {
+        const float dx = j * 7.f + 19 * flash * motion;
+        const float length = 11 + (2 - j) * 4 + 19 * beat * motion;
+        slash(269 + dx - j * 6, 4 + j * 18, length, 8, ink);
+        slash(270 + dx - j * 6, 5 + j * 18, length - 2, 5, j <= rank / 2 ? mark : paper);
+    }
+    if (!peak) {
+        stamp(grades[rank], 13, 9, gradeWidth, 47, theme.shadow);
+        stamp(grades[rank], 15, 6, gradeWidth, 47, flash > .78f ? paper : mark);
+    }
+    if (peak) {
+        slash(16, 3, 244, 39, mark);
+        stamp(names[rank], title + 4, 6, 228, 33, ink);
+    } else
+        stamp(names[rank], title, 7, 255 - title, 28, flash > .78f ? mark : paper);
+    const std::string factor = "x" + std::to_string(s.tenths / 10) + "." + std::to_string(s.tenths % 10);
+    const float baseline = peak ? 60.f : 55.f;
+    ui.text(title, baseline, factor, 20, mark);
+    const auto points = std::to_string(s.score());
+    ui.text(255 - points.size() * 11.4f, baseline, points, 19, paper);
+    // Kick the headline only, leaving the timing marks in a fixed position.
+    for (size_t i = start; i < ui.rows.size(); ++i) {
+        auto &pt = ui.rows[i].xy;
+        pt.x += (pt.x - 26) * punch;
+        pt.y += (pt.y - 62) * punch + (269 - pt.x) * (.023f + punch * .16f);
+    }
+    slash(0, 67, 267, 19, ink);
+    const float fill = s.progress() * 20;
+    for (int i = 0; i < 20; ++i) {
+        const float pos = 5 + i * 12.85f;
+        slash(pos, 70, 11, 8, theme.shadow);
+        const float amount = sat(fill - i);
+        const bool crest = abs(i - sweep * 22.f) < 2 && flash > 0;
+        if (amount > 0)
+            slash(pos, 70, 11 * amount, 8, crest ? paper : mark);
+        if (crest)
+            slash(pos, 69, 10, 10, paper, flash * .76f);
+    }
+    ui.rect(5, 81, 256 * life, 2.5f, life < .3f ? mark : paper);
+    float bottom = 86;
+    for (int j = 0; j < count; ++j) {
+        const auto &award = s.feed[j];
+        if (!award.life)
+            break;
+        size_t first = ui.rows.size();
+        float age = Style::notice - award.life;
+        float enter = 1 - ease(age / .13f);
+        float shift = motion * (j ? -15 * enter : 15 * enter);
+        const std::string value = std::to_string(award.points);
+        const std::string label = award.name;
+        float span = 43 + 10.2f * (value.size() + label.size());
+        float y = 90 + j * 24.f;
+        slash(2, y, span, 22, ink, .94f);
+        ui.text(11, y + 17, "+", 18, mark);
+        ui.text(27, y + 17, label, 17, !j && beat > .25f ? mark : paper);
+        ui.text(span - 5 - value.size() * 10.2f, y + 17, value, 17, mark);
+        float fade = ease(award.life / .35f);
+        for (size_t i = first; i < ui.rows.size(); ++i) {
+            ui.rows[i].xy.x += shift - motion * 13 * (1 - fade);
+            ui.rows[i].col.a *= fade;
+        }
+        bottom = y + 22;
+    }
+    // Slide toward the nearest clear edge as the last sliver expires.
+    const float exit = 1 - ease(s.remaining / .31f);
+    const float offset = motion * exit * (touch ? 22 : -92);
+    for (size_t i = start; i < ui.rows.size(); ++i) {
+        auto &v = ui.rows[i];
+        v.xy = vec2(x + offset, top) + v.xy * k;
+        v.col.a *= 1 - exit;
+    }
+    return {x + 307 * k, top + bottom * k};
+}
 } // namespace
 
 void HUD::flightHUD(Game &g, Renderer &r) {
     const auto &t = r.theme();
     const auto &c = g.run;
     const auto ink = t.ink, paper = t.paper, mark = legibleAccent(t);
-    const auto key = [&](auto id) { return pad.enabled ? pad.label(id) : settings.label(id); };
-    const auto grip = key(Settings::Grab), jump = key(Settings::Jump);
+    const auto grip = gripKey(g), jump = key(Settings::Jump);
     const float cx = width / 2;
     auto ribbon = [&](float x, float y, std::string str, bool highlight = false) {
         float half = 11 + str.size() * 4.86f;
@@ -130,7 +256,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     text(43, y + 21, "CONTRACTS  " + std::to_string(__builtin_popcount(unsigned(c.completed))) + "/3", 15,
          paper);
     auto hint = pad.enabled ? std::string(contracts ? "JOBS  -" : "JOBS  +")
-                            : "[" + key(Settings::Contracts) + "] " + (contracts ? "LESS" : "MORE");
+                            : key(Settings::Contracts) + " " + (contracts ? "LESS" : "MORE");
     float hintSize = min(14.f, (w - 162.f) / (.6f * hint.size()));
     text(30 + w - 12 - hint.size() * .6f * hintSize, y + 21, hint, hintSize, mark);
     rect(43, y + 30, w - 26, 1, paper, .38f);
@@ -191,40 +317,15 @@ void HUD::flightHUD(Game &g, Renderer &r) {
                            : "Chain fast landings to fill the flow bar.";
             break;
         }
+        if (!g.canClimb() && (rewire || c.sideJob() == Run::CatchLedge || c.sideJob() == Run::ClimbCargo))
+            help = "Stow a gun to free a hand.";
         if (sideDone)
             help = rewire ? "Power restored." : "Contract paid.";
         text(43, y + 150, help, min(15.f, 695.f / help.size()), paper);
     }
-    if (settings.style && g.style.chain && !g.dead) {
-        // Keep the ribbon under the contracts card, clear of the reticle,
-        // performance graph and the right-hand mobile action strip.
-        const auto &s = g.style;
-        constexpr const char *grades[] = {"D", "C", "B", "A", "S", "S+"};
-        const int rank = s.rank();
-        const float pulse = ease(s.pulse / .29f);
-        const float top = y + (contracts ? 175 : 129);
-        const float inset = pad.enabled && contracts ? 267 * TouchPad::scale(width) : 30;
-        const float x = inset + 7 * pulse;
-        auto tag = [&](float left, float span, float high, unsigned color) {
-            quad({x + left + 10, top}, {x + left + span, top},
-                 {x + left + span - 10, top + high}, {x + left, top + high}, color);
-        };
-        tag(0, 282, 57, ink);
-        tag(3, 54, 53, mark);
-        text(x + (rank == 5 ? 13 : 20), top + 39, grades[rank], (rank == 5 ? 26 : 34) + 2 * pulse, ink, true);
-        text(x + 65, top + 21, "STYLE  x" + std::to_string(s.chain), 15, mark);
-        const auto score = std::to_string(s.points);
-        text(x + 257 - score.size() * 9.6f, top + 21, score, 16, paper);
-        text(x + 61, top + 43, s.label, 17, paper);
-        const float life = sat(s.remaining / Game::Style::window);
-        for (int j = 0; j < 12; ++j) {
-            float a = x + 61 + j * 16;
-            float active = sat(life * 12 - j);
-            line({a, top + 50}, {a + 13, top + 50}, 3, t.shadow);
-            if (active > .01f)
-                line({a, top + 50}, {a + 13 * active, top + 50}, 3, mark);
-        }
-    }
+    vec2 styleEdge{};
+    if (settings.style && g.style.chain && !g.dead)
+        styleEdge = styleMeter(*this, g.style, r, y + (contracts ? 184 : 138));
     // The marker is centered over the matching node of the route strip.
     if (panel && width > 1030 && g.fleet.size() > 1) {
         float x = cx - 156 + 312.f * deck / (g.fleet.size() - 1);
@@ -316,7 +417,8 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         }
         line({launcherX+20,row-49},{launcherX+24,row-33},6,mark);
         line({launcherX+49,row-55},{launcherX+53,row-39},5,mark);
-        text(launcherX+76,row-38,(pad.enabled ? std::string("GUN") : key(Settings::Board))+"  MINIGUN",16,paper);
+        const auto rotaryHint = (pad.enabled ? std::string("GUN") : key(Settings::Board)) + "  MINIGUN";
+        text(launcherX+76,row-38,rotaryHint,min(16.f,224.f/rotaryHint.size()),paper);
         text(launcherX+219,row-38,(c.scrap||c.belt)?ammo:"SCRAP",16,mark);
     }
     if (g.lootFX > 0)
@@ -327,7 +429,8 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         float distance = glm::distance(g.p, g.panel());
         bool on = g.floor == deck;
         if (g.nearBox()) {
-            ribbon(cx, 520, "HOLD " + grip + "  /  HANG AT POWER BOX", true);
+            ribbon(cx, 520, g.canClimb() ? "HOLD " + grip + "  /  HANG AT POWER BOX"
+                                         : key(Settings::Swap) + " OR " + key(Settings::RightGun) + "  STOW TO HANG", true);
         } else if (on || (distance < 94 && g.last <= deck)) {
             auto at = project(m.world(g.boxBase + vec3(1.47f, .25f, 0)));
             if (at.x > 0 && at.x < width && at.y > 105 && at.y < 707) {
@@ -335,10 +438,10 @@ void HUD::flightHUD(Game &g, Renderer &r) {
                 // tapered pointer to the actual cabinet, even while banking.
                 float h = (abs(at.x - cx) < 93 && abs(at.y - 405) < 65) ? 100.f : 58.f;
                 float labelY = max(at.y - h, 101.f);
-                const bool styleVisible = settings.style && g.style.chain && !g.dead;
-                const float avoid = y + (contracts ? 198 : 150) + (styleVisible ? 64 : 0);
-                if (at.x < w + 101 && labelY < avoid)
-                    labelY = avoid;
+                if (at.x < w + 101)
+                    labelY = max(labelY, y + (contracts ? 198.f : 150.f));
+                if (at.x < styleEdge.x + 98)
+                    labelY = max(labelY, styleEdge.y + 22.f);
                 float dir = labelY < at.y ? 1.f : -1.f;
                 line({at.x, labelY}, at, 4, ink);
                 quad(at + vec2(-10, -13 * dir), at + vec2(10, -13 * dir), at, at, ink);
@@ -358,7 +461,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         else {
             if (ship.pilot) {
                 ribbon(cx,260,ship.pistol < .29f ? "SIDEARM   /   INCOMING" :
-                       key(Settings::Fire)+"  PILOT     "+std::to_string(ship.pilot)+"/3",true);
+                       triggerKey(g)+"  PILOT     "+std::to_string(ship.pilot)+"/3",true);
                 rect(cx-70,278,140,5,ink);
                 rect(cx-70,278,140*sat(1-ship.pistol/1.24f),5,mark);
             } else {
@@ -372,11 +475,14 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     } else if (g.mantle >= 0 && !g.pulling) {
         gripHUD(g, r);
     } else if (g.clinging && g.ride >= 0) {
-        auto desc = g.foes[g.ride].kind == Hornet ? key(Settings::Fire) + "  RIP APART     " : "";
+        const auto rip = g.leftSnag ? key(Settings::Grab) : triggerKey(g);
+        auto desc = g.foes[g.ride].kind == Hornet ? rip + "  RIP APART     " : "";
+        const auto launch = g.onMissile() ? "  LAUNCH" : "  JUMP + SLASH";
         if (pad.enabled)
-            ribbon(cx, 576, std::string(desc.empty() ? "" : "RIP   /   ") + "JUMP TO LAUNCH   /   LET GO TO DROP", true);
+            ribbon(cx, 576, std::string(desc.empty() ? "" : "RIP   /   ") +
+                       (g.onMissile() ? "JUMP TO LAUNCH" : "JUMP TO SLASH") + "   /   LET GO TO DROP", true);
         else
-            ribbon(cx, 576, desc + jump + "  LAUNCH     RELEASE  DROP", true);
+            ribbon(cx, 576, desc + jump + launch + "     RELEASE  DROP", true);
     } else if (g.floor < 0 && g.ride < 0 && g.mantle < 0) {
         bool reachable = false;
         for (auto &p : g.parts)

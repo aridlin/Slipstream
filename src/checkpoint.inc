@@ -2,8 +2,27 @@ std::string checkpointFile;
 checkpoint::State savedRun;
 std::mt19937 replayCurrencies{0x534c4950u};
 
+bool bookDirty = false;
+void persistBook() {
+    if (!bookDirty || logPath.empty())
+        return;
+    std::ostringstream out;
+    out << log.parts << " " << log.convoys << " " << log.bestStage << "\n";
+    if (out && savefile::write(logPath, out.str()))
+        bookDirty = false;
+    else
+        std::cerr << "Could not save beacon progress\n";
+}
 void loadCheckpoint() {
+    // A failed settlement may have advanced only the in-memory counters.
+    // Reload the committed mirror before comparing it to the last good run.
+    if (bookDirty && !logPath.empty()) {
+        log = {};
+        readProfile();
+    }
+    bookDirty = false;
     hud.hasSave = false;
+    hud.saveFailed = false;
     account = {};
     savedRun = {};
     if (logPath.empty()) {
@@ -11,15 +30,31 @@ void loadCheckpoint() {
         return;
     }
     checkpointFile = savefile::utf8(savefile::path(logPath).parent_path() / "bko-v1.save");
-    if (!savedRun.read(checkpointFile))
+    if (!savedRun.read(checkpointFile)) {
+        std::error_code error;
+        hud.saveFailed = std::filesystem::exists(savefile::path(checkpointFile), error) || bool(error);
         return;
+    }
     account = savedRun.account;
-    if (!savedRun.active)
+    if (savedRun.unreadable) {
+        hud.saveFailed = true;
+        return;
+    }
+    if (!savedRun.active && !savedRun.closedBook)
         return;
     // A shutdown between the beacon and run commits can leave an older
     // launch on disk. A banked delivery must never be repeatable.
     const auto &book = savedRun.run.book;
     if (log.parts > book.parts || log.convoys > book.convoys || log.bestStage > book.bestStage)
+        return;
+    // A shutdown after the atomic run commit can leave the mirror behind.
+    // Recover the exact ledger without paying contracts a second time.
+    if (log.parts < book.parts || log.convoys < book.convoys || log.bestStage < book.bestStage) {
+        log = book;
+        bookDirty = true;
+        persistBook();
+    }
+    if (!savedRun.active)
         return;
     hud.hasSave = true;
     hud.savedStage = savedRun.run.stage;
@@ -27,8 +62,12 @@ void loadCheckpoint() {
 // Commit one immutable snapshot of the account and optional resumable run.
 bool commitCheckpoint(checkpoint::State state) {
     state.revision = savedRun.revision;
-    if (checkpointFile.empty() || !state.write(checkpointFile))
+    if (checkpointFile.empty() || !state.write(checkpointFile)) {
+        hud.saveFailed = true;
         return false;
+    }
+    hud.saveFailed = false;
+    persistBook();
     savedRun = state;
     account = state.account;
     hud.hasSave = state.active;
@@ -63,8 +102,10 @@ bool writeCheckpoint(const Run &run, bko::Bank funds) {
     return commitCheckpoint(state);
 }
 void saveCheckpoint() {
-    if (!checkpointFile.empty() && !writeCheckpoint(game.run, account))
+    if (!checkpointFile.empty() && !writeCheckpoint(game.run, account)) {
+        hud.saveFailed = true;
         std::cerr << "Could not save this run\n";
+    }
 }
 bool spendLife() {
     if (checkpointFile.empty())
@@ -77,6 +118,19 @@ bool spendLife() {
     return commitCheckpoint(state);
 }
 bool restoreBeacon() {
+    // Reaching a fifth flight protects its launch. A failed approach
+    // must not erase that checkpoint or grant a free refill. Only the
+    // delivery awards the two rewinds and promotes the following launch.
+    if (game.run.beacon() && savedRun.active && !savedRun.aboard &&
+        savedRun.run.stage == game.run.stage && savedRun.run.root == game.run.root &&
+        savedRun.run.tender == game.run.tender) {
+        auto state = savedRun;
+        state.run.lives = 0;
+        ++state.attempt;
+        if (!commitCheckpoint(state))
+            loadCheckpoint();
+        return true;
+    }
     if (!savedRun.anchored || savedRun.run.root != game.run.root || savedRun.run.tender != game.run.tender ||
         savedRun.anchor.stage > game.run.stage)
         return false;
@@ -100,6 +154,10 @@ void clearCheckpoint() {
         return;
     checkpoint::State closed;
     closed.account = account;
+    // Keep the last delivery recoverable even if the mirror write fails
+    // immediately after a victory closes the active run.
+    closed.closedBook = true;
+    closed.run.book = log;
     if (!commitCheckpoint(closed))
         std::cerr << "Could not clear this run\n";
 }
@@ -194,6 +252,25 @@ void verifyCheckpoint() {
         state.run.kit = Run::BloodPrice;
         require(!state.valid(), "Immediate reward saved as a trial");
     }
+    // Previous releases sold the shotgun at Lev's first stop.
+    {
+        checkpoint::State old, restored;
+        old.revision = 8;
+        old.active = old.aboard = true;
+        old.run.begin(111, {});
+        old.run.cash = 21;
+        old.run.reshuffles = 1;
+        old.run.offers = {Scatter, -1, Rail};
+        require(savefile::write(checkpointFile, old.encode(), false) && restored.read(checkpointFile) &&
+                restored.active && restored.run.offers[0] > Rail && restored.run.offers[1] == -1 &&
+                restored.run.offers[2] == Rail && restored.run.cash == 21 && restored.run.reshuffles == 1 &&
+                restored.write(checkpointFile), "Legacy shotgun offer was not migrated safely");
+        old.run.offers = {-1, -1, Rail};
+        old.run.unlock(Shotgun);
+        require(savefile::write(checkpointFile, old.encode(6), false) && restored.read(checkpointFile) &&
+                restored.active && restored.run.owns(Shotgun) && restored.run.owns(Riveter) &&
+                restored.run.cash == 21, "Previously purchased shotgun lost");
+    }
     // A paid order must survive an exit, automatic pickup, another sale
     // and a second order. The beacon should retain its earlier inventory.
     {
@@ -218,6 +295,15 @@ void verifyCheckpoint() {
         };
         reload();
         require(r.pendingGun==Shotgun && r.airburst,"Lost module or order");
+        // Pre-counter saves were allowed to sell support gear here.
+        r.offers = {Sails, Capacitor, LongReach};
+        checkpoint::State restored;
+        require(savefile::write(checkpointFile, sale.encode(), false) && restored.read(checkpointFile) &&
+                restored.active && restored.run.pendingGun == Shotgun && restored.run.pickupStage == 7 &&
+                restored.run.cash == 80 - price && !restored.run.buy(0) && !restored.run.buy(3) &&
+                restored.run.offers == std::array<int, 3>{-1, -1, -1},
+                "Old Floormart inventory replaced an order or sold support gear");
+        sale = restored;
         r.stage=5;
         r.pickup();
         require(!r.second && r.pendingGun,"Early delivery");
@@ -266,8 +352,15 @@ void verifyCheckpoint() {
     auto route = game.seed;
     act(Retry);
     auto ticket = game.run.tender;
-    require(game.seed == route && game.run.money(1) != original && savedRun.run.tender == ticket,
-            "Retry should keep the route and draw a different currency");
+    require(game.seed != route && game.run.money(1) != original && savedRun.run.tender == ticket,
+            "Full reset should roll a new seed and currency");
+    const auto nextRoute = game.run.root;
+    act(Home);
+    const auto posted = game.run.root;
+    keydown(SDLK_j);
+    require(posted != nextRoute && game.run.root == posted && savedRun.run.root == posted,
+            "New Run did not use the fresh route shown in the menu");
+    ticket = game.run.tender;
     auto reload = [&](Mode expected, int stage) {
         act(Home);
         act(Next);
@@ -277,7 +370,7 @@ void verifyCheckpoint() {
         loadCheckpoint();
         require(hud.hasSave && hud.savedStage == stage, "Saved stage missing");
         act(ContinueRun);
-        require(mode == expected && game.run.stage == stage && game.run.root == 0xf3456578u &&
+        require(mode == expected && game.run.stage == stage && game.run.root == posted &&
                     game.difficulty == 2 && game.seed == game.run.nextSeed(),
                 "Wrong flight restored");
         require(game.run.tender == ticket, "Currency changed on continue");
@@ -294,6 +387,24 @@ void verifyCheckpoint() {
     game.run.settle(Run::Power);
     reload(Mode::Running, 1);
     require(!game.time && !game.run.cash && !game.run.completed, "Restart repeated a contract");
+    // A single N press during pause or either stop must not destroy a run.
+    for (auto screen : {Mode::Paused, Mode::Shop, Mode::Supplies}) {
+        auto before = savedRun.revision;
+        setMode(screen);
+        keydown(SDLK_n);
+        require(mode == screen && before == savedRun.revision && game.run.root == posted,
+                "Seed shortcut overwrote an active flight");
+    }
+    setMode(Mode::Running);
+    {
+        savefile::ProfileLock busy(checkpointFile);
+        arrive();
+        require(hud.saveFailed && bookDirty && hud.hasSave, "Failed delivery concealed prior launch");
+    }
+    act(Home);
+    act(ContinueRun);
+    require(mode == Mode::Running && !hud.saveFailed && !game.run.cash && game.run.root == posted &&
+                game.run.stage == 1 && !log.parts, "Uncommitted delivery hid the previous save");
     arrive();
     auto earned = game.run.cash;
     auto clock = game.run.clock;
@@ -303,7 +414,7 @@ void verifyCheckpoint() {
     act(BuyA);
     int balance = game.run.cash;
     reload(Mode::Shop, 1);
-    require(game.run.gun == 2 && game.run.offers[0] == -1 && game.run.cash == balance && balance < earned,
+    require(game.run.gun == RailLance && game.run.offers[0] == -1 && game.run.cash == balance && balance < earned,
             "Purchase not saved");
     act(Shuffle);
     auto offers = game.run.offers;
@@ -312,7 +423,7 @@ void verifyCheckpoint() {
             "Reroll not saved");
     act(Depart);
     reload(Mode::Running, 2);
-    require(game.weapon == 2 && !game.run.completed && game.run.clock == clock, "Gear lost on restart");
+    require(game.weapon == RailLance && !game.run.completed && game.run.clock == clock, "Gear lost on restart");
     game.run.loaded = false;
     game.run.scrap = 1;
     arrive();
@@ -367,8 +478,13 @@ void verifyCheckpoint() {
             }
         }
     }
+    const auto victories = log.convoys;
+    require(savefile::remove(logPath), "Cannot simulate interrupted final mirror write");
+    log = {};
     loadCheckpoint();
-    require(!hud.hasSave && mode == Mode::Finish && !savedRun.active, "Victory retained checkpoint");
+    require(!hud.hasSave && mode == Mode::Finish && !savedRun.active && victories &&
+                log.convoys == victories && log.bestStage == stages && !bookDirty,
+            "Victory retained checkpoint or lost its final delivery");
     act(Retry);
     game.run.saves = 1;
     game.floor = -1;
@@ -401,6 +517,15 @@ void verifyCheckpoint() {
     checkpoint::State rollback;
     require(rollback.read(checkpointFile) && rollback.encode() == valid,
             "Failed write damaged previous save");
+    auto future = valid;
+    future.replace(future.find("SLIP-RUN "), 10, "SLIP-RUN 999");
+    for (auto &data : {future, valid.substr(0, valid.size() - 3)}) {
+        require(savefile::write(checkpointFile, data, false), "Cannot stage unreadable run");
+        loadCheckpoint();
+        require(hud.saveFailed && !hud.hasSave && savedRun.unreadable &&
+                savedRun.account.balance == rollback.account.balance && !rollback.write(checkpointFile),
+                "Unreadable run could be replaced on automatic story entry");
+    }
     auto corrupt = valid;
     corrupt[13] = corrupt[13] == '9' ? '8' : '9';
     for (auto &data : {valid.substr(0, 20), unknown, corrupt, savedRun.encode(), std::string(2000, 'x')}) {

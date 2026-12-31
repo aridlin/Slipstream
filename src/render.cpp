@@ -5,6 +5,7 @@
 #include "vehicles.hpp"
 #include "carrier.hpp"
 #include "suit.hpp"
+#include "sova_pose.hpp"
 #include "runner.hpp"
 #include "taxi.hpp"
 #include "wiring.hpp"
@@ -317,10 +318,11 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                 eye += pose.rot[0] * offset * ease(e.z - 6.45f) * ease(14.f - e.z);
             }
         }
+        const bool rotary = g.rotorHeat > .01f && g.ride < 0 && g.mantle < 0;
+        const float rise = rotary ? 0.f : g.weapon == 1 ? .019f * g.recoil() : .028f * ease(g.shotFX / .16f);
         camera =
             Y(g.yaw) *
-            X(g.pitch + motion * (g.weight * .024f - reach +
-                                  (g.weapon == 1 ? .019f * g.recoil() : .028f * ease(g.shotFX / .16f)))) *
+            X(g.pitch + motion * (g.weight * .024f - reach + rise)) *
             Z(motion * (-.082f * g.slidePose + .62f * g.roll + .028f * g.lean + bank + .024f * transfer +
                         .007f * walk * sinf(phase)));
         if (chase && !g.inCabin() && avatar != Avatar::Sonic) {
@@ -370,6 +372,13 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                              (g.gliding  ? 2.f + 3.f * ease(g.wingPose)
                               : g.diving ? 4.f
                                          : 0.f));
+        if (rotary) {
+            // Pulse about the bore in both views. Keep the centre of aim
+            // stable, with the strongest response on each third round.
+            const float kick = sova::rotaryKick(g) * ((g.rotaryClock - 1) / 8 % 3 ? .55f : 1.f);
+            fov += motion * (1.55f * g.rotorHeat + .68f * kick);
+            camera *= Z(motion * (.009f * kick + .003f * g.rotorHeat * sinf(g.spin)));
+        }
     }
     if (!menu && !g.shop && !sky.smooth()) {
         // Roll about the sightline. Never move the reticle off its target.
@@ -558,13 +567,15 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         const int rightGun = g.weapon ? g.run.rightGun() : 0;
         const int leftGun = (!rightGun || g.run.leftGun()) ? g.weapon : 0;
         auto muzzle = [&](int kind, float side) {
-            float len = kind == Shotgun ? .812f : kind == RailLance ? .98f : .899f;
-            if (g.spinning)
-                len = 1.11f;
+            const float length = g.spinning ? .616f : barrelLength(kind);
+            const float kick = g.spinning ? sova::rotaryKick(g) : 0.f;
             if (following)
                 return g.p + mat3(Y(g.yaw)) * chaseWeapon(g, avatar == Avatar::Sonic, side)
-                       + g.sight() * (len - .5f);
-            return eye + mat3(camera) * vec3(side * .285f, -.161f, -len);
+                       + g.sight() * (length - .081f * kick) + vec3(camera[1]) * (.054f * kick);
+            // Keep the tracer with the weapon as it draws back on a catch.
+            const float tuck = g.mantle >= 0 ? 1.f : 0.f;
+            return eye + mat3(camera) * vec3(side * .285f, -.161f - .04f * tuck + .045f * kick,
+                                              -.494f - length + .104f * tuck + .054f * kick);
         };
         auto trace = [&](int kind, float side, float shot, vec3 hit) {
             if (!kind || shot <= .075f || (kind == Harpoon && g.harpoonFX) ||
@@ -613,18 +624,18 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                 from = to;
             }
         }
-        if (g.harpoonFX > 0) {
-            const vec3 start = muzzle(Harpoon, rightGun == Harpoon ? 1.f : -1.f);
-            const float age = 1.f - g.harpoonFX / .27f;
-            const float tension = 1.f - ease((age - .56f) / .44f);
-            vec3 end = glm::mix(start, g.harpoonPoint, tension);
+        if (g.harpoonFX > 0 && g.ride < 0 && g.mantle < 0) {
+            const vec3 start = muzzle(Harpoon, g.harpoonRight ? 1.f : -1.f);
+            const float tension = ease(g.harpoonFX / Game::harpoonTail);
+            const float age = Game::harpoonTime - g.harpoonFX;
+            vec3 end = glm::mix(start, g.harpoonTip(), tension);
             vec3 prev = start;
             for (int i = 1; i <= 22; ++i) {
                 float u = i / 22.f;
                 vec3 next = glm::mix(start, end, u);
                 next.y -= u * (1 - u) * (.15f + 2.f * (1 - tension)) * tension;
                 ribbon(prev, next, .035f * tension, 0);
-                ribbon(prev, next, .019f * tension, (i + int(age * 21)) % 4 ? 2 : 3);
+                ribbon(prev, next, .019f * tension, (i + int(age * 38)) % 4 ? 2 : 3);
                 prev = next;
             }
         }

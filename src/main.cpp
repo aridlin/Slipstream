@@ -39,6 +39,8 @@ static void iconFor(SDL_Window *window) {
     SDL_SetWindowIcon(window, icon);
     SDL_FreeSurface(icon);
 }
+// Shared with Rookfall's story_launch.hpp. A window close still returns 0.
+static constexpr int rookfallMenu = 30;
 struct App {
     // Cap presentation only. Physics and scrap consumption stay at 144 Hz.
     int frameLimit() const {
@@ -88,9 +90,27 @@ struct App {
     bool muted = false, running = true, full = false, testing = false;
     float tm = 0, wait = 0, acc = 0, frameTime = .01f;
     uint64_t key() const { return uint64_t(game.run.root) * 3 + game.difficulty; }
-    bool inheritedDisplay = false;
+    bool inheritedDisplay = false, storyMenu = false, returning = false;
+    // The host keeps its GL context between visits. Reuse its flight meshes,
+    // font atlas and shader programs, but start with fresh game and UI state.
+    struct FlightGraphics {
+        Renderer world;
+        HUD hud;
+        FlightGraphics() {
+            world.init();
+            world.effects.upload(nullptr, 0, true);
+            hud.init();
+        }
+    };
+    FlightGraphics *shared = nullptr;
+    const char *profileName(bool story) const {
+        return preview ? "Slipstream-preview" : story ? "Slipstream-story" : "Slipstream";
+    }
     void init(uint32_t seed, int diff, bool check, bool story = false, SDL_Window *host = nullptr) {
         testing = check;
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+        storyMenu = story;
+#endif
 #ifdef __ANDROID__
         SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
         full = true;
@@ -109,7 +129,7 @@ struct App {
                 throw std::runtime_error("Missing Rookfall graphics context");
             window = host;
             gl = SDL_GL_GetCurrentContext();
-            inheritedDisplay = true;
+            inheritedDisplay = storyMenu = true;
             full = (SDL_GetWindowFlags(host) & SDL_WINDOW_FULLSCREEN) != 0;
             if (SDL_InitSubSystem(SDL_INIT_TIMER) < 0)
                 throw std::runtime_error(SDL_GetError());
@@ -172,15 +192,25 @@ struct App {
         std::cout << "SDL driver " << SDL_GetCurrentVideoDriver() << ", GL " << glGetString(GL_RENDERER)
                   << "\n";
         SDL_GL_SetSwapInterval(check ? 0 : 1);
-        world.init();
-        hud.init();
+        if (host) {
+            static FlightGraphics graphics;
+            shared = &graphics;
+            world = graphics.world;
+            hud = graphics.hud;
+            world.applyTheme();
+        } else {
+            world.init();
+            hud.init();
+        }
 
         if (!sound.open()) {
             std::cerr << "Audio unavailable: " << SDL_GetError() << "\n";
             muted = true;
         }
-        if (!check && !preview) {
-            if (char *dir = SDL_GetPrefPath("Aridlin", story ? "Slipstream-story" : "Slipstream")) {
+        if (!check) {
+            // The ending shortcut can lead into a full run. Give that run
+            // its own durable profile without touching either campaign.
+            if (char *dir = SDL_GetPrefPath("Aridlin", profileName(story))) {
                 // SDL supplies UTF-8 with a trailing directory separator on every platform.
                 std::string prefs(dir);
                 SDL_free(dir);
@@ -196,8 +226,10 @@ struct App {
                 loadTheme();
                 readProfile();
                 loadCheckpoint();
-            } else
+            } else {
+                hud.saveFailed = true;
                 std::cerr << "Profile folder unavailable: " << SDL_GetError() << "\n";
+            }
         }
         begin(seed, diff);
     }
@@ -277,12 +309,10 @@ struct App {
         run.deliver(game.elapsed, game.goal(), game.perfects);
         telemetry.delivered(game);
         log = run.book;
-        if (!logPath.empty()) {
-            std::ostringstream out;
-            out << log.parts << " " << log.convoys << " " << log.bestStage << "\n";
-            if (!out || !savefile::write(logPath, out.str()))
-                std::cerr << "Could not save beacon progress\n";
-        }
+        // The small progress mirror must never get ahead of the authoritative save.
+        bookDirty = !logPath.empty();
+        if (testing && checkpointFile.empty())
+            persistBook();
         if (run.stage < stages) {
             setMode(run.stage % 2 ? Mode::Shop : Mode::Supplies);
             saveCheckpoint();
@@ -305,8 +335,15 @@ struct App {
         entryWipe = 0;
         world.ending = 0;
     }
+    uint32_t freshRoute() {
+        uint32_t route;
+        do {
+            route = seeds();
+        } while (route == game.run.root || (hud.hasSave && route == savedRun.run.root));
+        return route;
+    }
     void restartRun() {
-        begin(game.run.root, game.difficulty, game.attempt + 1);
+        begin(freshRoute(), game.difficulty, game.attempt + 1);
         if (!hud.console.practice)
             telemetry.start(game);
         setMode(Mode::Running);
@@ -338,7 +375,7 @@ struct App {
             begin(game.run.root, (game.difficulty + (id == Prev ? 2 : 1)) % 3);
             break;
         case New:
-            begin(seeds(), game.difficulty);
+            begin(freshRoute(), game.difficulty);
             if (mode != Mode::Menu) {
                 if (!hud.console.practice)
                     telemetry.start(game);
@@ -347,7 +384,7 @@ struct App {
             }
             break;
         case Retry:
-            if (mode == Mode::Lost && hud.hasSave && savedRun.anchored) {
+            if (mode == Mode::Lost && hud.hasSave && (savedRun.anchored || savedRun.run.beacon())) {
                 setMode(Mode::Menu);
                 act(ContinueRun);
             } else
@@ -425,7 +462,13 @@ struct App {
         case Home:
             leaveSandbox();
             telemetry.leave();
-            begin(game.run.root, game.difficulty);
+            if (storyMenu) {
+                returning = true;
+                running = false;
+                break;
+            }
+            // Pre-roll the next run so the menu shows the route it will launch.
+            begin(freshRoute(), game.difficulty);
             setMode(Mode::Menu);
             break;
         case Quit:
@@ -611,7 +654,7 @@ struct App {
             act(Full);
             return;
         }
-        if (k == SDLK_n && mode != Mode::Running) {
+        if (k == SDLK_n && (mode == Mode::Menu || mode == Mode::Lost || mode == Mode::Finish)) {
             act(New);
             return;
         }
@@ -670,7 +713,7 @@ struct App {
     }
     void events() {
         SDL_Event e;
-        while (SDL_PollEvent(&e)) {
+        while (running && SDL_PollEvent(&e)) {
             if (touchEvent(e))
                 continue;
             if ((e.type == SDL_KEYUP && hud.settings.match(e.key.keysym.sym) == Settings::Restart) ||
@@ -777,6 +820,7 @@ struct App {
         telemetry.step(game);
         notes |= game.flags;
         sound.battle(game);
+        input.leftPress = input.rightPress = false;
         input.pulse = input.fire = input.board = false;
         input.jump = input.dash = input.rocket = input.grab = input.altFire = false;
         if (game.flags & Foot)
@@ -790,7 +834,7 @@ struct App {
         if (game.flags & Catch)
             sound.grab();
         if (game.dead && game.run.lives > 0) {
-            if (!preview && !hud.console.practice && !spendLife())
+            if (!hud.console.practice && !spendLife())
                 std::cerr << "Could not save life count\n";
             hud.pad.clear();
             rewind.start(game);
@@ -801,7 +845,7 @@ struct App {
         }
         if (game.dead) {
             wait = .4f;
-            if (!restoreBeacon())
+            if (!restoreBeacon() && !hud.saveFailed)
                 clearCheckpoint();
         }
         if (game.won)
@@ -936,6 +980,7 @@ struct App {
         hud.history.begin(hud.settings.graph);
         world.render(game, w, h, tm, mode == Mode::Menu);
         hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted, scores[key()]);
+        sound.speak(hud.speech);
         if (entryWipe > 0) {
             glEnable(GL_SCISSOR_TEST);
             glClearColor(.055f, .055f, .055f, 1);
@@ -1050,8 +1095,9 @@ struct App {
         act(Home);
         advance(.55f);
         tm = initialTime;
-        if (world.form != 0 || game.seed != seed || glGetError() != GL_NO_ERROR)
-            throw std::runtime_error("Suit reset failed");
+        if (world.form != 0 || game.seed == seed || glGetError() != GL_NO_ERROR)
+            throw std::runtime_error("Suit reset or fresh menu route failed");
+        begin(seed, game.difficulty); // Restore the fixed route used by the recorded pilot.
     }
     void captureRunner(const std::string &first, const std::string &third) {
         world.avatar = Avatar::Sonic;
@@ -1093,7 +1139,14 @@ struct App {
         }
         check(g.atBox && g.mantle == id && !g.pulling, "Missing service rail");
         frame("work/panel.png");
-        keydown(SDLK_b);
+        // Exercise the long mouse label without writing the temporary binding.
+        auto &board = hud.settings.keys[Settings::Board];
+        const auto oldBoard = board;
+        board = -SDL_BUTTON_X2;
+        check(hud.key(Settings::Board) == HUD::cap("MOUSE 5"), "Stale use prompt");
+        frame("work/panel-mouse.png");
+        board = oldBoard;
+        keydown(board);
         float time = g.time;
         advance(.5f);
         auto &w = hud.wires;
@@ -1232,6 +1285,7 @@ struct App {
         frame("work/pause-blue.png");
         act(PrevTheme);
         keydown(SDLK_ESCAPE);
+        const auto replayRoute = game.run.root;
         keydown(SDLK_r);
         advanceReset(.08f, true);
         advanceReset(.01f, false);
@@ -1245,8 +1299,10 @@ struct App {
             throw std::runtime_error("Premature restart");
         for (int j = 0; j < 19; j++)
             advanceReset(.1f, true);
-        if (mode != Mode::Running || game.elapsed != 0 || game.attempt != 2)
+        if (mode != Mode::Running || game.elapsed != 0 || game.attempt != 2 || game.run.root == replayRoute)
             throw std::runtime_error("Restart failed");
+        // The recorded pilot below was authored for the requested seed.
+        begin(replayRoute, game.difficulty, 2);
         bool seen = false, burst = false, seenRails = false, seenHand = false;
         int count = 0;
         float expected = 0;
@@ -1486,7 +1542,34 @@ struct App {
         require(game.run.stage == 1 && game.run.scrap == 2 && game.run.hearts == 4 && game.run.upgrades == 0,
                 "Persistent unlocks failed");
     }
+    void verifyMenuReturn() {
+        keydown(SDLK_ESCAPE);
+        if (mode != Mode::Paused)
+            throw std::runtime_error("Flight did not pause");
+        frame();
+        SDL_Event tap{};
+        tap.tfinger.fingerId = 1;
+        tap.tfinger.x = .5f - 115.f / hud.width;
+        tap.tfinger.y = 613.f / 810;
+        tap.type = SDL_FINGERDOWN;
+        touchEvent(tap);
+        if (!running || hud.hot != Home)
+            throw std::runtime_error("Main Menu press did not select Home");
+        tap.type = SDL_FINGERUP;
+        touchEvent(tap);
+        if (running || !returning || glGetError() != GL_NO_ERROR)
+            throw std::runtime_error("Main Menu did not return control to Rookfall");
+    }
     ~App() {
+        if (inheritedDisplay) {
+            if (shared) {
+                // Timer queries belong to the same context as the mesh cache.
+                hud.history.begin(false);
+                shared->hud.history = hud.history;
+            }
+            SDL_QuitSubSystem(SDL_INIT_TIMER);
+            return;
+        }
         if (gl)
             SDL_GL_DeleteContext(gl);
         if (window)
@@ -1526,7 +1609,9 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         std::string record;
         for (int i = 1; i < argc; i++) {
             std::string arg = argv[i];
-            if (arg == "--from-rookfall" || arg == "--story")
+            if (arg == "--from-rookfall")
+                a.storyMenu = story = true;
+            else if (arg == "--story")
                 story = true;
             else if (arg == "--black-sun")
                 reveal = story = true;
@@ -1558,9 +1643,18 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.blackSun();
         if (record == "crossing")
             a.verifyCrossing();
-        else if (record == "black-sun") {
-            a.verifyBlackSun();
+        else if (record == "black-sun" || (host && record == "return-menu")) {
+            if (record == "black-sun")
+                a.verifyBlackSun();
+            else {
+                a.act(Play);
+                a.blackSun();
+                a.frame();
+                a.keydown(SDLK_SPACE);
+                a.keydown(SDLK_SPACE);
+            }
             if (host) {
+                a.verifyMenuReturn();
                 int w, h;
                 SDL_GetWindowSize(host, &w, &h);
                 const Uint32 mask =
@@ -1607,6 +1701,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                 float dt = std::chrono::duration<float>(current - last).count();
                 last = current;
                 a.events();
+                if (!a.running)
+                    break;
                 if (SDL_GetWindowFlags(a.window) & SDL_WINDOW_MINIMIZED) {
                     SDL_Delay(100);
                     next = 0;
@@ -1637,6 +1733,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                     next = 0;
             }
         }
+        if (a.returning)
+            result = rookfallMenu;
     } catch (const std::exception &e) {
         std::cerr << "Slipstream: " << e.what() << "\n";
 #ifdef _WIN32
@@ -1645,7 +1743,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
 #endif
         result = 1;
     }
-    SDL_Quit();
+    if (!host)
+        SDL_Quit();
     return result;
 }
 #ifndef __ANDROID__

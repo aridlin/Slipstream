@@ -32,7 +32,9 @@ bool transact(bko::Action action, int value) {
     default:
         return false;
     }
-    if (!writeCheckpoint(r, next))
+    if (hud.console.practice)
+        account = next; // Temporary copy. leaveSandbox reloads the untouched profile.
+    else if (!writeCheckpoint(r, next))
         return false;
     game.run = r;
     return true;

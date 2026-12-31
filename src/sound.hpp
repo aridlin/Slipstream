@@ -3,6 +3,7 @@
 
 // SDL owns the playback thread. No audio device is touched before open().
 struct Game;
+namespace dialogue {struct Caption;}
 class Sound {
   public:
     Sound() = default;
@@ -18,6 +19,7 @@ class Sound {
     void step();
     void floorCreak();
     void quietRoom();
+    void speak(const dialogue::Caption &caption);
     void land(float force01);
     void dash();
     void grab();

@@ -42,9 +42,34 @@ void loadTheme() {
     if (name == "CUSTOM")
         hud.settings.paste(world, rgb);
     syncSwitches();
-    hud.settings.read(file);
+    // Only a new profile gets the defaults. Missing preferences on an
+    // existing campaign must not opt its owner back in.
+    std::error_code fileError;
+    bool newProfile = !file.is_open() && !std::filesystem::exists(savefile::path(themePath), fileError) && !fileError;
+    if (newProfile && !logPath.empty()) {
+        const auto bankPath = savefile::path(logPath).parent_path() / "bko-v1.save";
+        for (auto path : {savefile::path(logPath), savefile::path(scorePath), bankPath}) {
+            if (!path.empty() && (std::filesystem::exists(path, fileError) || fileError))
+                newProfile = false;
+        }
+    }
+    if (file.is_open())
+        hud.settings.read(file);
+    else if (newProfile) {
+        hud.settings = Settings{};
+        syncSwitches();
+        if (hud.settings.sharing)
+            hud.settings.playerId = Telemetry::identity();
+    } else {
+        hud.settings.sharing = false;
+        hud.settings.playerId.clear();
+    }
     if (inheritedDisplay)
         hud.settings.fullscreen = full;
+    // Persist the first ID before a run can finish, even if Settings
+    // is never opened. A later choice to unlink is stored as "-".
+    if (newProfile && hud.settings.sharing)
+        saveTheme();
     applySwitches();
 }
 void saveTheme() {
@@ -76,10 +101,10 @@ void runKey(SDL_Keycode k) {
         input.rocket = true;
         break;
     case Settings::Fire:
-        input.fire = true;
+        input.leftPress = true;
         break;
     case Settings::Grab:
-        input.grab = true;
+        input.rightPress = true;
         break;
     case Settings::Board:
         interact();
@@ -108,12 +133,8 @@ void sampleBindings() {
     input.x = s.held(Settings::Right) - s.held(Settings::Left);
     input.hold = s.held(Settings::Jump);
     input.dive = s.held(Settings::Dive);
-    input.fire = input.fire || s.held(Settings::Fire);
-    input.grab = input.grab || s.held(Settings::Grab);
-    if(!game.canClimb()) {
-        input.altFire |= input.grab;
-        input.grab = false;
-    }
+    game.handInput(input, input.leftPress || s.held(Settings::Fire),
+                   input.rightPress || s.held(Settings::Grab));
     input.board = input.board || s.held(Settings::Board);
     auto &pad = hud.pad;
     if (pad.enabled) {
@@ -256,12 +277,102 @@ bool settingsEvent(const SDL_Event &e) {
     }
     return true;
 }
+static void verifyControlProfiles() {
+    using S = Settings;
+    auto require = [](bool ok, int line = __builtin_LINE()) {
+        if (!ok)
+            throw std::runtime_error("Control migration failed at " + std::to_string(line));
+    };
+    S fresh;
+    require(fresh.limit() == 0 && fresh.playerId.empty());
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+    require(fresh.sharing);
+#endif
+    require(fresh.match(SDLK_e) == S::Board && fresh.match(SDLK_q) == S::Pulse &&
+            fresh.match(SDLK_c) == S::TimeSlip && fresh.match(SDLK_f) == S::Rocket &&
+            fresh.match(SDLK_1) == S::Swap && fresh.match(SDLK_2) == S::RightGun);
+    for (int i = 0; i < S::Count; ++i) {
+        require(fresh.match(S::defaults[i]) == i);
+        fresh.capture = i;
+        fresh.assign(S::defaults[i]);
+        require(!fresh.pending());
+    }
+    auto readOld = [&](const S::Map &map, int count) {
+        std::stringstream file;
+        file << "OPTIONS 135 75 25 50 0 0 1\nKEYS";
+        for (int i = 0; i < count; ++i)
+            file << ' ' << map[i];
+        file << "\nBALANCE 0 -\nRENDER 3 1\nEXPERIMENTAL 1\n";
+        S restored;
+        restored.read(file);
+        require(restored.musicOff && restored.music == .25f && restored.sensitivity == 1.35f &&
+                restored.graph && restored.limit() == 120 && restored.style && !restored.sharing);
+        for (int i = 0; i < S::Count; ++i)
+            require(restored.match(restored.keys[i]) == i);
+        return restored.keys;
+    };
+    S::Map old = S::defaults;
+    old[S::TimeSlip] = SDLK_x;
+    for (int count : {S::TimeSlip, S::Swap}) {
+        require(readOld(old, count) == S::defaults);
+        auto custom = old;
+        custom[S::Camera] = SDLK_1;
+        custom[S::Rocket] = SDLK_2;
+        custom[S::Jump] = SDLK_c;
+        auto restored = readOld(custom, count);
+        require(std::equal(custom.begin(), custom.begin() + count, restored.begin()));
+    }
+    old[S::Board] = SDLK_b;
+    old[S::Pulse] = SDLK_g;
+    old[S::Swap] = SDLK_q;
+    old[S::RightGun] = SDLK_e;
+    require(readOld(old, S::Count) == S::defaults);
+    auto custom = old;
+    custom[S::Jump] = -4;
+    require(readOld(custom, S::Count) == custom);
+    // Recreating the old layout manually in a new build is intentional.
+    fresh.keys = old;
+    std::stringstream saved;
+    fresh.write(saved);
+    S loaded;
+    loaded.read(saved);
+    require(loaded.keys == old && loaded.limit() == 0 && loaded.sharing == fresh.sharing &&
+            loaded.playerId.empty());
+    loaded.limitIndex = 1;
+    loaded.sharing = false;
+    std::stringstream explicitChoice;
+    loaded.write(explicitChoice);
+    fresh.read(explicitChoice);
+    require(!fresh.sharing && fresh.playerId.empty() && fresh.limit() == 60);
+}
+
 void verifySettings() {
+    verifyControlProfiles();
     auto require = [](bool ok, int line=__builtin_LINE()) {
         if (!ok || glGetError() != GL_NO_ERROR)
             throw std::runtime_error("Settings check failed at "+std::to_string(line));
     };
     auto &s = hud.settings;
+    const auto previousPath = themePath;
+    themePath = "work/new-options-" + std::to_string(savefile::processId()) + ".txt";
+    loadTheme();
+    require(s.sharing && Telemetry::validId(s.playerId) && s.limit() == 0 && !telemetry.enabled());
+    const auto firstId = s.playerId;
+    s = {};
+    loadTheme();
+    require(firstId == s.playerId && !telemetry.enabled());
+    s.playerId.clear();
+    saveTheme();
+    loadTheme();
+    require(s.sharing && s.playerId.empty());
+    const auto originalLog = logPath;
+    logPath = themePath + ".beacon";
+    require(savefile::write(logPath, "0 0 0\n", false) && savefile::remove(themePath));
+    loadTheme();
+    require(!s.sharing && s.playerId.empty() && savefile::remove(logPath));
+    logPath = originalLog;
+    themePath = previousPath;
+    loadTheme();
     keydown(SDLK_F1);
     require(s.open && mode == Mode::Menu && world.sky.mode == Sky::Horizon);
     s.pointer(world, 1440, 537, 224, true);
@@ -315,6 +426,7 @@ void verifySettings() {
     require(s.label(Settings::Fire) == "H" && s.label(Settings::Grab) == "LMB");
     runKey(-SDL_BUTTON_LEFT);
     runKey(SDLK_h);
+    sampleBindings();
     require(input.grab && input.fire);
     input = {};
     press(298, 444);

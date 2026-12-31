@@ -1,6 +1,7 @@
 #include "flight.hpp"
 #include <cassert>
 #include <cstdio>
+#include <string_view>
 
 namespace {
 Game stage(int s) {
@@ -37,6 +38,37 @@ void checkCrash(int kind, int idx, bool wreck) {
     left.strike(e);
     assert(left.fleet[idx].wreck < 0 && left.run.hearts == 3);
 }
+// Use the attached state from a real wave. Test another input on the
+// very next tick, and a simultaneous rip/launch after the grip settles.
+void drawCut(Game g, bool rip = false) {
+    const int target = g.ride, shard = g.shard, parts = g.nextPart;
+    const int hearts = g.run.hearts, kills = g.run.kills, drones = g.run.drones;
+    const int chain = g.style.chain;
+    const int payout = 3 + int(g.run.kit == Run::Leech) + int(g.run.has(Bloodhound));
+    const int balance = g.run.scrap + payout - (g.run.loaded ? 0 : 3);
+    Input jump;
+    jump.jump = true;
+    jump.grab = jump.fire = rip;
+    g.step(jump);
+    constexpr int events = Kill | Board | Katana | Leap | Blast;
+    assert((g.flags & events) == events && !(g.flags & Impact));
+    assert(g.katanaFX == Game::katanaTime && g.velocity.y > 10);
+    assert(g.ride < 0 && !g.clinging && !g.tearing && !g.foes[target].hp);
+    assert(g.shard == shard + 1 && g.nextPart == parts && g.run.hearts == hearts);
+    assert(g.run.kills == kills + 1 && g.run.drones == drones + 1);
+    assert(g.lootPoint == g.foes[target].pos && g.lootAmount == payout);
+    assert(g.run.loaded && g.run.scrap == balance);
+    assert(g.style.chain == chain + 1 && std::string_view(g.style.feed[0].name) == "DRAW CUT");
+    Input reach;
+    reach.grab = true;
+    for (int i = 0; i < 72; ++i) {
+        g.step(reach);
+        assert(!(g.flags & Katana));
+    }
+    assert(g.katanaFX == 0 && g.run.kills == kills + 1 && g.run.scrap == balance);
+    assert(g.nextPart == parts);
+}
+
 void boarding(int s, bool jump) {
     // Trigger the normal first wave at rest, then jump on its committed
     // final pass. Use only inputs from the playable simulation.
@@ -53,16 +85,23 @@ void boarding(int s, bool jump) {
     for (int j = 0; j < 90 && g.ride < 0; j++)
         g.step(i);
     assert(g.ride >= 0 && g.run.rides == 1 && g.extra);
+    if (s == 4 && jump)
+        drawCut(g);
     for (int j = 0; j < 41; j++)
         g.step({});
     if (jump) {
         i.jump = true;
         g.step(i);
         assert(g.ride == -1 && g.velocity.y > 10);
+        if (s == 4)
+            assert((g.flags & Katana) && g.lootAmount == 3 && g.run.scrap == 3);
+        else
+            assert(!(g.flags & Katana) && !g.katanaFX && !g.run.scrap && !g.run.kills);
     } else {
         for (int j = 0; j < 350 && !g.dead && g.floor < 0; j++)
             g.step({});
         assert(g.floor == 1 && g.last == 1 && !g.dead);
+        assert(!g.run.kills && !g.run.scrap && !g.katanaFX);
     }
 }
 
@@ -82,10 +121,18 @@ void snatch(int which) {
     for (int j = 0; j < 96 && g.ride < 0; ++j)
         g.step(input);
     assert(g.clinging && g.ride == 0 && !g.dead);
+    if (which == 3 || which == 4)
+        drawCut(g);
     for (int j = 0; j < 24; j++)
         g.step(input);
     assert(g.clinging && g.ride == 0 && g.p.y < g.foes[0].pos.y);
     int hearts = g.run.hearts;
+    if (which == 3 || which == 4) {
+        Game bonuses = g;
+        bonuses.run.kit = Run::Leech;
+        bonuses.run.upgrades |= 1 << Bloodhound;
+        drawCut(bonuses, which == 3);
+    }
     if (which == 3) {
         input.fire = true;
         g.step(input);
@@ -99,6 +146,7 @@ void snatch(int which) {
         assert(g.run.rides == 1 && !g.run.loaded && !g.run.scrap);
     }
     assert(!g.clinging && g.ride < 0 && !g.foes[0].hp);
+    assert(!g.katanaFX && !(g.flags & Katana));
     assert(g.run.hearts == hearts && g.velocity.y > 10 && (g.flags & Leap));
 }
 
@@ -196,6 +244,7 @@ void boardingAndRecoil() {
     jump.jump = true;
     stay.step(jump);
     assert(!stay.inCabin() && !stay.foes[0].boarded && stay.foes[0].pilot == 3);
+    assert(!stay.katanaFX && !stay.run.kills && !stay.run.scrap);
     Input fire;
     fire.fire = true;
     for (int k = 0; k < 55 && e.pilot; ++k)
@@ -232,10 +281,54 @@ void boardingAndRecoil() {
     g.yaw = 3.14159f;
     for (int k = 0; k < 72; k++)
         g.step(rip);
-    assert(g.velocity.z < -17 && g.run.belt == 0 && g.spinning);
+    assert(g.velocity.z < -27 && g.velocity.z > -28 && g.run.belt == 0 && g.spinning);
     g.step(rip);
     assert(!g.spinning && !g.run.scrap);
-    puts("Gunship entry, sidearm, crash, bailout, minigun and 144-tick split belt passed");
+
+    auto armed = stage(12);
+    armed.trigger = 99;
+    armed.run.rotary = true;
+    armed.run.scrap = 1;
+    armed.yaw = armed.pitch = 0;
+    // A single real round moves the boots before traction catches.
+    auto deck = armed;
+    const auto start = deck.fleet[0].pose.local(deck.p);
+    deck.step(rip);
+    assert((deck.flags & Volley) && deck.velocity.z > 3 && deck.run.belt == 143);
+    for (int k = 0; k < 12; ++k)
+        deck.step({});
+    assert(deck.floor == 0 && deck.fleet[0].pose.local(deck.p).z > start.z + .04f);
+    assert(deck.speed < .01f && deck.run.belt == 143);
+    // Repeated taps pay the same fuel, cadence and damage as a burst.
+    auto taps = armed;
+    auto &target = *taps.spawn(Gunship, 1, 4.f);
+    target.pos = taps.p + vec3(0, taps.eyeHeight(), -10);
+    int rounds = 0, contacts = 0, health = target.hp;
+    for (int k = 0; k < 144; ++k) {
+        taps.flags = 0;
+        taps.rotaryTick(rip);
+        rounds += bool(taps.flags & Volley);
+        contacts += bool(taps.flags & Contact);
+        taps.rotaryTick({});
+    }
+    assert(!taps.run.scrap && !taps.run.belt && rounds == 18 && contacts == 6 && health - target.hp == 6);
+    armed.floor = -1;
+    armed.p.y += 24;
+    auto fall = armed;
+    fall.velocity.y = -12;
+    fall.pitch = -1.47f;
+    rip.hold = true;
+    for (int k = 0; k < 72; ++k)
+        fall.step(rip);
+    assert(!fall.gliding && fall.velocity.y > -5 && fall.velocity.y < -3);
+    auto strafe = armed;
+    strafe.yaw = 1.570796f;
+    for (int k = 0; k < 144; ++k) {
+        strafe.step(rip);
+        assert(strafe.speed <= 48.01f);
+    }
+    assert(strafe.velocity.x > 47.9f && abs(strafe.velocity.z) < .02f);
+    puts("Gunship entry, bailout, directional recoil, descent braking and 144-tick split belt passed");
 }
 
 void rocketJumps() {
@@ -416,8 +509,68 @@ void heavyThreats() {
     abort.step(grip);
     assert(!abort.summon && abort.run.loaded && !abort.rocket.active);
 }
+void gunCounter() {
+    unsigned seen = 0;
+    for (unsigned seed = 0; seed < 96; ++seed) {
+        for (int stop = 1; stop < stages; stop += 2) {
+            Run r;
+            r.begin(seed, {});
+            r.hearts = 2;
+            r.cash = 100;
+            r.stage = stop;
+            r.restock();
+            if (stop == 1)
+                assert(r.offers[0] == Rail);
+            if (stop == 3)
+                assert(r.offers[0] == Scatter && r.cost(Scatter) == 9);
+            if (stop == 29) {
+                assert(!r.canReroll() && !r.buy(3) && r.cash == 100);
+                for (int slot = 0; slot < 3; ++slot)
+                    assert(r.offers[slot] == -1 && !r.buy(slot));
+                continue;
+            }
+            for (int shuffle = 0; shuffle <= 2; ++shuffle) {
+                for (int id : r.offers) {
+                    assert(id >= 0 && id < Count && r.canOrder(id));
+                    assert(std::count(r.offers.begin(), r.offers.end(), id) == 1);
+                    if (r.floormart())
+                        assert(Run::model(id) > 0);
+                    else
+                        assert(Run::model(id) < 0 || id == Rail);
+                    seen |= 1u << id;
+                }
+                // Restored offers and keyboard shortcuts must follow the
+                // same eligibility rules as newly displayed inventory.
+                auto wrong = r;
+                wrong.offers[0] = r.floormart() ? Overclock : Scatter;
+                assert(!wrong.buy(0) && wrong.cash == r.cash && !wrong.pendingGun && !wrong.second);
+                if (r.floormart()) {
+                    auto sale = r;
+                    int gun = sale.marketGun(0);
+                    sale.cash = sale.cost(sale.offers[0]) - 1;
+                    assert(!sale.buy(0));
+                    ++sale.cash;
+                    assert(sale.buy(0) && !sale.cash && sale.pendingGun == gun && !sale.second);
+                    sale.cash = 100;
+                    assert(!sale.buy(3) && !sale.buy(0) && sale.cash == 100);
+                    sale.stage = std::min(stop + 4, 29);
+                    sale.pickup();
+                    sale.restock();
+                    assert(sale.gun == gun && sale.second == Riveter && !sale.pendingGun);
+                    assert(!sale.buy(0) && !sale.buy(3) && sale.cash == 100);
+                    assert(sale.sell(2) && sale.gun == gun && sale.cash == 102);
+                    assert(sale.buy(0) == (sale.stage < 29));
+                }
+                assert(r.buy(3) == (shuffle < 2));
+            }
+        }
+    }
+    assert(seen == (1u << Count) - 1);
+    puts("Gun counter and salvage stock, price, rerolls, blocked purchases, pickup and resale passed");
+}
 } // namespace
 int main() {
+    gunCounter();
     {
         auto g = stage(12);
         g.trigger = 99;
@@ -603,7 +756,10 @@ int main() {
                 assert(r.buy(j)==available);
                 if(available && !r.pendingGun) assert(!r.buy(j));
             }
-            assert(r.buy(3) && r.buy(3) && !r.buy(3));
+            if (r.floormart() && !r.takingOrders())
+                assert(!r.buy(3));
+            else
+                assert(r.buy(3) && r.buy(3) && !r.buy(3));
         }
         assert(r.book.convoys == 1 && r.book.bestStage == stages);
     }

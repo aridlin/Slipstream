@@ -164,8 +164,12 @@ android = edit(android,'  bool presented=runFrame(elapsed);last=now;', '''
   bool presented=runFrame(elapsed);last=now;
   if(storyLaunch){
    bool accepted=storyFlight(app,blackSunActive,storyPreview);
+   if(accepted){
+    checkpoint(true);
+    if(sandboxRun)leaveSandbox();
+    show(Screen::Title,1);
+   }else saveError=true;
    blackSun::reset();
-   if(!accepted)saveError=true;
   }''')
 # Preserve the room and player but invalidate geometry owned by a lost
 # graphics context. Cancel an interrupted drag along with ordinary input.
@@ -176,6 +180,26 @@ android = edit(android,' initGame();eglSwapInterval(display,1);return true;', ''
 android = edit(android,'static void mobilePause(){','static void mobilePause(){\n if(blackSunActive)blackSun::pointerInput(3,{});')
 patch(' webContextLost=true;\n clearInput();pauseRun();',' webContextLost=true;\n if(blackSunActive)blackSun::pointerInput(3,{});\n clearInput();pauseRun();')
 patch(' initGame();\n webContextLost=false;', ' blackSun::passage::baked=false;\n initGame();\n webContextLost=false;')
+# The two dialogue voices follow master/effects, independently of the
+# passage's fade. Keep streaming on the normal native output device.
+for header in ('dialogue.hpp','dialogue_mix.hpp','dialogue_pcm.hpp'):
+    shutil.copyfile(Path(__file__).parent.parent/'src'/header,out/header)
+patch(' mixGameAudio(dst,frames,audioSampleRate);',''' mixGameAudio(dst,frames,audioSampleRate);
+ blackSun::mixSpeech(dst,frames,audioSampleRate);''')
+patch('static void setSoundtrack(int track,bool playing){\n requestMusic(track,playing);', '''static void wakeDialogue(){
+ openAudio();
+ audioUntil=std::max(audioUntil,SDL_GetTicks64()+800);
+ wakeDevice();
+}
+static void setSoundtrack(int track,bool playing){
+ requestMusic(track,playing);''')
+android=edit(android,' mixGameAudio(out,count,AAudioStream_getSampleRate(device));',''' mixGameAudio(out,count,AAudioStream_getSampleRate(device));
+ blackSun::mixSpeech(out,count,AAudioStream_getSampleRate(device));''')
+android=edit(android,'void audioWake(){if(sound&&screen==Screen::Play)openAudio();}', '''static void wakeDialogue(){
+ openAudio();
+ audioUntil=std::chrono::steady_clock::now()+std::chrono::milliseconds(800);
+}
+void audioWake(){if(sound&&screen==Screen::Play)openAudio();}''')
 (out/'android.hpp').write_text(android)
 for path in (Path(__file__).parent/'rookfall').glob('*.hpp'):
     shutil.copyfile(path, out/path.name)
@@ -187,6 +211,7 @@ patch(' runFrame(elapsed);}prev=now;return true;', r''' runFrame(elapsed);
     const script=document.querySelector('script[src$="rook-runtime.js"]');
     const target=new URL("slipstream/index.html",script ? script.src : window.location.href);
     target.searchParams.set("story","1");
+    target.searchParams.set("return",window.location.pathname);
     if($0)target.searchParams.set("black-sun","1");
     if($1)target.searchParams.set("preview","1");
     window.location.assign(target.href);
@@ -222,7 +247,11 @@ patch(' Uint32 flags=SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIG
 patch('\n setDesktopMode(win,borderless,windowed);','\n if(!verifyStory)setDesktopMode(win,borderless,windowed);')
 patch(' setWindowIcon(win);',r'''
  setWindowIcon(win);
- if(directPreview)return previewBlackSun(win);
+ if(directPreview){
+    int status=previewBlackSun(win);
+    if(status!=rookfallMenu){SDL_Quit();return status;}
+    returnFromFlight();
+ }
  if(verifyMenu){
     // Exercise the real render list and both activation paths, without
     // opening the user's save, creating an account or starting Slipstream.
@@ -283,15 +312,29 @@ patch(' setWindowIcon(win);',r'''
     show(Screen::Title,1);
     const int status=verifyBlackSun(verifyArt,w,h);
     if(status||verifyArt){SDL_Quit();return status;}
-    return enterFlight(true);
+    int result=verifyFlightReturn(win);
+    SDL_Quit();return result;
  }
 ''')
-patch('  bool presented=runFrame(elapsed);last=now;',r'''
-  bool presented=runFrame(elapsed);last=now;
-  if(storyLaunch)running=false;
-''')
+patch(' loadSaveProfile();initGame();loadSlot();',
+      ' loadSaveProfile();if(!directPreview)initGame();loadSlot();')
+patch(' bool running=true,suspended=false;', ' int result=0;\n bool running=true,suspended=false;')
+patch('  wait=eventWait(presented);', r'''  if(storyLaunch){
+   balance::close("suspend");balance::pump();
+   checkpoint(true);
+   int status=enterFlight(false);
+   if(status!=rookfallMenu){result=status;break;}
+   returnFromFlight();
+   fingers.clear();hasPrimaryFinger=false;cancelSandboxChord();
+   for(auto& pad:gamepads)if(pad){SDL_GameControllerClose(pad);pad=nullptr;}
+   if(controllerAvailable)for(int device=0;device<SDL_NumJoysticks();++device)connectPad(device);
+   wait=0;interval=presentInterval();
+   last=nextPresent=SDL_GetPerformanceCounter();
+   continue;
+  }
+  wait=eventWait(presented);''')
 patch(' nativeServicesShutdown();SDL_Quit();return 0;',
-      ' nativeServicesShutdown();if(storyLaunch)return enterFlight(false);SDL_Quit();return 0;')
+      ' nativeServicesShutdown();SDL_Quit();return result;')
 (out / 'platform.hpp').write_text(platform)
 (out / 'app.cpp').write_text(app)
 for name,target in [('embed-soundtrack.py','soundtrack.S'),('embed-notices.py','third_party_notices.hpp')]:

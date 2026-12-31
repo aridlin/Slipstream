@@ -1,5 +1,5 @@
-// Primary guns share the reticle and cooldown. Their effects are simulation
-// state so rewinds keep the same targets, traces and spent shots.
+// Each hand has its own cooldown. Both shotgun barrels fire in one blast.
+// Rewinds keep the same targets, traces and spent shots.
 bool Game::primaryHit(Enemy &e, int amount) {
     if (e.hp <= 0 || (e.kind == Cathedral && bossShielded()))
         return false;
@@ -14,14 +14,13 @@ bool Game::primaryHit(Enemy &e, int amount) {
 }
 
 void Game::primaryFire(int model, bool secondary, bool right) {
-    constexpr float cooldown[] = {0, .128f, .62f, .65f, .84f, .86f, .51f};
     constexpr float range[] = {0, 102, 25, 102, 46, 54, 32};
     if (model < Riveter || model > Flak)
         return;
     flags |= Fire;
     started = true;
     (secondary ? altShotFX : shotFX) = .16f;
-    (right ? altCool : cool) = cooldown[model] / (run.has(Overclock) ? 1.4f : 1);
+    (right ? altCool : cool) = primaryDuration(model);
     const vec3 dir = sight(), eye = p + vec3(0, eyeHeight(), 0);
     float nearest = range[model];
     int first = -1;
@@ -97,8 +96,9 @@ void Game::primaryFire(int model, bool secondary, bool right) {
         primaryHit(foes[first], 1);
     } else if (first >= 0 && model == Harpoon) {
         auto &e = foes[first];
-        harpoonFX = .27f;
+        harpoonFX = harpoonTime;
         harpoonPoint = trace;
+        harpoonRight = right;
         const int before = nextPart;
         const bool killed = primaryHit(e, 4);
         if (killed && nextPart != before) {
@@ -107,13 +107,13 @@ void Game::primaryFire(int model, bool secondary, bool right) {
             auto &part = parts[before % parts.size()];
             collect(part.pos, part.kind == Gunship ? 3 : part.kind == Hornet ? 1 : 2);
             part.age = 3.f;
-        } else if (!killed) {
-            // Latching a heavy target swings you toward it. A low target
-            // never pulls the runner below a usable landing surface.
-            vec3 pull = glm::normalize(trace - eye) * 15.f;
-            pull.y = max(4.5f, pull.y);
-            impulse(pull);
         }
+        harpoonTarget = killed ? -1 : first;
+        harpoonDeck = floor;
+        if (mantle >= 0 || ride >= 0)
+            releaseHarpoon();
+        else
+            reelHarpoon(true);
     } else if (first >= 0 && model == ArcCaster) {
         // Find the next nearest chassis from the last point of contact,
         // not from the player. A dead target still conducts this one shot.

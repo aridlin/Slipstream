@@ -23,6 +23,8 @@ struct State {
     // checksum, one revision and one atomic write with the bank.
     bool anchored = false;
     Run anchor{};
+    // A readable bank header does not make an unknown run safe to replace.
+    bool unreadable = false, closedBook = false;
 
     // Explicit fields avoid depending on struct padding or compiler ABI.
     static constexpr int format = 7;
@@ -44,10 +46,13 @@ struct State {
             r.second = Riveter;
     }
     bool valid() const {
-        if (!account.valid())
+        if (unreadable || !account.valid())
             return false;
         if (!active)
-            return !anchored;
+            return !anchored && (!closedBook ||
+                   (run.book.parts >= 0 && run.book.parts <= beaconParts &&
+                    run.book.convoys >= 0 && run.book.convoys < 1000000000 &&
+                    run.book.bestStage >= 0 && run.book.bestStage <= stages));
         if (anchored) {
             State start;
             start.active = true;
@@ -110,8 +115,13 @@ struct State {
                        " " + std::to_string(account.upgrades));
     }
     std::string encode(int version = format) {
-        if (!active)
-            return header();
+        if (!active) {
+            if (!closedBook)
+                return header();
+            const auto &b = run.book;
+            return checked(header() + "SLIP-BOOK 1 " + std::to_string(b.parts) + " " +
+                           std::to_string(b.convoys) + " " + std::to_string(b.bestStage));
+        }
         std::ostringstream out;
         out.imbue(std::locale::classic());
         out << header() << "SLIP-RUN " << version
@@ -146,7 +156,19 @@ struct State {
             !next.revision || !next.account.valid() || !raw.starts_with(next.header()))
             return false;
         *this = next;
-        if (!(input >> magic >> version) || magic != "SLIP-RUN" || (version < 2 || version > format))
+        if (raw == next.header())
+            return true;
+        unreadable = true;
+        if (!(input >> magic >> version))
+            return true;
+        if (magic == "SLIP-BOOK" && version == 1) {
+            next.closedBook = true;
+            auto &b = next.run.book;
+            if ((input >> b.parts >> b.convoys >> b.bestStage) && next.valid() && next.encode() == raw)
+                *this = next;
+            return true;
+        }
+        if (magic != "SLIP-RUN" || version < 2 || version > format)
             return true;
         next.active = true;
         next.run.perks = next.account.upgrades;
@@ -164,8 +186,33 @@ struct State {
             next.anchor.tender = next.run.tender;
             next.anchor.perks = next.account.upgrades;
         }
-        if (input && next.valid() && next.encode(version) == raw)
+        if (input && next.valid() && next.encode(version) == raw) {
+            // Migrate old listings only after verifying the original bytes.
+            // Keep purchased gear, paid orders, cash and rerolls intact.
+            auto &r = next.run;
+            if (next.aboard && r.floormart()) {
+                // Older versions replaced the entire rack with ordinary
+                // goods after an order and at the final pickup.
+                if (r.pendingGun || r.stage == 29 || std::any_of(r.offers.begin(), r.offers.end(),
+                    [](int id) { return id >= 0 && Run::model(id) < 0; }))
+                    r.restock();
+            } else if (next.aboard && r.stage % 2) {
+                // Replace a shotgun at Lev's without disturbing sold slots.
+                for (int &id : r.offers) {
+                    if (id != Scatter)
+                        continue;
+                    Run fresh = r;
+                    fresh.restock();
+                    id = -1;
+                    for (int candidate : fresh.offers)
+                        if (candidate >= 0 && std::find(r.offers.begin(), r.offers.end(), candidate) == r.offers.end()) {
+                            id = candidate;
+                            break;
+                        }
+                }
+            }
             *this = next;
+        }
         return true;
     }
     bool write(const std::string &path) {
@@ -178,7 +225,7 @@ struct State {
         State prior;
         std::error_code error;
         bool exists = std::filesystem::exists(savefile::path(path), error);
-        if (error || (exists ? (!prior.read(path) || prior.revision != revision) : revision != 0))
+        if (error || (exists ? (!prior.read(path) || prior.unreadable || prior.revision != revision) : revision != 0))
             return false;
         ++revision;
         if (savefile::write(path, encode()))

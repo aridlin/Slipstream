@@ -1,5 +1,6 @@
 #include "packed.hpp"
 #include "sound.hpp"
+#include "dialogue_mix.hpp"
 #include "music.hpp"
 #include "flight.hpp"
 
@@ -176,6 +177,101 @@ struct Hit {
     }
 };
 
+// Each hand owns one bounded action. A new shot replaces its own old tail
+// without stealing the other hand's latch or a voice from the impact pool.
+struct WeaponAction {
+    struct Cut {
+        Hit sample;
+        int age, length;
+    };
+    std::array<Cut, 8> cuts{};
+    int count = 0;
+    void start(int kind, float duration, float side, float level) {
+        count = 0;
+        // The animation runs in fractions of the cooldown. Scale contact
+        // times with it, leaving the pitch of each recorded material intact.
+        // Source offsets and output lengths below are in milliseconds.
+        auto cue = [&](float phase, const Clip &clip, int offset, int ms, float pitch, float gain,
+                       float pan = .27f) {
+            int delay = int(phase * duration * rate + .5f);
+            int length = min(ms * rate / 1000, int(duration * rate) - delay);
+            cuts[count++] = {{&clip, offset * 32., increment * pitch, gain * level, side * pan, delay},
+                             0, length};
+        };
+        switch (kind) {
+        case Riveter:
+            // Pneumatic ram, collator return and the next rivet indexing.
+            cue(0, nailer, 43, 52, .94f, .49f);
+            cue(0, crack, 18, 68, .84f, .29f, .14f);
+            cue(.73f, foot2, 14, 23, 1.77f, .24f);
+            break;
+        case Shotgun:
+            // Unlock, two staggered case rims, seat both rounds, catch and snap shut.
+            cue(0, crack, 18, 145, .68f, .52f, .15f);
+            cue(0, boom, 169, 151, 1.24f, .32f, .09f);
+            cue(.09f, nailer, 44, 37, 1.19f, .29f);
+            cue(.195f, foot1, 15, 20, 2.26f, .23f, .15f);
+            cue(.212f, foot3, 18, 25, 2.01f, .21f, .39f);
+            cue(.575f, foot4, 39, 43, 1.35f, .37f, .16f);
+            cue(.725f, foot2, 14, 23, .95f, .15f);
+            cue(.825f, nailer, 44, 52, 1.06f, .43f);
+            break;
+        case RailLance:
+            cue(0, crack, 19, 174, .96f, .49f, .12f);
+            cue(0, boom, 168, 193, 1.32f, .30f, .09f);
+            cue(.27f, foot1, 14, 45, 1.56f, .24f);
+            cue(.72f, nailer, 42, 42, .83f, .32f);
+            cue(.788f, foot3, 17, 40, 1.48f, .26f);
+            break;
+        case ArcCaster:
+            // Brushes tick against the collector and the prongs fold in.
+            cue(0, crack, 18, 95, 1.47f, .43f);
+            cue(.21f, foot2, 14, 34, 1.95f, .23f);
+            cue(.34f, nailer, 3, 54, 1.17f, .19f);
+            cue(.675f, nailer, 6, 32, 1.82f, .23f);
+            cue(.755f, foot1, 14, 40, 2.07f, .28f);
+            break;
+        case Harpoon:
+            // Catch the pawl, haul the drum, then latch the shaft.
+            cue(0, nailer, 42, 113, .69f, .53f);
+            cue(0, crack, 18, 125, .75f, .31f, .14f);
+            cue(.30f, foot4, 39, 48, .85f, .26f);
+            cue(.58f, nailer, 0, 68, .91f, .24f);
+            cue(.80f, foot2, 14, 39, 1.48f, .26f);
+            cue(.878f, nailer, 44, 55, 1.21f, .34f);
+            break;
+        case Flak:
+            cue(0, crack, 18, 115, .83f, .43f);
+            cue(0, boom, 167, 127, 1.62f, .27f, .13f);
+            cue(.265f, nailer, 44, 29, 1.51f, .27f);
+            cue(.365f, foot2, 14, 31, 1.39f, .19f);
+            cue(.684f, foot4, 40, 37, 1.27f, .27f);
+            cue(.805f, foot1, 14, 45, 1.18f, .31f);
+            break;
+        }
+    }
+    void mix(float &l, float &r) {
+        for (int i = 0; i < count;) {
+            auto &cut = cuts[i];
+            auto &sample = cut.sample;
+            if (sample.delay > 0) {
+                --sample.delay;
+                ++i;
+                continue;
+            }
+            float a = 0, b = 0;
+            sample.mix(a, b);
+            float gain = ease(cut.age / 32.f) * ease((cut.length - cut.age) / 416.f);
+            l += a * gain;
+            r += b * gain;
+            if (++cut.age >= cut.length || !sample.clip)
+                cut = cuts[--count];
+            else
+                ++i;
+        }
+    }
+};
+
 // The hit on the player needs to survive simultaneous detonations and
 // gunfire. Reserve these four voices instead of competing for effect slots.
 struct DamageCue {
@@ -235,9 +331,34 @@ using namespace aircraft_audio;
 
 struct Sound::Mixer {
     Music music;
+    dialogue::Reader reader;
+    dialogue::Voice voice;
     SDL_AudioDeviceID device = 0;
     std::array<Hit, 32> hits{};
     DamageCue damage;
+    std::array<WeaponAction, 2> actions{};
+    void fire(const Game &game) {
+        // Called once per physics tick with Fire set. A fresh shot starts
+        // at .16 exactly. Older flashes are already decaying by this point.
+        const int right = game.run.rightGun();
+        const bool rightOnly = right && !game.run.leftGun();
+        const bool main = game.shotFX == .16f && game.weapon;
+        const bool alt = game.altShotFX == .16f && right && !rightOnly;
+        const float level = main && alt ? .72f : 1.f;
+        if (main)
+            actions[rightOnly].start(game.weapon, game.primaryDuration(game.weapon),
+                                     rightOnly ? 1.f : -1.f, level);
+        if (alt)
+            actions[1].start(right, game.primaryDuration(right), 1.f, level);
+        if (!main && !alt) {
+            // Launcher and unarmed boarding use Fire without a primary.
+            hit(nailer, .38f, .57f, -.16f);
+            hit(crack, .49f, .93f, -.09f);
+            if (game.flags & Burst)
+                hit(boom, .34f, 1.32f, -.16f);
+        }
+    }
+
     std::array<ThreatVoice, std::tuple_size_v<decltype(Game::foes)>> threats{};
     float duck = 0;
     void track(const Game &g) {
@@ -284,17 +405,22 @@ struct Sound::Mixer {
         right = right * effectLevel + r * musicGain;
     }
     void render(float *out, int frames) {
+        auto *start = out;
         const float goal = enabled && inGame ? .83f : 0.f;
         if (!goal && master < .00001f) {
             std::fill_n(out, frames * 2, 0.f);
             for (auto &h : hits)
                 h.clip = nullptr;
+            actions = {};
             damage = {};
             burst = targetBurst = duck = 0;
             for (auto &t : threats)
                 t.main.gain = t.layer.gain = 0;
             for (int i = 0; i < frames; i++)
                 blend(out[2 * i], out[2 * i + 1]);
+            // A story can sit over a resumed shop. Keep the two voices
+            // independent of engine ambience, and drain requests on mute.
+            voice.mix(start, frames, rate, enabled ? effectTarget : 0.f);
             return;
         }
         for (int i = 0; i < frames; ++i) {
@@ -342,6 +468,8 @@ struct Sound::Mixer {
 
             for (auto &h : hits)
                 h.mix(left, right);
+            for (auto &action : actions)
+                action.mix(left, right);
             const float reduction = damage.mix(left, right);
             left *= master;
             right *= master;
@@ -349,6 +477,7 @@ struct Sound::Mixer {
             *out++ = std::clamp(left, -1.f, 1.f);
             *out++ = std::clamp(right, -1.f, 1.f);
         }
+        voice.mix(start, frames, rate, enabled ? effectTarget : 0.f);
     }
 };
 
@@ -436,6 +565,10 @@ void Sound::floorCreak() {
     if (mixer && !muted)
         mixer->edit([&] { mixer->hit(floorboard, 1.8f, 1.f, .61f); });
 }
+void Sound::speak(const dialogue::Caption &caption) {
+    if (mixer)
+        mixer->voice.send(mixer->reader.read(muted ? dialogue::Caption{} : caption));
+}
 void Sound::quietRoom() {
     if (!mixer)
         return;
@@ -487,9 +620,9 @@ void Sound::score(float speed, int chain, float progress, int flags, int state, 
         mixer->edit([&] { mixer->music.control(speed, chain, progress, flags, state, muted || off, seed); });
 }
 void Sound::battle(const Game &game) {
-    const int flags = game.flags, weapon = game.weapon;
+    const int flags = game.flags;
     if (!mixer || muted ||
-        !(flags & (Blast | Pulse | Fire | Spring | Impact | Board | Volley | Contact | Snap | Slide | Flyby)))
+        !(flags & (Blast | Pulse | Fire | Spring | Impact | Board | Volley | Contact | Snap | Slide | Flyby | Katana)))
         return;
     mixer->edit([&] {
         if (flags & Flyby) {
@@ -523,28 +656,23 @@ void Sound::battle(const Game &game) {
             mixer->hit(nailer, .38f, 1.42f, -.41f);
         if (flags & Contact)
             mixer->hit(crack, .27f, 1.65f, .06f, .034f);
-        if (flags & Fire) {
-            if (weapon == 1 && !(flags & Burst)) {
-                // Close mechanical transient, pressure behind it, then the return stroke.
-                mixer->hit(nailer, .53f, .91f, -.24f);
-                mixer->hit(crack, .36f, .81f, -.14f, .006f);
-                mixer->hit(boom, .16f, 1.62f, -.11f, .009f);
-                mixer->hit(nailer, .15f, 1.48f, -.29f, .062f);
-            } else {
-                mixer->hit(nailer, .38f, weapon == 2 ? .74f : .57f, -.16f);
-                mixer->hit(crack, .49f, weapon == 2 ? .64f : .93f, -.09f);
-                if (weapon == 3 || (flags & Burst))
-                    mixer->hit(boom, .34f, 1.32f, -.16f);
-            }
-        }
+        if (flags & Fire)
+            mixer->fire(game);
         if (flags & Detonation)
             mixer->detonate();
-        else if (flags & Blast) {
+        else if (flags & Katana) {
+            // The recorded wind swells on takeoff. Follow the draw from
+            // left to right with a metal catch and the chassis splitting.
+            mixer->hit(foot1, .24f, 2.34f, -.44f, Game::katanaTime * .055f);
+            mixer->hit(nailer, .29f, 1.94f, -.09f, Game::katanaTime * .277f);
+            mixer->hit(crack, .34f, 1.82f, .31f, Game::katanaTime * .315f);
+            mixer->hit(foot3, .19f, 1.83f, .48f, Game::katanaTime * .50f);
+        } else if (flags & Blast) {
             mixer->hit(crack, .27f, .52f, -.08f);
             mixer->hit(boom, .59f, 1.12f, .07f);
         }
         mixer->damage.start(game);
-        if (flags & (Pulse | Spring | Board))
+        if (flags & (Pulse | Spring | Board | Katana))
             mixer->targetBurst = 1;
         if (flags & Pulse)
             mixer->hit(boom, .5f, 1.67f, 0);

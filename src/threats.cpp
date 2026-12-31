@@ -303,7 +303,9 @@ void drawSalvage(Renderer &r, const Game &g) {
     }
     if (g.lootFX > 0) {
         float t = ease((.42f - g.lootFX) / .225f);
-        vec3 hand = g.p + mat3(Y(g.yaw) * X(g.pitch)) * vec3(.26f, -.21f, -.6f) + vec3(0, g.eyeHeight(), 0);
+        const float side = g.leftReach() ? -1.f : 1.f;
+        vec3 hand = g.p + mat3(Y(g.yaw) * X(g.pitch)) * vec3(.26f * side, -.21f, -.6f) +
+                    vec3(0, g.eyeHeight(), 0);
         vec3 at = glm::mix(g.lootPoint, hand, t) + vec3(0, .27f * sinf(t * 3.14159f), 0);
         if (t < 1) {
             auto m = glm::scale(T(at) * Y(8.f * t) * Z(5.f * t), vec3(1 - t));

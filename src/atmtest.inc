@@ -93,6 +93,77 @@ void verifyATM() {
     keydown(SDLK_a);
     require(a.open && !a.code, "ATM failed to open in supplies");
     press(SDLK_ESCAPE);
+    // Reproduce the fifth flight and the exact wallet from the KMF report.
+    // Use real button hits and reload from disk after each boundary.
+    preview = true;
+    require(std::string(profileName(true)) == "Slipstream-preview", "Missing preview profile");
+    preview = false;
+    require(std::string(profileName(true)) != profileName(false), "Merged campaign profiles");
+    Run fifth;
+    fifth.begin(740, log);
+    fifth.perks = account.upgrades;
+    fifth.stage = 5;
+    fifth.lives = 0;
+    fifth.pendingGun = Shotgun;
+    fifth.pickupStage = 7;
+    fifth.cash = 27;
+    for (unsigned ticket = 0; ticket < 8192; ++ticket)
+        if (bank::price(ticket, 27) == "12499 KMF") {
+            fifth.tender = ticket;
+            break;
+        }
+    game.stage(fifth, 1);
+    setMode(Mode::Running);
+    saveCheckpoint();
+    require(hud.hasSave && hud.savedStage == 5 && !hud.saveFailed, "Flight five not saved at entry");
+    game.floor = -1;
+    game.p.y -= 50;
+    physics();
+    for (int i = 0; i < 80; ++i)
+        physics();
+    require(mode == Mode::Lost && hud.hasSave && hud.savedStage == 5, "Lost fifth approach");
+    frame("work/fifth-retry.png");
+    keydown(SDLK_RETURN);
+    require(mode == Mode::Running && !game.time && !game.run.lives && game.run.stage == 5 &&
+                game.run.root == fifth.root && game.run.pendingGun == Shotgun,
+            "Fifth retry changed seed, rewinds or equipment");
+    game.started = game.won = true;
+    game.elapsed = game.time = game.goal() * 2;
+    finish();
+    require(mode == Mode::Shop && game.run.lives == 2 && game.run.walletPLN() == 11259 &&
+                game.run.balance() == "12499 KMF", "KMF wallet conversion changed");
+    const auto prior = account.balance;
+    keydown(SDLK_a);
+    click(400, 339);
+    click(610, 415); // MAX
+    frame("work/kmf-max.png");
+    {
+        savefile::ProfileLock busy(checkpointFile);
+        enter();
+        require(a.page == ATM::CashIn && account.balance == prior && game.run.walletPLN() == 11259 &&
+                    hud.saveFailed, "Busy profile changed KMF balance");
+    }
+    click(400, 562); // Retry the same amount
+    require(a.page == ATM::Receipt && account.balance == prior + 11259 && !game.run.walletPLN() &&
+                !hud.saveFailed, "KMF MAX deposit failed");
+    frame("work/kmf-receipt.png");
+    act(Home);
+    account = {};
+    log = {};
+    loadCheckpoint();
+    act(ContinueRun);
+    require(mode == Mode::Shop && game.run.stage == 5 && account.balance == prior + 11259 &&
+                !game.run.walletPLN() && game.run.lives == 2 && game.run.pendingGun == Shotgun,
+            "Fifth stop or bank did not survive reload");
+    frame("work/fifth-autosave.png");
+    act(Depart);
+    act(Home);
+    loadCheckpoint();
+    act(ContinueRun);
+    require(mode == Mode::Running && game.run.stage == 6 && savedRun.anchored &&
+                game.run.root == fifth.root && account.balance == prior + 11259 && !game.run.walletPLN(),
+            "Beacon failed to restore sixth launch");
+    std::cout << "Flight five retry, 12499 KMF MAX, busy rollback, stop and flight six reload passed\n";
     std::filesystem::remove(checkpointFile);
     std::filesystem::remove(logPath);
     std::filesystem::remove(scorePath);

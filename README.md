@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.4.2**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.4.3**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -14,18 +14,18 @@ On Linux, extract the archive and run `./Slipstream`. The native C++20 executabl
 
 Pick **Sport** for 9 transfers per stage, **Rush** for 13 or **Redline** for 17. The timer starts on your first move. Aim for the double arrows on the nose and jump to one side of the next jet’s vertical fin. Hold Space as you fall to glide. Hold Ctrl at running speed to slide. Jump during the slide to carry the speed across the gap. If you hold Ctrl through a dive landing you go straight into a slide. Use Shift late in the jump to close a wide gap. Your speedometer measures speed relative to the formation.
 
-A missed landing puts your hands in play. Aim at the glove marker and hold the **right mouse button**. Release to drop, use A and D to traverse, or tap Space to climb. You can reach 2.16 metres horizontally with one free hand, or 2.85 with the Grapnel. Empty hands extend either reach by 48%. Put at least one gun away to climb. The grip meter runs out after six seconds.
+A missed landing puts your hands in play. Aim at the glove marker and hold the mouse button for a free hand. Release to drop, use A and D to traverse, or tap Space to climb. You can reach 2.16 metres horizontally with one free hand, or 2.85 with the Grapnel. Empty hands extend either reach by 48%. Put at least one gun away to climb. The grip meter runs out after six seconds.
 
-Orange rails mark the high sling loads. While unarmed, alternate the mouse buttons up the rungs or keep your grip and tap Space for each reach. With a gun in your left hand you can shoot while hanging by your right. The controls draw on [White Knuckle](https://www.cgmagonline.com/articles/previews/white-knuckle-hands-on/) and [grip and release techniques](https://steamcommunity.com/sharedfiles/filedetails/?id=3476924717).
+Orange rails mark the high sling loads. While unarmed, alternate the mouse buttons up the rungs or keep your grip and tap Space for each reach. With one gun drawn, hold the free hand’s button to hang. Click that button again or tap Space for each reach. You can fire with the other hand while hanging. The controls draw on [White Knuckle](https://www.cgmagonline.com/articles/previews/white-knuckle-hands-on/) and [grip and release techniques](https://steamcommunity.com/sharedfiles/filedetails/?id=3476924717).
 
 Three clean fast transfers store an extra burst. Cross the middle of a flying wing at speed for another way to charge it. Jump from a tiltrotor or a six-rotor air taxi for extra height. The taxis join the formation from stage four.
 
 ## Stolen time
 
-- **Hold X in the air** to slow the world to 35% speed while you look around and line up your next move. A full Yb bar gives you two seconds. Reaching a new deck restores a quarter of the bar. A perfect landing or a climb restores half.
-- **Echo Burst** unlocks on flight 6. Once your bursts are spent, hold X and tap Shift to squeeze out another midair burst for a quarter bar. A new deck resets the ability.
+- **Hold C in the air** to slow the world to 35% speed while you look around and line up your next move. A full Yb bar gives you two seconds. Reaching a new deck restores a quarter of the bar. A perfect landing or a climb restores half.
+- **Echo Burst** unlocks on flight 6. Once your bursts are spent, hold C and tap Shift to squeeze out another midair burst for a quarter bar. A new deck resets the ability.
 - **Two automatic rewinds** are separate from the bar. A fatal fall or hit plays the last few seconds backward to a safe foothold. Items, threats, contracts, ammunition and the clock return to that moment. A rescue line can catch a fall before you spend a rewind.
-- **Beacons at 5, 10, 15, 20 and 25** refill both rewinds and save your next departure with the gear you chose at the stop. If you die without a rewind, press Enter to return to the last beacon. Before the first beacon, final defeat ends the run. Hold R for 0.8 seconds to start over at flight 1 on this route.
+- **Beacons at 5, 10, 15, 20 and 25** refill both rewinds and save your next departure with the gear you chose at the stop. If you die without a rewind, press Enter to return to the last beacon. Reaching a beacon flight protects its launch. If you run out of rewinds on flight 5, 10, 15, 20 or 25, retry that flight with your launch gear. The refill comes when you land. Hold R for 0.8 seconds to start over at flight 1 with a fresh seed.
 
 ![The open cargo ramp on approach](docs/approach.png)
 
@@ -33,14 +33,14 @@ Three clean fast transfers store an extra burst. Cross the middle of a flying wi
 
 ### Floormart
 
-Pat opens after flights 3, 7, 11, 15, 19, 23 and 27. A final pickup counter opens after 29. Your first order reserves a slot and charges your wallet. Pat puts the gun in your left hand on the next visit. That leaves the other gun stowed on the right. You can sell either gun when both slots are full and order again on that same visit. You keep one gun for the next flight. Lev’s limited selection is available immediately if a slot is free.
+Pat’s gun counter at Floormart opens after flights 3, 7, 11, 15, 19, 23 and 27. A final pickup counter opens after 29. Your first order reserves a slot and charges your wallet. Pat puts the gun in your left hand on the next visit. That leaves the other gun stowed on the right. You can sell either gun when both slots are full and order again on that same visit. You keep one gun for the next flight. Lev sells support gear and an immediate rail lance if you have a free slot.
 
-- The shotgun scatters pellets and kicks you backward. Fire down and behind you to carry a jump farther.
-- The harpoon pulls you toward a hit and salvages the wreck on a kill.
+- Only Floormart sells the shotgun. Order it after flight 3 for pickup after flight 7. Both barrels fire together. Aim down and behind you to carry a jump farther.
+- The harpoon reels you toward a moving target. A lethal hit salvages the wreck and pulls you to the impact point.
 - The arc caster stuns chains of up to three enemies. Flak makes a short-lived interception cloud.
 - The rail lance punches through lined-up targets. The stock riveter has sustained fire and light recoil.
 
-Use **Q** for your left holster and **E** for your right. With both guns out, the mouse buttons fire independently. With one gun drawn, left fires it and right grabs with your free hand. The RPG and scavenged minigun remain separate abilities.
+Use **1** for your left holster and **2** for your right. Each mouse button controls the hand on that side. With only the right gun drawn, hold left-click to hang and right-click to fire. With only the left gun drawn, hold right-click to hang and left-click to fire. With both guns out, the buttons fire independently. The RPG and scavenged minigun remain separate abilities.
 
 ### Supply holds
 
@@ -56,9 +56,9 @@ An item marked **1 FLIGHT** lasts until the next transport. A Cryostat halves th
 
 ## Contracts and banking
 
-The three contracts stay on the HUD. Press **Tab** for payouts and details. Contracts are the only source of new shop currency. Beat the boarding deadline, complete the stage challenge or do a side job. The side jobs rotate through repairs, climbing, spring jumps, ledge grabs, bursts and reserve charges. For a repair, follow the marker to the numbered airframe, move to the panel, hold the right mouse button and press **E** while hanging. Drag each lead to its matching letter. Press Space to get back on deck.
+The three contracts stay on the HUD. Press **Tab** for payouts and details. Contracts are the only source of new shop currency. Beat the boarding deadline, complete the stage challenge or do a side job. The side jobs rotate through repairs, climbing, spring jumps, ledge grabs, bursts and reserve charges. For a repair, follow the marker to the numbered airframe, move to the panel, hold the mouse button for a free hand and press **E** while hanging. Drag each lead to its matching letter. Press Space to get back on deck.
 
-Each run draws one of 133 currencies. Retrying the same route rolls a different currency. Continuing from a save keeps it. Prices use a fixed [Exchange API](https://github.com/fawazahmed0/exchange-api) USD snapshot from 30 December 2026. BKO settles in grosz at 4.17 zł per dollar. Exchange rates are part of the offline game.
+A new run rolls a new route seed and one of 133 currencies. Continuing from a save keeps both. Prices use a fixed [Exchange API](https://github.com/fawazahmed0/exchange-api) USD snapshot from 30 December 2026. BKO settles in grosz at 4.17 zł per dollar. Exchange rates are part of the offline game.
 
 Press **A** at a shop or supply stop to open the **BKO Bank Olski** ATM. Deposits stay in your account through defeat and new runs.
 
@@ -82,9 +82,9 @@ When you take a hit, the crescent around your crosshair points towards the attac
 
 - Drones can break a light frame under you. Flying wings, tiltrotors, air taxis and helicopter cargo are vulnerable.
 - A missile keeps turning back after a miss. It costs two hearts and can destroy any occupied crossing platform. The extraction aircraft stays intact. If the deck breaks, there’s a short window to jump clear.
-- Jump above a close-passing Kite or missile and hold **B** to ride it to the next deck. Press **Space** to launch early. Boarding charges a spare burst.
-- **F** calls the RPG through a portal. Aim as it snaps into your left hand. For airburst, jump onto a missile and hold **B** through the latch and module extraction before it drops you. Once fitted, the RPG detonates automatically within 8.3 metres of a target. Press **F** again to trigger it yourself. A fast double tap during a fall queues a recovery blast even while the launcher is coming through the portal. A close hit destroys even a fresh gunship. For a **rocket jump**, aim at your boots, press **F**, then tap **Space** as the launcher snaps into your hand. Jumping just before the shot gives the most height. Angle the shot to push yourself the other way. You keep your running or sliding speed and can air burst at the top. The blast can destroy your aircraft. The launcher automatically consumes **three scrap** for the next round.
-- Jump toward a falling part and hold **right mouse** to grab it. A small drone yields one scrap and a larger wreck yields two. Gunships yield three. Catch a live FPV and press **left mouse** to tear it apart for three scrap. You can also hang beneath passing Kites and missiles. Scrap is separate from the shop wallet.
+- Jump above a close-passing Kite or missile and hold **E** to ride it to the next deck. Boarding charges a spare burst. Press **Space** to launch early. Jumping off a Kite or an FPV draws your katana automatically, cuts through the drone and collects three scrap. This also works while you hang underneath. Riding a missile, letting go or reaching the destination gives no katana payout.
+- **F** calls the RPG through a portal. Aim as it snaps into your left hand. For airburst, jump onto a missile and hold **E** through the latch and module extraction before it drops you. Once fitted, the RPG detonates automatically within 8.3 metres of a target. Press **F** again to trigger it yourself. A fast double tap during a fall queues a recovery blast even while the launcher is coming through the portal. A close hit destroys even a fresh gunship. For a **rocket jump**, aim at your boots, press **F**, then tap **Space** as the launcher snaps into your hand. Jumping just before the shot gives the most height. Angle the shot to push yourself the other way. You keep your running or sliding speed and can air burst at the top. The blast can destroy your aircraft. The launcher automatically consumes **three scrap** for the next round.
+- Jump toward a falling part and hold a free hand’s mouse button to grab it. A small drone yields one scrap and a larger wreck yields two. Gunships yield three. Catch a live FPV and press the opposite button to tear it apart for three scrap. You can also hang beneath passing Kites and missiles. Scrap is separate from the shop wallet.
 - Falling more than ten metres below the last deck gives you another 0.46 seconds to recover, with a hard cutoff at 22 metres. Use Time Slip to aim or fire the minigun down to arrest your fall.
 
 **From flight 7**, the Scythe cuts across the deck. Slide under its striped wing or jump above it. The Harrier holds a line before its cannon fires. Cross the line after it locks. The Winch tows you sideways. Burst to break the cable or ride the pull across a gap.
@@ -95,22 +95,22 @@ Press backtick and enter `missile`, `boss`, `gunship` or `floormart` for practic
 
 ### Stealing the minigun
 
-1. Sprint towards the side door of a gunship, rocket jump and hold **right mouse** while looking at the hatch. The gunship commits to its pass when you launch.
-2. Hold **B** to rip the gun free. The pilot draws a pistol. Shoot him with **left mouse** and the helicopter starts falling. You can also steal the gun and leave him alive.
-3. Jump or dash out. Hold **B** to fire the minigun. Aim down to nearly hover, or backwards to cross a long gap. Each scrap powers one second of fire. A partial belt survives short bursts and beacon saves. Boarding a nearby ride takes priority.
+1. Sprint towards the side door of a gunship, rocket jump and hold a free hand’s mouse button while looking at the hatch. The gunship commits to its pass when you launch.
+2. Hold **E** to rip the gun free. The pilot draws a pistol. Shoot him with your gun’s mouse button and the helicopter starts falling. You can also steal the gun and leave him alive.
+3. Jump or dash out. Hold **E** to fire the minigun. Each burst pushes you back. Aim down to brake a fall and nearly hover, or backwards to cross a long gap. Each scrap powers one second of fire. A partial belt survives short bursts and beacon saves. Boarding a nearby ride takes priority.
 4. Type `gunship` in the console for an isolated practice pass. Use `exit` to return.
 
 ![A Brood approaching the formation](docs/pursuit.png)
 
 ## Settings and accessibility
 
-Open **Settings** from the main menu or pause screen, or press **F1**. The default **Horizon** sky pairs smooth clouds with a dithered sun and distant ridges. **Smooth** removes sky patterns, reduces the hit reaction and removes the rewind streaks and field-of-view effect. **Halftone** restores the printed clouds. Press **F2** to cycle through the three skies in flight. Pick a custom accent with the colour field or enter a six-digit hex value. Controls supports key or mouse remapping for 21 actions and separate look sensitivity. Audio has master, effects and music levels.
+Open **Settings** from the main menu or pause screen, or press **F1**. The default **Horizon** sky pairs smooth clouds with a dithered sun and distant ridges. **Smooth** removes sky patterns, reduces the hit reaction and removes the rewind streaks and field-of-view effect. **Halftone** restores the printed clouds. Press **F2** to cycle through the three skies in flight. Pick a custom accent with the colour field or enter a six-digit hex value. Controls supports key or mouse remapping for 23 actions and separate look sensitivity. White keycaps in the flight HUD follow your bindings. The new defaults replace untouched legacy layouts automatically. To switch a custom layout, choose **Reset Controls** and confirm. Audio has master, effects and music levels.
 
-**Settings → Display** lets you cap flight at 30, 60 (default), 90, 120 or 144 FPS, or follow the display. Still menus are capped at 30. Press **F3** or use Graph in Display to see 120 frames of history. The white trace shows presentation intervals. The readout shows average FPS, mean frame time and the slowest of the last 60 frames. Desktop OpenGL also shows GPU draw time in the accent colour when timer queries are available. The horizontal guides mark 60 and 30 FPS. The simulation always steps at 144 Hz.
+**Settings → Display** follows the display refresh rate by default. You can also cap flight at 30, 60, 90, 120 or 144 FPS. Saved limits are preserved. Still menus are capped at 30. Press **F3** or use Graph in Display to see 120 frames of history. The white trace shows presentation intervals. The readout shows average FPS, mean frame time and the slowest of the last 60 frames. Desktop OpenGL also shows GPU draw time in the accent colour when timer queries are available. The horizontal guides mark 60 and 30 FPS. The simulation always steps at 144 Hz.
 
-**Settings → Experimental → Style meter** shows a rank for chaining different tricks, transfers and kills. An impact or 3.8 seconds without a trick ends the chain. Style has no effect on pay.
+**Settings → Experimental → Style meter** ranks each chain from D through SSS to SLIPSTREAM. Mix tricks and takedowns at speed or in midair for up to **3×** points. A movement trick scores once per aircraft. The segmented bar fills toward the next rank. After 1.35 seconds without a trick, your score starts to fall. An impact or a 3.8-second gap ends the chain. Rewinding restores the earlier chain. Style has no effect on pay or damage.
 
-**Settings → Data** offers optional stage summaries and a separate choice to link runs with a random local identifier. Both start off. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
+**Settings → Data** starts with stage summaries and cross-run linking enabled for new desktop profiles. Each profile gets a random identifier. You can turn off linking separately or disable all sharing. Saved choices stay in effect. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
 
 Choose **Theme** on the main menu or pause screen, or press **T** at any time to cycle through Orange, Blue, Mint, Violet and Mono. The change applies immediately to the aircraft, suit, weapons, shop and interface. The sky stays grayscale. The game remembers your choice between launches.
 
@@ -123,23 +123,23 @@ Choose **Theme** on the main menu or pause screen, or press **T** at any time to
 | WASD, mouse | Run, strafe and look |
 | Space | Jump, hold to glide, tap again with kick jets |
 | Shift, Ctrl | Directional burst, slide on deck or dive in air |
-| X | Hold for Time Slip, combine with Shift for Echo Burst after beacon 5 |
-| Right mouse | Grip an edge, drone or piece of salvage |
-| Left mouse | Fire, pull up or strip a captured FPV |
-| Q, E | Draw or stow the left and right guns |
+| C in flight | Hold for Time Slip, combine with Shift for Echo Burst after beacon 5 |
+| Left mouse | Left hand. Fire its gun or grip when free |
+| Right mouse | Right hand. Fire its gun or grip when free |
+| 1, 2 in flight | Draw or stow the left and right guns |
 | V | Switch between first person and chase camera in any suit |
-| G | EMP within 16 metres |
+| Q | EMP within 16 metres |
 | F | Launch RPG, press again with the airburst module |
 | Tab | Expand or fold contract details |
-| B | Use the repair panel or board a passing wing or missile in midair |
+| E | Use the repair panel, board a ride, extract the airburst module or operate the minigun |
 | A at a stop | Open the BKO ATM |
 | 4, 5 at Floormart | Sell the left or right gun when carrying two |
 | 1–3, R, Enter in the shop | Buy an item, reroll, depart |
 | 1–3, Enter at a supply stop | Pick a case or take the recommended one and depart |
 | Esc | Pause, inspect equipment or resume |
-| Hold R | Full reset, including the current beacon, on the same route |
+| Hold R | Start over with a fresh seed and reset the current beacon |
 | N in the menu | Pick a new seed |
-| Enter, C | Continue a saved run when available |
+| Enter, C in the menu | Continue a saved run when available |
 | J | Start a new run over the current save |
 | F1, F2 | Settings, cycle sky modes |
 | T | Cycle the colour theme |
@@ -149,7 +149,7 @@ Choose **Theme** on the main menu or pause screen, or press **T** at any time to
 
 Gear and scrap last one run. Each completed stage banks parts for a rescue beacon. At 6 parts you start with two scrap. At 12 you gain a starting heart. At 24 each new run starts with a rescue line that saves one fall. Crossings, beacon parts and best full-run times persist in SDL’s user preferences folder under `Aridlin/Slipstream`.
 
-**Continue** restores the beginning of the current flight, including gear and remaining rewinds. At a stop, it restores the exact shop or supply hold with purchases and transfers intact. Starting another run replaces the active checkpoint. Defeat before the first beacon or victory clears the run and keeps the bank, upgrades, records and beacon. On Linux, saves normally live in `~/.local/share/Aridlin/Slipstream/` or the corresponding XDG data directory.
+**Continue** restores the beginning of the current flight, including gear and remaining rewinds. At a stop, it restores the exact shop or supply hold with purchases and transfers intact. Starting another run replaces the active checkpoint. Defeat on flights 1–4 or victory clears the run and keeps the bank, upgrades, records and beacon. On Linux, saves normally live in `~/.local/share/Aridlin/Slipstream/` or the corresponding XDG data directory.
 
 To revisit a formation, use its hexadecimal seed. For example, `./Slipstream --seed 00000035 --difficulty 2` starts with Redline selected. The difficulty values are 0, 1 and 2. Aircraft already move before takeoff, so departure timing matters.
 
@@ -161,7 +161,8 @@ The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic 
 - The [military transport by tevy](https://tevy.dev/models/military-transport) uses [modified CC0 geometry](assets/TRANSPORT.txt) with a new cargo interior, opened ramp and moving flight surfaces.
 - [Drone by NateGazzard](https://poly.pizza/m/DNbUoMtG3H), [Predator Drone by sftwr314r8](https://poly.pizza/m/3Eio09miiAF) and [Missile by Poly by Google](https://poly.pizza/m/dPVCvXP-S58) are adapted under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [Model credits and changes](assets/THREATS.txt).
 - [Sonic (different version)](https://sketchfab.com/3d-models/sonic-different-version-85f5a208bbe14224bac21e7e54ee7aa3) by [DayTimeShows](https://sketchfab.com/DayTimeShows), credited under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) in the supplied model. [Attribution and adaptations](assets/RUNNER.txt).
-- Aurelia uses the project’s original Relia model and face textures. Blender supplies Sova’s motion for the departure sequence.
+- The Rookfall scenes use 14 cleaned Aurelia sprites from the supplied drawings. Slipstream keeps the project’s original Relia model and face textures in 3D. Blender supplies Sova’s motion for the departure sequence.
+- Sova and Aurelia speak in short clips cut and retuned from Kenney’s [Voiceover Pack](https://kenney.nl/assets/voiceover-pack) (CC0, Male/9 and Female/ready). Master and Effects control the voices.
 - The original six-rotor air taxi takes inspiration from [Joby’s aircraft](https://www.jobyaviation.com/technology/). The shop renders its inventory icons from the same geometry as the counter merchandise. The renderer generates normal and roughness maps for the aircraft, metal hardware and suit weave.
 - The Dither Press broken-stripes atlas from Signal Geometry drives the four-ink shading and monochrome sky. [Barlow Condensed](assets/Barlow-LICENSE) and [IBM Plex Mono](assets/Plex-LICENSE) use the SIL Open Font License.
 

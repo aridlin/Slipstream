@@ -141,7 +141,7 @@ void ATM::submit(Game &g, const Transaction &commit) {
     } else
         return;
     if (!commit(action, action == bko::Buy ? selected : amount)) {
-        message = "Transfer failed. No funds moved.";
+        message = "Could not save. No funds moved. Try again.";
         return;
     }
     last = action;
@@ -755,7 +755,8 @@ void ATM::draw(HUD &u, Game &g, Renderer &r) {
         c.mid(335, 342, (input.empty() ? "0.00" : input) + " zł", 46, c.paper);
         for (int i = 0; i < 3; i++)
             c.button(quick(i), i == 0 ? "5 zł" : i == 1 ? "10 zł" : "MAX");
-        info(deposit ? "Deposits carry over to future runs." : "Limit left this run   " + bko::pln(left));
+        info(u.console.practice ? "Practice only. Funds reset when you exit."
+             : deposit ? "Deposits carry over to future runs." : "Limit left this run   " + bko::pln(left));
         c.button(confirm, deposit ? "DEPOSIT   [ENTER]" : "CONTINUE   [ENTER]", true);
     } else if (page == Pin) {
         title("ENTER PLIK CODE");
@@ -794,7 +795,8 @@ void ATM::draw(HUD &u, Game &g, Renderer &r) {
         u.rect(86, 350, 498, 2, ink);
         u.text(86, 390, "Account    " + bko::pln(account->balance), 23, ink);
         u.text(86, 429, "Price      " + bko::pln(perk.price), 23, ink);
-        info(account->has(selected) ? "Already unlocked." : "Available on this and future runs.");
+        info(account->has(selected) ? "Already unlocked."
+             : u.console.practice ? "Practice only. Upgrades reset when you exit." : "Available on this and future runs.");
         c.button(confirm, account->has(selected) ? "OWNED" : "UNLOCK   [ENTER]", true);
     } else {
         if (last == bko::Withdraw)

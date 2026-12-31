@@ -5,6 +5,88 @@
 #include <cstdio>
 
 struct AudioTest {
+    static void weapons() {
+        for (int kind = Riveter; kind <= Flak; ++kind) {
+            for (bool quick : {false, true}) {
+                Game g;
+                g.run.stage = 5;
+                g.run.gun = kind;
+                if (quick)
+                    g.run.upgrades |= 1 << Overclock;
+                g.syncHands();
+                g.flags = Fire;
+                g.shotFX = .16f;
+                const float duration = g.primaryDuration(kind);
+                const int frames = int(duration * rate);
+                Sound::Mixer m;
+                m.enabled = m.inGame = true;
+                m.master = .83f;
+                m.fire(g);
+                assert(m.actions[0].count && !m.actions[1].count);
+                if (kind == Shotgun) {
+                    const float contacts[] = {0, 0, .09f, .195f, .212f, .575f, .725f, .825f};
+                    assert(m.actions[0].count == int(std::size(contacts)));
+                    for (int i = 0; i < m.actions[0].count; ++i)
+                        assert(abs(m.actions[0].cuts[i].sample.delay - duration * contacts[i] * rate) <= 1.f);
+                }
+                std::vector<float> out(2 * (frames + 32));
+                m.render(out.data(), frames + 32);
+                float peak = 0;
+                double left = 0, right = 0;
+                for (int i = 0; i < frames + 32; ++i) {
+                    float l = out[2*i], r = out[2*i+1];
+                    assert(std::isfinite(l) && std::isfinite(r));
+                    peak = max({peak, abs(l), abs(r)});
+                    if (i > frames * 2 / 3) {
+                        left += l*l;
+                        right += r*r;
+                    }
+                    if (i >= frames)
+                        assert(!l && !r);
+                }
+                std::printf("Primary %d at %.3f s, peak %.3f, return RMS %.4f\n",
+                            kind, duration, peak, sqrt(3 * left / frames));
+                assert(peak > .08f && peak < .91f && left > 1.5 * right && left > .01);
+                assert(!m.actions[0].count);
+            }
+        }
+        // An older left flash must not be replayed by an alternate shot.
+        Game g;
+        g.run.stage = 5;
+        g.run.gun = RailLance;
+        g.run.second = Shotgun;
+        g.run.handsOut = 3;
+        g.syncHands();
+        g.flags = Fire;
+        g.shotFX = .15f;
+        g.altShotFX = .16f;
+        Sound::Mixer m;
+        m.master = .83f;
+        m.enabled = m.inGame = true;
+        m.fire(g);
+        assert(!m.actions[0].count && m.actions[1].count == 8);
+        g.shotFX = .16f;
+        m.fire(g);
+        assert(m.actions[0].count == 5 && m.actions[1].count == 8);
+        std::vector<float> both(2 * rate);
+        m.render(both.data(), rate);
+        float peak = 0;
+        for (float v : both)
+            peak = max(peak, abs(v));
+        assert(peak < .95f && !m.actions[0].count && !m.actions[1].count);
+        g.run.handsOut = 2;
+        g.syncHands();
+        g.altShotFX = 0;
+        m.fire(g);
+        assert(!m.actions[0].count && m.actions[1].count == 8);
+        assert(m.actions[1].cuts[0].sample.pan > 0);
+        m.effectLevel = m.effectTarget = 0;
+        m.render(both.data(), rate);
+        for (float v : both)
+            assert(v == 0);
+        assert(!m.head);
+    }
+
     static void impacts() {
         // Use the packed sounds and the real callback, independent of SDL devices.
         auto render = [](int lost, bool armor, float side, int flags, bool mute = false) {
@@ -68,6 +150,7 @@ struct AudioTest {
     }
 
     static void run(std::FILE *out) {
+        weapons();
         impacts();
         std::vector<std::vector<float>> clips;
         for (int kind = Hornet; kind <= Gunship; ++kind) {

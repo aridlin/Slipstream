@@ -1,4 +1,6 @@
 #include "flight.hpp"
+#include "rewind.hpp"
+#include <string_view>
 #include <cassert>
 #include <cstdio>
 
@@ -190,6 +192,20 @@ void weapons() {
     shotgun.step(shoot);
     assert(shotgun.floor < 0 && shotgun.velocity.y > 9.f && shotgun.shotgunFX > 0);
     assert(shotgun.charged && shotgun.run.loaded && !(shotgun.flags & Detonation));
+    assert(shotgun.cool == .62f && shotgun.primaryDuration(Shotgun) == shotgun.cool);
+    // Firing with just the right hand must still use that hand's timer.
+    auto right = armed(Riveter, Shotgun);
+    right.run.upgrades |= 1 << Overclock;
+    right.run.handsOut = 2;
+    right.syncHands();
+    right.step(shoot);
+    assert(right.altCool == .62f / 1.4f && right.altCool == right.primaryDuration(Shotgun) && !right.cool);
+    right.run.handsOut = 3;
+    right.syncHands();
+    Input both;
+    both.fire = both.altFire = true;
+    right.step(both);
+    assert(right.cool == right.primaryDuration(Riveter) && right.altCool < .62f / 1.4f && !right.altShotFX);
     auto boost = armed(Shotgun);
     boost.floor = -1;
     boost.p += vec3(0, 3, 0);
@@ -221,7 +237,7 @@ void weapons() {
     place(loot, Hornet, 41);
     loot.step(shoot);
     assert(loot.run.kills == 1 && loot.run.scrap == 1 && loot.parts[0].age >= 3);
-    assert(loot.lootFX && !loot.run.cash && loot.floor == 0);
+    assert(loot.lootFX && !loot.run.cash && loot.floor < 0 && loot.velocity.z < -14);
 
     auto cloud = armed(Flak);
     cloud.step(shoot); // Deliberately miss and leave a cloud on the approach.
@@ -232,6 +248,101 @@ void weapons() {
     assert(!dart.hp && armor.hp == 15 && cloud.run.kills == 1);
     cloud.step({});
     assert(armor.hp == 15);
+}
+
+void harpoon() {
+    auto aim = [](Game &g, int kind, vec3 delta) -> Enemy & {
+        auto &e = place(g, kind, 0);
+        e.pos = e.start = g.p + vec3(0, g.eyeHeight(), 0) + delta;
+        g.yaw = atan2f(-delta.x, -delta.z);
+        g.pitch = asinf(delta.y / glm::length(delta));
+        return e;
+    };
+    Input fire;
+    fire.fire = true;
+
+    // Follow the moving chassis through a real approach. A single buffered
+    // board press at launch should still work when the line draws tight.
+    for (int kind : {Kite, Dart}) {
+        for (auto delta : {vec3(30, 0, -42), vec3(-15, -12, -30), vec3(0, 15, -2)}) {
+            auto g = armed(Harpoon);
+            g.floor = -1;
+            g.p += vec3(40, 18, 0);
+            auto &target = aim(g, kind, delta);
+            Input hook = fire;
+            hook.board = true;
+            g.step(hook);
+            assert(g.harpoonTarget == 0 && target.hp && g.charged);
+            if (delta.y < 0)
+                assert(g.velocity.y < 0);
+            for (int i = 0; i < 220 && g.ride < 0; ++i) {
+                assert(g.harpoonTip() == target.pos);
+                g.step({});
+            }
+            assert(g.ride == 0 && g.run.rides == 1 && !g.damage && !g.dead);
+            g.step({});
+            assert(g.harpoonTarget < 0 && g.harpoonFX <= Game::harpoonTail);
+        }
+    }
+
+    // Right-hand launches have their own overclock timer. A free hand
+    // can still grab the gunship while the cable is extended.
+    auto cabin = armed(Riveter, Harpoon);
+    cabin.run.handsOut = 2;
+    cabin.run.upgrades |= 1 << Overclock;
+    cabin.syncHands();
+    aim(cabin, Gunship, {22, 0, -28});
+    cabin.step(fire);
+    assert(cabin.harpoonRight && !cabin.cool && cabin.altCool == .86f / 1.4f);
+    Input grip;
+    grip.grab = true;
+    for (int i = 0; i < 200 && cabin.ride < 0; ++i)
+        cabin.step(grip);
+    assert(cabin.inCabin() && cabin.clinging && cabin.leftReach());
+
+    // A kill collects once, before the next spawn. Continue to the impact
+    // in the convoy's frame even when the slot is immediately recycled.
+    auto kill = armed(Harpoon);
+    kill.run.loaded = false;
+    auto &victim = aim(kill, Hornet, {22, 0, -28});
+    kill.step(fire);
+    assert(kill.harpoonTarget < 0 && kill.floor < 0 && kill.run.scrap == 1);
+    auto point = kill.harpoonPoint;
+    auto &other = aim(kill, Hornet, {-35, 2, -15});
+    assert(&victim == &other);
+    for (int i = 0; i < 220 && kill.harpoonFX > Game::harpoonTail; ++i) {
+        point += wind * timestep;
+        kill.step(grip);
+    }
+    assert(glm::distance(point, kill.p) < 3.5f && kill.run.scrap == 1 && kill.run.kills == 1);
+    assert(kill.speed < 14 && !kill.dead && kill.ride < 0);
+
+    // Another weapon can finish a surviving target while the line is out.
+    // Reusing its slot for the very same model must not retarget the reel.
+    auto live = armed(Harpoon);
+    auto &kite = aim(live, Kite, {12, 3, -38});
+    live.step(fire);
+    live.step({});
+    assert(live.harpoonTarget == 0);
+    live.destroy(kite);
+    assert(&place(live, Kite, 17, -34) == &kite && live.harpoonTarget < 0);
+    live.step({});
+    assert(live.velocity.x > 0 && live.velocity.z < -15);
+    Input dodge;
+    dodge.dash = true;
+    live.step(dodge);
+    assert(live.harpoonFX <= Game::harpoonTail && (live.flags & Burst));
+
+    // A target beneath the launch deck never pulls the boots through it.
+    auto deck = armed(Harpoon);
+    aim(deck, Hornet, {.2f, -9, -.8f});
+    deck.step(fire);
+    for (int i = 0; i < 270; ++i) {
+        deck.step({});
+        auto local = deck.fleet[0].pose.local(deck.p);
+        assert(local.y >= roof(deck.fleet[0].hull(), local.x, local.z) - .01f);
+    }
+    assert(!deck.harpoonFX && !deck.dead && deck.floor == 0);
 }
 
 void bothHands() {
@@ -300,6 +411,67 @@ void saveTransfer() {
     assert(caught && g.floor == 1 && g.last == 1 && !g.dead && !g.run.loaded && !g.fallGrace);
 }
 
+void styleMeter() {
+    Game g = stage(true);
+    for (int i = 0; i < int(Game::Style::thresholds.size()); ++i) {
+        g.style.remaining = Game::Style::window;
+        g.style.points = Game::Style::thresholds[i];
+        assert(g.style.rank() == i && g.style.progress() == (i == 7 ? 1.f : 0.f));
+    }
+    g.style = {};
+    auto takedown = [](Game state, int floor, float speed) {
+        state.floor = floor;
+        state.speed = speed;
+        ++state.run.kills;
+        state.style.tick(state, 0, state.run.kills - 1);
+        return state.style;
+    };
+    auto walk = takedown(g, 0, 0);
+    auto sprint = takedown(g, 0, 22);
+    auto air = takedown(g, -1, 22);
+    assert(walk.tenths == 10 && sprint.tenths > walk.tenths && air.tenths > sprint.tenths);
+
+    // Independent awards from one frame keep separate labels and scores.
+    g.floor = -1;
+    g.speed = 22;
+    g.flags = Spring | Burst | Boost | Detonation;
+    g.run.kills = 1;
+    g.style.tick(g, 0, 0);
+    auto &s = g.style;
+    assert(s.chain == 4 && s.tenths == 30 && s.flash && s.pulse);
+    assert(std::string_view(s.feed[0].name) == "AIRBORNE KILL");
+    assert(std::string_view(s.feed[1].name) == "ROCKET JUMP");
+    assert(std::string_view(s.feed[2].name) == "AIR DASH");
+    assert(std::string_view(s.feed[3].name) == "SPRINGBOARD");
+    int total = 0;
+    for (auto a : s.feed)
+        total += a.points;
+    assert(total == s.score() && !g.run.scrap && !g.run.cash && g.run.kills == 1);
+    g.flags = 0;
+    auto repeat = takedown(g, -1, 22);
+    assert(repeat.tenths < s.tenths && repeat.feed[1].type == s.feed[0].type);
+
+    Rewind tape;
+    tape.record(g);
+    for (int i = 0; i < 180; ++i)
+        s.tick(g, 0, 1);
+    assert(s.score() == total && !s.flash && !s.pulse);
+    for (int i = 0; i < 215; ++i)
+        s.tick(g, 0, 1);
+    assert(s.score() < total && s.score() > 0 && !s.feed[0].life);
+    g = tape.ago(0);
+    assert(s.score() == total && s.flash && s.feed[3].life == Game::Style::notice);
+    g.flags = Saved;
+    s.tick(g, 0, 1);
+    assert(!s.chain && !s.points && !s.feed[0].life && s.tenths == 10);
+    g.flags = Burst;
+    s.tick(g, 0, 1);
+    assert(!s.chain); // same air dash still spent
+    g.last = 1;
+    s.tick(g, 0, 1);
+    assert(s.chain == 1);
+}
+
 void styleScore() {
     Game g = stage(true);
     g.flags = Slide;
@@ -334,8 +506,10 @@ int main() {
     lastChance();
     steer();
     weapons();
+    harpoon();
     bothHands();
     saveTransfer();
     styleScore();
-    puts("Impact-only RPG, proximity, manual airburst, recovery, new weapons and dual fire passed");
+    styleMeter();
+    puts("Impact-only RPG, proximity, manual airburst, recovery, new weapons, dual fire and style meter passed");
 }

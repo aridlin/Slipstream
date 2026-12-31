@@ -418,8 +418,11 @@ void Game::edgeTick(Input i) {
         releaseGrace = max(0.f, releaseGrace - timestep);
         repairGrace = max(0.f, repairGrace - timestep);
         int requested = grabHands(i);
-        if (requested)
+        if (requested) {
             hands = requested;
+            if (weapon && !atBox)
+                releaseGrace = .16f;
+        }
         gripAge += timestep * (hands == 3 ? .6f : 1.f);
         if ((requested == 0 && !i.jump && releaseGrace <= 0 && repairGrace <= 0) || gripAge > 6.f ||
             (i.dive && !slideLatch) || d.wreck >= 0) {
@@ -461,7 +464,7 @@ void Game::edgeTick(Input i) {
         inertia *= .988f;
         // A second hand pulls up. Space vaults, with an early press keeping
         // more arrival momentum. Holding a single button never auto-climbs.
-        if (!i.jump && requested != 3)
+        if (!i.jump && !gripPressed(i) && requested != 3)
             return;
         pulling = true;
         if (gripAge > .18f)
@@ -479,8 +482,8 @@ void Game::attach(int id, vec3 a, vec3 b, vec3 edge) {
     hook = anchor = a;
     atBox = pulling = false;
     gripAge = repairGrace = 0;
-    releaseGrace = .06f;
-    hands = 2;
+    releaseGrace = weapon ? .16f : .06f;
+    hands = rightOnly() ? 1 : 2;
     haul = b;
     lip = edge;
     mantle = id;
@@ -704,7 +707,75 @@ void Game::poseTick() {
     readyHand =
         moveTo(readyHand, (floor < 0 && !fleet.empty() && nextHold().ready) ? 1.f : 0.f, 12.f * timestep);
 }
+// Reel in convoy space. The regular movement sweep still resolves the entire
+// step against hulls, so a line through an aircraft cannot move us through it.
+void Game::reelHarpoon(bool launch) {
+    if (harpoonTarget >= 0 && foes[harpoonTarget].hp <= 0)
+        harpoonTarget = -1;
+    harpoonPoint = harpoonTip();
+    vec3 goal = harpoonPoint - vec3(0, .85f, 0);
+    if (harpoonTarget >= 0) {
+        const auto &target = foes[harpoonTarget];
+        if (target.mountable()) {
+            // Approach from above the chassis, with enough space to board
+            // before a pursuing missile's nose reaches the suit.
+            goal.y = target.pos.y + .35f;
+            // Keep a shoulder clear of an overhead missile until the boots
+            // are high enough to board. A dead-centre ascent hits its nose.
+            vec3 side = vec3(p.x - goal.x, 0, p.z - goal.z);
+            const float across = glm::length(side);
+            if (goal.y > p.y + .6f && across < 2.75f) {
+                side = across > .01f ? side / across : vec3(sinf(yaw), 0, cosf(yaw));
+                goal += side * 2.75f;
+            }
+            if (rideBuffer > 0)
+                rideBuffer = max(rideBuffer, .06f);
+        } else if (target.kind == Gunship) {
+            // Bring the free hand alongside the hatch, not through the cabin.
+            goal = target.pos + mat3(Y(target.yaw)) * vec3(-1.7f * target.side, -1.5f, .48f);
+        }
+    }
+    // A very low wreck must not tow the runner through the failure line.
+    goal.y = max(goal.y, fleet[last].pose.p.y - 8.5f);
+    const vec3 delta = goal - p;
+    const float distance = glm::length(delta);
+    const bool ready = harpoonTarget < 0 || !foes[harpoonTarget].mountable() || inReach(foes[harpoonTarget]);
+    if (!launch && ready && distance < 2.4f) {
+        releaseHarpoon();
+        velocity *= .32f;
+        velocity.y = max(velocity.y, 2.5f);
+        return;
+    }
+    if (launch) {
+        if (floor >= 0) {
+            floor = -1;
+            hang = buffer = slideTime = 0;
+            takeoffFX = .24f;
+            grace = max(grace, .12f);
+            flags |= Leap;
+        }
+        dashLeft = 0;
+        carry = {};
+    }
+    // Take up the line quickly, then brake through the last few metres.
+    vec3 desired = delta * min(11.f, 48.f / max(.01f, distance));
+    velocity = launch ? desired * .55f : glm::mix(velocity, desired, .27f);
+    if (harpoonDeck >= 0) {
+        const auto &deck = fleet[harpoonDeck];
+        const vec3 foot = deck.pose.local(p + (launch ? vec3(0) : wind * timestep));
+        float top = supportSurface(deck.hull(), foot);
+        if (deck.wreck >= 0 || top < -20)
+            harpoonDeck = -1;
+        else
+            velocity.y = max(velocity.y, min(8.f, (top + .75f - foot.y) * 16.f));
+    }
+    gliding = diving = false;
+    rocketCarry = max(rocketCarry, .14f);
+    speed = glm::length(vec2(velocity.x, velocity.z));
+}
 void Game::tick(Input i) {
+    if (harpoonFX && (floor >= 0 || ride >= 0 || mantle >= 0 || won || dead || harpoonFX <= harpoonTail))
+        releaseHarpoon();
     poseTick();
     rocketCarry = floor < 0 ? max(0.f,rocketCarry-timestep) : 0.f;
     if (run.rotary && i.board && (run.scrap || run.belt))
@@ -756,7 +827,7 @@ void Game::tick(Input i) {
         gliding = diving = false;
     } else if (i.jump)
         buffer = .145f;
-    if (!i.grab)
+    if (!grabHands(i))
         panelLatch = false;
     if (mantle >= 0) {
         edgeTick(i);
@@ -802,8 +873,9 @@ void Game::tick(Input i) {
         p += adv;
         carry = adv / dt - wind;
         hang = .105f;
-        if (canClimb() && i.grab && !i.jump && !panelLatch && nearBox()) {
+        if (grabHands(i) && !i.jump && !panelLatch && nearBox()) {
             attach(boxCraft, d.pose.local(p), panelFloor(*this), panelLip(*this));
+            hands = grabHands(i);
             holdPanel(*this);
             started = true;
             return;
@@ -917,6 +989,12 @@ void Game::tick(Input i) {
     if (!grounded) {
         velocity.y -= dt * (diving ? 77.f : gliding ? 8.2f : 23.f);
         velocity.y = max(velocity.y, diving ? -29.f : gliding ? (run.has(Sails) ? -3.815f : -5.45f) : -25.f);
+        if (harpoonFX > harpoonTail) {
+            if (flags & Burst)
+                releaseHarpoon();
+            else
+                reelHarpoon(false);
+        }
         p += dt * (wind + vec3(carry.x, 0, carry.z));
     }
     p += dt * velocity;

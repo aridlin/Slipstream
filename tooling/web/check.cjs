@@ -64,7 +64,20 @@ async function run() {
             await page.touchscreen.tap(482,302);
             await phase('flight');
             assert.deepEqual(errors, []);
-            console.log('Touch play, pause and resume passed');
+            await page.touchscreen.tap(748,89);
+            await phase('hold');
+            await page.touchscreen.tap(403,409);
+            await phase('menu');
+            await open('?story=1&preview=1');
+            await phase('opening');
+            await page.touchscreen.tap(381,376);
+            await phase('flight');
+            await page.touchscreen.tap(748,89);
+            await phase('hold');
+            await page.touchscreen.tap(403,409);
+            await page.waitForURL(base + '/index.html', {timeout:8000});
+            assert.deepEqual(errors, []);
+            console.log('Touch resume and standalone and story Main Menu destinations passed');
             return;
         }
         const saves = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('slipstream.v1:')));
@@ -79,14 +92,26 @@ async function run() {
         await page.waitForTimeout(380);
         await page.keyboard.up('w');
         await page.screenshot({path:'flight.png'});
-        assert.deepEqual(await saves(), []);
+        const previewKeys = await saves();
+        assert.ok(previewKeys.some(k => k.endsWith('Slipstream-preview/bko-v1.save')));
+        assert.ok(previewKeys.every(k => k.includes('/Slipstream-preview/')));
+        const snapshot = await page.evaluate(() => Object.entries(localStorage));
+        await open('?story=1&preview=1');
+        await phase('flight');
+        assert.deepEqual(await page.evaluate(() => Object.entries(localStorage)), snapshot);
         await open('?story');
         await phase('opening');
         await page.keyboard.press('Space');
         await phase('flight');
         assert.ok((await saves()).some(k => k.endsWith('Slipstream-story/bko-v1.save')));
-        await page.reload();
-        await phase('flight');
+        for (let visit = 0; visit < 2; ++visit) {
+            await page.keyboard.press('Escape');
+            await phase('hold');
+            await page.mouse.click(403,409);
+            await page.waitForURL(base + '/index.html', {timeout:8000});
+            await open('?story=1');
+            await phase('flight');
+        }
         await open('?return=../index.html%3Fback');
         await phase('menu');
         await page.screenshot({path:'menu.png'});
@@ -111,7 +136,11 @@ async function run() {
         await page.waitForFunction(() => document.pointerLockElement === null);
         await page.mouse.click(482,302);
         await phase('flight');
-        console.log('Mouse play, pointer lock, audio, pause and resume passed');
+        await page.keyboard.press('Escape');
+        await phase('hold');
+        await page.mouse.click(403,409);
+        await phase('menu');
+        console.log('Mouse play, pointer lock, audio, pause, resume and standalone Main Menu passed');
         assert.deepEqual(errors, []);
         console.log('Browser story, skips, preview isolation, save reload, menu and return passed');
     } finally {

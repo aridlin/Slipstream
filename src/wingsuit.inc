@@ -1,11 +1,12 @@
 // The same helmet and webbing used in the prologue, with the packed suit
 // anchored to the spine. Everything here uses the live hip and shoulder pose.
-void flightRig(const Game &g, vec3 hips, vec3 chest, float lean, float glide) {
-    harness(hips, chest);
-    const Frame back = bone(hips, chest);
+void flightRig(const sova::Pose &pose, float glide) {
+    const vec3 hips = pose.hips, chest = pose.chest;
+    harness(hips, chest, pose.across);
+    const Frame back = bone(hips, chest, pose.across);
     const float h = glm::distance(hips, chest);
     const vec3 head = chest + .212f * back.z - .028f * back.y;
-    const mat3 look(X(.5f * g.pitch + .16f * lean) * Z(.52f * g.roll));
+    const mat3 look = pose.head;
     loft(bone(chest, head), {{0, .084f, .09f, rubber}, {.18f, .088f, .086f, web}});
     helm({head, look * right, look * up, look * forward});
     Frame pack = back.shifted(0, .149f, h * .48f);
@@ -34,10 +35,10 @@ void flightRig(const Game &g, vec3 hips, vec3 chest, float lean, float glide) {
 // Ram-air cells unfold along the arm as the pilot extends the elbow. The
 // outer hem trails from cuff to boot. It flutters only between the anchors.
 void airfoil(vec3 shoulder, vec3 cuff, vec3 root, vec3 ankle, vec3 normal,
-             float open, float time, float side) {
+             float open, float time, float side, bool fullSpan = false) {
     constexpr int ribs = 7, chords = 12;
     auto skin = [&](float u, float v) {
-        const float width = open * (1.f - .58f * v * v);
+        const float width = open * (1.f - (fullSpan ? .24f : .58f) * v * v);
         vec3 fore = glm::mix(shoulder, cuff, u * width);
         vec3 aft = glm::mix(root, ankle, u * width);
         float bow = sinf(v * tau * .5f), cell = sinf(u * (tau * .5f * ribs));
@@ -56,6 +57,8 @@ void airfoil(vec3 shoulder, vec3 cuff, vec3 root, vec3 ankle, vec3 normal,
                            : k == rows - 1 || j == 2 || j == 3 ? tape
                            : j == 4 || j == 10 ? rubber
                            : k % 3 == 1 ? rust : stripe;
+                if (fullSpan && (j == 1 || j == 2))
+                    ink = j == 1 ? web : flare;
                 quad(old, lastRow[k], next, previous, ink);
             }
             previous = next;

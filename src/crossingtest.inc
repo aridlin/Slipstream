@@ -22,6 +22,63 @@ void verifyCrossing() {
         restored.assign(SDLK_BACKQUOTE);
         require(restored.reserved, "Console key allowed as a flight binding");
     }
+    // The mouse buttons follow the two hands through every draw/stow
+    // combination, including taps that start and end between physics ticks.
+    {
+        const auto snapshot = game;
+        const auto saved = input;
+        const auto keys = hud.settings.keys;
+        const auto touch = hud.pad.enabled;
+        hud.settings.keys = Settings::defaults;
+        hud.pad.enabled = false;
+        auto click = [&](int button) {
+            input = {};
+            runKey(-button);
+            sampleBindings();
+            return input;
+        };
+        game.run.stage = 7;
+        game.run.gun = Riveter;
+        game.run.second = Shotgun;
+        game.run.handsOut = 3;
+        game.syncHands();
+        auto l = click(SDL_BUTTON_LEFT), r = click(SDL_BUTTON_RIGHT);
+        require(l.fire && !l.altFire && !l.grab && !r.fire && r.altFire && !r.grab, "Dual triggers");
+        runKey(SDLK_1);
+        require(game.rightOnly(), "Right hand draw");
+        l = click(SDL_BUTTON_LEFT);
+        r = click(SDL_BUTTON_RIGHT);
+        require(l.grab && !l.fire && !l.altFire && game.grabHands(l) == 1 &&
+                !r.grab && r.fire && !r.altFire && !game.grabHands(r), "Right-only gun");
+        require(hud.gripKey(game) == HUD::cap("LMB") && hud.triggerKey(game) == HUD::cap("RMB"),
+                "Right-only hand prompts");
+        game.step(l);
+        require(!(game.flags & Fire), "Left grip fired right gun");
+        game.step(r);
+        require((game.flags & Fire) && game.altCool && !game.cool, "Right trigger failed");
+        runKey(SDLK_2);
+        l = click(SDL_BUTTON_LEFT);
+        r = click(SDL_BUTTON_RIGHT);
+        require(!game.weapon && game.grabHands(l) == 1 && game.grabHands(r) == 2, "Unarmed grips");
+        runKey(SDLK_1);
+        l = click(SDL_BUTTON_LEFT);
+        r = click(SDL_BUTTON_RIGHT);
+        require(l.fire && !l.grab && !r.fire && !r.altFire && r.grab && game.grabHands(r) == 2,
+                "Left-only gun");
+        // Resolve a remapped press after the loadout changes on the same tick.
+        input = {};
+        hud.settings.keys[Settings::Fire] = -SDL_BUTTON_X1;
+        runKey(-SDL_BUTTON_X1);
+        runKey(SDLK_1);
+        runKey(SDLK_2);
+        sampleBindings();
+        require(game.rightOnly() && input.grab && !input.fire &&
+                hud.gripKey(game) == HUD::cap("MOUSE 4"), "Remapped left hand");
+        game = snapshot;
+        input = saved;
+        hud.settings.keys = keys;
+        hud.pad.enabled = touch;
+    }
     auto cmd = [&](std::string value) {
         if (!hud.console.open)
             keydown(SDLK_BACKQUOTE);
@@ -92,9 +149,38 @@ void verifyCrossing() {
     cmd("floormart");
     require(mode==Mode::Shop && game.run.floormart(),"Market command");
     frame("work/floormart.png");
+    require(checkpointFile.empty() && transact(bko::Deposit, 100) && account.balance == 100,
+            "Practice bank is not isolated");
     keydown(SDLK_1);
     require(game.run.pendingGun==Shotgun && !game.run.second,"Delayed order");
     frame("work/floormart-reserved.png");
+    {
+        auto &r = game.run;
+        const int paid = r.cash;
+        keydown(SDLK_r);
+        keydown(SDLK_2);
+        require(r.cash == paid && r.pendingGun == Shotgun && !r.reshuffles, "Reserved counter took payment");
+        r.stage = 7;
+        r.pickup();
+        r.restock();
+        frame("work/floormart-full.png");
+        keydown(SDLK_1);
+        keydown(SDLK_r);
+        require(r.gun == Shotgun && r.second == Riveter && !r.pendingGun && r.cash == paid,
+                "Gun counter charged a full loadout");
+        keydown(SDLK_5);
+        require(!r.second && r.takingOrders() && r.cash == paid + 2, "Right-hand sale failed");
+        r.stage = 27;
+        r.restock();
+        keydown(SDLK_1);
+        require(r.pendingGun && r.pickupStage == 29, "Last order missed the pickup counter");
+        r.stage = 29;
+        r.pickup();
+        r.restock();
+        frame("work/floormart-pickup.png");
+        require(!r.pendingGun && r.second == Shotgun && !r.canReroll() && !r.canOrder(Scatter),
+                "Final pickup counter opened new orders");
+    }
     cmd("boss");
     for(int i=0;i<380;++i) game.step({});
     require(game.bossShielded() && game.lockout(),"Boss did not approach");
@@ -181,6 +267,15 @@ void verifyCrossing() {
         input = {};
         tap(S::Swap);
         require(!game.run.leftGun() && game.run.rightGun(), "Touch left stow");
+        input = {};
+        tap(S::Fire);
+        sampleBindings();
+        require(input.fire && !input.altFire && !input.grab, "Touch right-only fire");
+        input = {};
+        tap(S::Grab);
+        sampleBindings();
+        require(input.grab && !input.fire && game.grabHands(input)==1, "Touch left grip");
+        input = {};
         tap(S::RightGun);
         require(!game.run.leftGun() && !game.run.rightGun(), "Touch right stow");
         tap(S::Swap);
@@ -265,7 +360,7 @@ void verifyCrossing() {
     require(world.ending < 0 && mode == Mode::Finish, "Results lost");
     frame("work/extraction.png");
     cmd("exit");
-    require(!hud.console.practice && mode == Mode::Menu && !log.convoys, "Practice affected progress");
+    require(!hud.console.practice && mode == Mode::Menu && !log.convoys && !account.balance, "Practice affected progress");
     frame();
     // Start the gesture on the actual play button. A stray first tap
     // must not launch a new campaign or overwrite a save.

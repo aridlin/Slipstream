@@ -117,10 +117,16 @@ bool touchEvent(SDL_Event &e) {
                 const auto &s = hud.settings;
                 if (role == Settings::Rocket && input.rocket && game.run.airburst)
                     pad.secondRocketTap = true;
-                if (role == Settings::Grab && !game.canClimb())
+                // Touch buttons name actions, independent of the holster.
+                if (role == Settings::Grab) {
+                    input.grab |= game.canClimb();
                     return true;
-                if (role == Settings::Fire && game.run.leftGun() && game.run.rightGun())
-                    input.altFire = true;
+                }
+                if (role == Settings::Fire) {
+                    input.fire = true;
+                    input.altFire |= !game.canClimb();
+                    return true;
+                }
                 runKey(s.keys[role]);
                 if (hud.wires.open)
                     pad.clear();

@@ -5,7 +5,7 @@
 
 namespace {
 using namespace market;
-// A pop-up department store that folds into the freight rails. The same
+// A gun counter that folds into the freight rails. The same
 // lettering and logo also appear on Pat's badge and the checkout shutters.
 struct FloorMart : Sculpture {
     Mesh shell, stock, pat, helmet, arm, reader;
@@ -345,15 +345,21 @@ struct FloorMart : Sculpture {
             }
             r.draw(arm, hand);
         }
-        for (int i = 0; i < 3; i++) {
-            int item = g.shop ? g.run.offers[i] : std::array<int, 3>{Scatter, Coil, LineGun}[i];
-            if (item < 0)
+        // Show the actual incoming order on approach. At the final stop
+        // the centre cradle holds the gun you are taking into flight 30.
+        auto rack = g.run;
+        if (!g.shop) {
+            rack.reshuffles = 0;
+            rack.restock();
+        }
+        for (int i = 0; i < 3; ++i) {
+            int gun = rack.marketGun(i);
+            if (rack.pendingGun || rack.stage == 29)
+                gun = i == 1 ? (rack.pendingGun ? rack.pendingGun : rack.gun) : 0;
+            if (gun <= 0)
                 continue;
             mat4 stand = base * T({slot(i), 1.409f, -2.035f}) * Y(.31f) * Z(-.31f);
-            if (int gun = Run::model(item); gun > 0)
-                drawMarketGun(r, gun, stand, .718f);
-            else
-                drawMerchandise(r, item, base * T({slot(i), 1.342f, -2.035f}) * Y(.26f), .38f);
+            drawMarketGun(r, gun, stand, .718f);
         }
     }
 };
@@ -793,7 +799,7 @@ void drawBazaar(Renderer &r, const Craft &carrier, float t, const Game &g) {
         r.draw(shop.glove, cuff);
     }
     for (int i = 0; i < 3; i++) {
-        int id = g.shop ? g.run.offers[i] : std::array<int, 3>{JumpJets, Scatter, Booster}[i];
+        int id = g.shop ? g.run.offers[i] : std::array<int, 3>{JumpJets, Rail, Booster}[i];
         if (id >= 0)
             drawMerchandise(r, id, base * T({-2.123f + .643f * i, 1.107f, -2.175f}) * Y(.29f), .451f);
     }

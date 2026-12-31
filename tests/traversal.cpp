@@ -1,4 +1,5 @@
 #include "flight.hpp"
+#include "sova_pose.hpp"
 #include <cassert>
 #include <cstdio>
 
@@ -189,13 +190,21 @@ void alternate(int first) {
     }
 }
 
-void armed(int start) {
+void armed(int start, bool rightGun = false, bool click = false) {
     Game g = approach(start, 2.f, true);
+    if (rightGun) {
+        g.run.gun = Riveter;
+        g.run.second = Shotgun;
+        g.run.handsOut = 2;
+        g.syncHands();
+    }
+    const int holding = rightGun ? 1 : 2;
     Input hand;
-    hand.grab = true;
+    g.handInput(hand, rightGun, !rightGun);
+    assert(hand.grab && !hand.fire && g.grabHands(hand) == holding);
     g.step(hand);
     waitForHand(g, hand);
-    assert(g.weapon && g.hands == 2 && g.rung == start);
+    assert(g.weapon && g.hands == holding && g.rung == start);
     // Look away from the hull and actually hit a target with the free hand.
     g.yaw += 1.57f;
     g.pitch = 0;
@@ -203,17 +212,23 @@ void armed(int start) {
     target.kind = Hornet;
     target.hp = 2;
     target.pos = g.p + vec3(0, 1.59f, 0) + g.sight() * 12.f;
-    hand.fire = true;
+    g.handInput(hand, true, true);
     g.step(hand);
     assert((g.flags & Fire) && (g.flags & Kill) && !target.hp && g.run.kills == 1);
     waitForHand(g, hand);
-    assert(g.rung == start && g.hands == 2);
+    assert(g.rung == start && g.hands == holding);
     hand.fire = false;
     for (int rung = start - 1; rung >= 0; --rung) {
-        hand.jump = true; // Space is an edge, unlike a held mouse button.
+        if (click) {
+            // Release, then press the free hand again without losing grip.
+            for (int j = 0; j < 11; ++j) g.step({});
+            assert(g.mantle == cargo && !g.pulling);
+            (rightGun ? hand.leftPress : hand.rightPress) = true;
+        } else
+            hand.jump = true;
         g.step(hand);
-        hand.jump = false;
-        assert(g.rung == rung && g.hands == 2);
+        hand.leftPress = hand.rightPress = hand.jump = false;
+        assert(g.rung == rung && g.hands == holding);
         if (rung) {
             waitForHand(g, hand);
             assert(g.rung == rung);
@@ -221,15 +236,112 @@ void armed(int start) {
             finish(g, hand);
     }
 }
+
+// The camera consumes fixed-step snapshots, including snapshots restored
+// during a rewind. Check the visible pose separately from movement rules.
+void playerPose() {
+    Game g;
+    g.speed = 16;
+    auto solve = [&]() {
+        float touch = sova::landing(g);
+        float wing = g.floor < 0 ? ease(g.wingPose) * (1 - touch) : 0;
+        return sova::solve(g, mat3(Y(-g.yaw)), wing, g.slidePose, touch);
+    };
+    // The boot must roll off without a speed discontinuity.
+    for (vec2 curve : {vec2(.024f, .197f), vec2(.053f, .465f)}) {
+        float plant = curve.x, extension = curve.y;
+        float before = sova::step(plant - .0001f, plant, extension);
+        float after = sova::step(plant + .0001f, plant, extension);
+        assert(abs((after - before) / .0002f + 5.9f) < .03f);
+    }
+    for (int d = 0; d < 16; ++d) {
+        vec3 travel = mat3(Y(d * sova::tau / 16.f)) * sova::forward;
+        g.velocity = 16.f * travel;
+        g.lean = .67f * travel.x;
+        g.gait = 0;
+        auto start = solve();
+        g.gait = .1f;
+        auto step = solve();
+        // Both components of travel are cancelled during support.
+        assert(glm::distance(start.right.ankle, step.right.ankle + .1f * travel) < .001f);
+        for (int k = 1; k <= 160; ++k) {
+            g.gait = k * 5.9f / 160;
+            const auto pose = solve();
+            assert(glm::distance(pose.left.ankle, pose.right.ankle) > .21f);
+            for (const auto *limb : {&pose.left, &pose.right}) {
+                assert(glm::distance(limb->hip, limb->ankle) < .91f);
+                assert(glm::distance(limb->shoulder, limb->wrist) < .64f);
+                assert(limb->ankle.y >= .095f);
+            }
+        }
+        auto end = solve();
+        assert(glm::distance(start.left.ankle, end.left.ankle) < .001f);
+        assert(glm::distance(start.right.wrist, end.right.wrist) < .001f);
+    }
+
+    g.floor = -1;
+    g.tuck = g.airborne = 1;
+    g.gait = .5f;
+    g.velocity = {0, 10, -16};
+    auto jump = solve();
+    assert(abs(jump.left.ankle.y - jump.right.ankle.y) > .15f);
+    g.velocity.y = -14;
+    g.tuck = 0;
+    auto fall = solve();
+    assert(max(fall.left.ankle.y, fall.right.ankle.y) < .24f);
+
+    // Simulate the last metre of glide above the actual moving deck.
+    g.generate(1, 1);
+    g.started = g.gliding = true;
+    g.airborne = g.wingPose = 1;
+    g.floor = -1;
+    g.p.y += 1.02f;
+    g.velocity = {0, -5.45f, -12};
+    g.speed = 12;
+    auto glide = solve();
+    assert(glm::distance(glide.left.wingTip, glide.right.wingTip) > 1.59f);
+    Input glideInput;
+    glideInput.hold = true;
+    glideInput.f = 1;
+    float previous = 0;
+    for (int n = 0; n < 50 && g.floor < 0; ++n) {
+        float touch = sova::landing(g);
+        assert(touch >= previous);
+        previous = touch;
+        g.step(glideInput);
+    }
+    assert(g.floor == 0 && previous > .96f);
+    auto landing = solve();
+    assert(max(landing.left.ankle.y, landing.right.ankle.y) < .101f);
+
+    // Orbit a hanging player. Looking aside must not move the shoulder
+    // anchoring the gripping arm away from the rung.
+    g = approach();
+    Input grab;
+    grab.grab = true;
+    g.step(grab);
+    waitForHand(g, grab);
+    auto before = solve();
+    vec3 shoulder = mat3(Y(g.yaw)) * before.right.shoulder;
+    g.yaw += 1.57f;
+    assert(glm::distance(shoulder, mat3(Y(g.yaw)) * solve().right.shoulder) < .001f);
+}
 } // namespace
 
 int main() {
+    playerPose();
     sliding();
     previewAndDrop();
     alternate(1);
     alternate(2);
     armed(3);
     armed(0);
-    puts("Traversal passed: slide, jump, dive landing, manual reach, alternating grip, release, armed climb "
+    armed(3, true);
+    armed(0, true);
+    for (bool right : {true, false}) {
+        armed(3, right, true);
+        armed(0, right, true);
+    }
+    puts("Traversal passed: player poses, slide, jump, dive landing, manual reach, alternating grip, release, armed climb "
          "and hanging fire");
 }

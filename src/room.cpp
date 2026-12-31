@@ -152,7 +152,7 @@ void main(){
     if(kind>=3&&kind<=5)localP+=shape*(expression[kind-3]/30000.);
     if(kind==2||kind==6){
         float fringe=smoothstep(.22,.47,localP.z)*smoothstep(4.53,4.75,localP.y);
-        localP.y-=fringe*(.115-.12*localP.x);
+        localP.y-=fringe*(.128-.16*localP.x);
         localP.z+=fringe*.028;
     }
     localN=normalInk.xyz/127.;
@@ -173,6 +173,7 @@ uniform vec3 camera,inks[4];
 uniform vec3 expression;
 uniform float pixel;
 uniform vec3 voice;
+uniform vec2 gaze;
 void main(){
     vec3 N=normalize(n),V=normalize(camera-w);
     if(dot(V,N)<0.)N=-N;
@@ -192,6 +193,13 @@ void main(){
         vec3 texel=texture(face,vec3(uv,float(kind-3))).rgb;
         t=3.*smoothstep(.24,.63,texel.g)-.19*(1.-smoothstep(-.72,.1,light));
         t-=min(.86,max(0.,texel.r-texel.g)*6.);
+        // The glints stay on the curved eye plates and disappear under
+        // the lids. Their offset leads the glance before her head follows.
+        if(kind!=5 && localP.z>.26 && t<.24 && expression[kind-3]<.72){
+            vec2 glint=localP.xy-vec2(kind==3?.285:-.171,4.418)-gaze;
+            glint.y+=.038*expression[kind-3];
+            if(max(abs(glint.x),abs(glint.y))<.015)t=3.;
+        }
         if(kind==5&&localP.z>.31){
             vec2 lip=localP.xy-vec2(.004,4.145);
             // Feather out the painted resting line on the original mesh.
@@ -200,14 +208,14 @@ void main(){
             float x=lip.x/((.115+expression.z*.018)*voice.x);
             if(abs(x)<1.){
                 float arc=1.-x*x;
-                float smile=(.012+.027*expression.z)*(1.-.86*voice.z);
-                float y=lip.y-smile*x*x-.006*x*(1.-voice.z);
+                float smile=(.009+.021*expression.z)*(1.-.86*voice.z);
+                float y=lip.y-smile*x*x+(.004+.012*voice.y)*x*(1.-voice.z);
                 float edge=mix(arc,sqrt(arc),voice.z);
                 float top=(.008+voice.y*.021)*edge;
                 float bottom=-(.009+voice.y*.060)*edge;
                 if(y<=top&&y>=bottom){
                     t=0.;
-                    if(voice.y>.21&&voice.z<.52&&abs(x)<.79&&y>top-.009&&y<top-.003)t=3.;
+                    if(voice.y>.21&&voice.z<.52&&abs(x)<.84&&y>top-.023*voice.y-.005&&y<top-.005)t=3.;
                     if(voice.y>.52&&y<bottom+.016*(1.-3.*x*x)&&y>bottom+.003)t=1.7;
                 }
             }
@@ -296,6 +304,8 @@ void main(){
     void perform(Renderer &r, const mat4 &base, float t, bool greet) {
         float wake = greet ? ramp(t, 4.55f, 5.25f) : 1.f;
         float glance = greet ? beat(t, 8.35f, 9.23f, 9.8f, 10.48f) : 0;
+        float look = greet ? beat(t, 8.03f, 8.23f, 9.48f, 9.75f) : beat(t, 5.35f, 5.61f, 7.03f, 7.34f);
+        float query = greet ? beat(t, 9.22f, 9.64f, 10.02f, 10.68f) : beat(t, 6.29f, 6.71f, 7.05f, 7.67f);
         float hip = greet ? ramp(t, 8.49f, 9.31f) : ramp(t, 6.96f, 7.89f);
         float offer = greet ? beat(t, 10.49f, 11.51f, 13.43f, 14.4f) : beat(t, 3.37f, 4.27f, 5.63f, 6.64f);
         float insist = greet ? beat(t, 13.73f, 14.64f, 16.22f, 16.84f) : 0;
@@ -328,7 +338,7 @@ void main(){
         };
         std::fill_n(pose, 40, mat4(1));
         float breath = sinf(t * 2.7f);
-        float tilt = .05f + .13f * lift - .055f * windup + .014f * breath - .17f * glance - .123f * offer +
+        float tilt = .05f + .13f * lift - .055f * windup + .014f * breath - .17f * glance - .15f * query - .123f * offer +
                      .07f * insist;
         bend(2, 1,
              Z(.044f + .038f * lift - .076f * offer + .023f * glance) * X(.015f * breath + .135f * insist));
@@ -388,6 +398,7 @@ void main(){
         glUniformMatrix4fv(loc("model"), 1, GL_FALSE, glm::value_ptr(glm::scale(base, vec3(.35f))));
         glUniformMatrix4fv(loc("bone[0]"), 40, GL_FALSE, glm::value_ptr(pose[0]));
         glUniform3f(loc("expression"), max(blink, max(wink, .56f * listen)), max(blink, .56f * listen), grin);
+        glUniform2f(loc("gaze"), -.068f * look - .019f * offer, -.033f * look + .013f * query);
         glUniform3f(loc("voice"), mouth.x, mouth.y, mouth.z);
         glBindVertexArray(vao);
         glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr);
@@ -406,7 +417,7 @@ constexpr float screenY = 1.15f;
 struct Quarters : Sculpture {
     Mesh set, monitor, door, tag;
     GLuint program{}, frame{}, lcd{};
-    Quarters() {
+    void updateBoard() {
         png_image img{};
         std::vector<unsigned char> data;
         if (!board.empty()) {
@@ -428,7 +439,8 @@ struct Quarters : Sculpture {
                 throw std::runtime_error("Invalid Rookfall still");
         }
         glActiveTexture(GL_TEXTURE0);
-        glGenTextures(1, &frame);
+        if (!frame)
+            glGenTextures(1, &frame);
         glBindTexture(GL_TEXTURE_2D, frame);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, img.width, img.height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                      data.data());
@@ -438,6 +450,9 @@ struct Quarters : Sculpture {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glGenerateMipmap(GL_TEXTURE_2D);
+    }
+    Quarters() {
+        updateBoard();
         lcd = shader(R"(#version 330 core
 layout(location=0) in vec3 position;
 out vec2 uv;
@@ -863,6 +878,9 @@ void drawAurelia(Renderer &r, const mat4 &base, float t) {
 
 void drawRoom(Renderer &r, float t) {
     static Quarters room;
+    // A second visit reuses the context but has its own final board.
+    if (!board.empty())
+        room.updateBoard();
     float pull = ramp(t, .32f, 3.35f), startle = beat(t, 3.55f, 3.76f, 3.76f, 4.04f);
     float turn = ramp(t, 3.8f, 4.94f), settle = ramp(t, 4.89f, 5.31f);
     float listen = ramp(t, 7.88f, 10.43f), lean = ramp(t, 11.9f, 16.3f);

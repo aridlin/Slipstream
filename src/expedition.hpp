@@ -33,7 +33,7 @@ struct Stock {
     const char *desc;
     int price;
 };
-inline constexpr Stock stock[Count] = {{"Shotgun", "Blast a swarm or kick yourself back", 7},
+inline constexpr Stock stock[Count] = {{"Shotgun", "Both barrels fire at once. Aim down to jump", 7},
                                        {"Rail lance", "Pierces a line of targets", 9},
                                        {"Kick jets", "Tap SPACE for a second jump", 8},
                                        {"Quick charge", "EMP recovers twice as fast", 5},
@@ -209,7 +209,7 @@ struct Run {
         {"Drop line", "Catch one fall before using a rewind", "1 RESCUE", Rescue},
         {"Yb time spool", "Restore a spent rewind", "+1 REWIND", Count},
         {"Rocket case", "Three scrap make one RPG round", "+3 SCRAP", Count + 2},
-        {"Red smuggler", "Lose one heart for six RPG scrap", "-1 HP", Scatter},
+        {"Red smuggler", "Lose one heart for six RPG scrap", "-1 HP", Count + 2},
         {"Cryostat", "Time Slip drains Yb half as fast", "1 FLIGHT", Count + 3},
         {"Longwave EMP", "Double the radius of every pulse", "1 FLIGHT", Insulator},
         {"Afterburner", "Each new landing gives a spare burst", "1 FLIGHT", Booster},
@@ -364,8 +364,17 @@ struct Run {
         restock();
         return true;
     }
+    bool takingOrders() const { return floormart() && stage < 29 && !second && !pendingGun; }
+    bool canReroll() const {
+        return (!floormart() || takingOrders()) && reshuffles < rerollLimit() && canPay(rerollCost());
+    }
     bool canOrder(int id) const {
-        return model(id)<0 || (!second && !pendingGun && (!floormart() || stage<29) && !owns(model(id)));
+        if (id < 0 || id >= Count)
+            return false;
+        int weapon = model(id);
+        if (floormart())
+            return weapon > 0 && takingOrders() && !owns(weapon);
+        return weapon < 0 || (id == Rail && !second && !pendingGun && !owns(weapon));
     }
     void pickup(){
         if(pendingGun && floormart() && stage>=pickupStage && !second){
@@ -386,37 +395,37 @@ struct Run {
     }
     int marketGun(int slot) const { return model(offers[slot]); }
     void restock() {
-        std::mt19937 gen(root ^ (stage * 0x38cfe513u) ^ (reshuffles * 0xfba31217u));
+        offers.fill(-1);
         std::array<int, Count> pool{};
         int n = 0;
-        // Pat keeps the next unowned guns on the front shelf. Once the rack
-        // is clear, the same shop sells support gear instead of duplicates.
-        if (floormart() && !pendingGun && stage<29) {
+        if (floormart()) {
+            // Pat sells guns only. A reserved slot or final pickup closes
+            // orders, but a full loadout can still be traded at the counter.
+            if (pendingGun || stage >= 29)
+                return;
             constexpr int rack[]{Scatter, Coil, LineGun, AirDefence, Rail};
-            for (int j=0;j<5;++j) {
-                int id = rack[(j + reshuffles + (stage-3)/4)%5];
-                if (!owns(model(id))) pool[n++]=id;
+            for (int j = 0; j < int(std::size(rack)); ++j) {
+                int id = rack[(j + (stage - 3) / 4) % std::size(rack)];
+                if (!owns(model(id)))
+                    pool[n++] = id;
             }
+            for (int j = 0; j < 3 && j < n; ++j)
+                offers[j] = pool[(j + reshuffles) % n];
+            return;
         }
-        const int priority=n;
-        for (int i = 0; i < Coil; i++) {
-            if ((floormart() || second || pendingGun) && model(i)>0) continue;
-            if ((i == Repair && hearts >= capacity) || (i == Rescue && saves) ||
-                (i == Shield && capacity >= 6))
-                continue;
-            if ((i == Scatter && owns(Shotgun)) || (i == Rail && owns(RailLance)) || (i > Rail && has(i)))
+
+        // Lev sells support gear and an immediately available rail lance.
+        std::mt19937 gen(root ^ (stage * 0x38cfe513u) ^ (reshuffles * 0xfba31217u));
+        for (int i = Rail; i < Coil; ++i) {
+            if (!canOrder(i) || (i == Repair && hearts >= capacity) || (i == Rescue && saves) ||
+                (i == Shield && capacity >= 6) || (i > Rail && has(i)))
                 continue;
             pool[n++] = i;
         }
-        offers.fill(-1);
-        for (int k = 0; k < 3 && (k < priority || n > priority); k++) {
-            if(k<priority){
-                offers[k]=pool[k];
-                continue;
-            }
-            int i = priority + gen() % (n - priority);
-            if (k == 0 && stage <= 2 && gun == 1 && !reshuffles)
-                i = stage == 1 ? 0 : 1;
+        for (int k = 0; k < 3 && n; ++k) {
+            int i = gen() % n;
+            if (k == 0 && stage == 1 && pool[0] == Rail && !reshuffles)
+                i = 0;
             offers[k] = pool[i];
             pool[i] = pool[--n];
         }
@@ -424,7 +433,7 @@ struct Run {
     int cost(int id) const { return stock[id].price + std::min(stage - 1, 4 + sector()); }
     bool buy(int slot) {
         if (slot == 3) {
-            if (reshuffles >= rerollLimit() || !canPay(rerollCost()))
+            if (!canReroll())
                 return false;
             cash -= rerollCost();
             reshuffles++;
@@ -434,27 +443,19 @@ struct Run {
         if (slot < 0 || slot >= 3 || offers[slot] < 0)
             return false;
         int id = offers[slot];
-        if (!canPay(cost(id)) || !canOrder(id))
+        if (!canOrder(id) || !canPay(cost(id)))
             return false;
         cash -= cost(id);
         offers[slot] = -1;
-        if (floormart() && model(id)>0) {
+        if (floormart()) {
             pendingGun=model(id);
             pickupStage=std::min(stage+4,29);
             restock();
             return true;
         }
         switch (id) {
-        case Scatter:
-            unlock(Shotgun);
-            break;
         case Rail:
             unlock(RailLance);
-            break;
-        case Coil:
-        case LineGun:
-        case AirDefence:
-            unlock(model(id));
             break;
         case Rescue:
             saves++;

@@ -38,7 +38,7 @@ void glove(HUD &ui, vec2 center, float size, bool right, unsigned color) {
 void hanging(HUD &ui, const Game &g, const Theme &theme) {
     const auto ink = theme.ink, paper = theme.paper, mark = legibleAccent(theme);
     const auto key = [&](Settings::Bind id) {
-        return ui.pad.enabled ? ui.pad.label(id) : ui.settings.label(id);
+        return ui.key(id);
     };
     const auto jump = key(Settings::Jump);
     const int hand = g.rung && g.stepHand ? g.stepHand : g.hands;
@@ -48,7 +48,10 @@ void hanging(HUD &ui, const Game &g, const Theme &theme) {
     if (g.atBox) {
         action = g.run.completed & Run::Power ? "POWER RESTORED" : key(Settings::Board) + " REWIRE";
         action += "    " + jump + " VAULT";
-    } else if (g.rung > 0)
+    } else if (g.weapon && !ui.pad.enabled)
+        action = "TAP " + ui.gripKey(g) + " / " + jump + (g.rung ? " CLIMB" : " VAULT") +
+                 "   " + ui.triggerKey(g) + " FIRE";
+    else if (g.rung > 0)
         action = (g.weapon ? jump : other + " / " + jump) + "   CLIMB";
     else
         action = (g.weapon         ? ""
@@ -89,7 +92,7 @@ void HUD::resetMeter(Renderer &r) {
     disc(*this, p, 37, t.ink);
     ring(*this, p, 32, 5, t.shadow);
     ring(*this, p, 32, 5, accent, sat(resetProgress));
-    auto key = pad.enabled ? std::string("RESET") : settings.label(Settings::Restart);
+    auto key = pad.enabled ? std::string("RESET") : this->key(Settings::Restart);
     center(p.x, p.y + 6, key, min(22.f, 80.f / key.size()), t.paper);
     quad(p + vec2(-99, 42), p + vec2(107, 42), p + vec2(98, 73), p + vec2(-108, 73), t.ink);
     center(p.x, p.y + 64, "HOLD FOR FULL RESET", 16, t.paper);
@@ -126,7 +129,7 @@ void HUD::gripHUD(Game &g, Renderer &r) {
         return;
     // Keep the glove off the aiming point. The leader ends on the grabbable
     // rail even when the aircraft banks or the next rung moves sideways.
-    auto grab = pad.enabled ? std::string("GRIP") : settings.label(Settings::Grab);
+    auto grab = gripKey(g);
     std::string hint =
         hold.ready ? "HOLD " + grab
                    : grab + (pad.enabled ? "   " : " GRIP  ") + std::to_string(int(ceilf(dist))) + "M";

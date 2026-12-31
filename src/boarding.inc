@@ -52,10 +52,11 @@ void Game::cabinTick(Enemy &e, Input i) {
         }
     } else
         e.detachTime = 0;
-    if (e.pilot && i.fire && cool <= 0) {
+    float &triggerTimer = rightOnly() ? altCool : cool;
+    if (e.pilot && i.fire && triggerTimer <= 0) {
         const vec3 eye = p + vec3(0, eyeHeight(), 0);
         const vec3 aim = e.pos + rot * vec3(0, .32f, -1.62f) - eye;
-        cool = weapon == 1 ? .148f : .415f;
+        triggerTimer = weapon == 1 ? .148f : .415f;
         flags |= Fire;
         shotFX = .16f;
         tracer = eye + sight() * glm::length(aim);
@@ -104,7 +105,14 @@ void Game::rotaryTick(Input i) {
     // neither wastes the unused fraction nor gives a free first round.
     spinning = run.rotary && i.board && !i.fire && ride < 0 && mantle < 0 && !clinging && !summon &&
                rocketFX <= 0 && (run.belt || run.scrap);
+    // Keep the cadence through trigger releases. A tap can kick on the
+    // first shot, but it cannot reset the barrel or buy a free impulse.
+    const bool fired = spinning && rotaryClock++ % 8 == 0;
     rotorHeat = clamp(rotorHeat + (spinning ? 10.f : -4.f) * timestep, 0.f, 1.f);
+    if (!spinning && (i.fire || i.altFire || ride >= 0 || mantle >= 0 || summon || rocketFX))
+        rotorHeat = 0;
+    if (fired)
+        rotorHeat = max(rotorHeat, .38f);
     spin = fmodf(spin + rotorHeat * 31.f * timestep, 6.283185f);
     if (!spinning)
         return;
@@ -114,20 +122,28 @@ void Game::rotaryTick(Input i) {
     }
     --run.belt;
     const auto dir = sight();
-    if (floor < 0) {
-        // Thrust offsets 96 percent of gravity when shooting straight down.
-        // Cut the sail first so it cannot turn recoil into infinite lift.
-        velocity -= vec3(dir.x * 36.f, dir.y * 22.1f, dir.z * 36.f) * timestep;
-        float rate = glm::length(vec2(velocity.x, velocity.z));
-        if (rate > 48.f) {
-            velocity.x *= 48.f / rate;
-            velocity.z *= 48.f / rate;
-        }
-    } else {
-        velocity -= vec3(dir.x, 0, dir.z) * (.24f);
+    // On deck each shot breaks static friction, then the boots catch.
+    // The gentler sustained force lets the player steer between shots.
+    const bool planted = floor >= 0 && !sliding() && !dashLeft;
+    const float push = planted ? 9.f * timestep + (fired ? 3.5f : 0.f)
+                               : 20.f * timestep + (fired ? 1.95f : 0.f);
+    velocity -= vec3(dir.x, 0, dir.z) * push;
+    const float pace = glm::length(vec2(velocity.x, velocity.z));
+    if (pace > 48.f) {
+        velocity.x *= 48.f / pace;
+        velocity.z *= 48.f / pace;
     }
-    if ((rotaryClock++ % 8) != 0)
+    speed = min(48.f, pace);
+    if (floor < 0) {
+        // Arrest a fast fall more firmly, then settle just below hover.
+        // Over eight ticks the short kick and seven returns sum to zero.
+        const float brake = clamp((-velocity.y - 1.1f) * 2.65f, 0.f, 20.f);
+        const float thrust = dir.y < 0 ? 22.1f + brake : 32.f;
+        velocity.y -= dir.y * (thrust * timestep + (fired ? .315f : -.045f));
+    }
+    if (!fired)
         return;
+    started = true;
     const vec3 eye = p + vec3(0, eyeHeight(), 0);
     float range = 87;
     Enemy *target = nullptr;
@@ -148,7 +164,10 @@ void Game::rotaryTick(Input i) {
     if (target && (target->kind != Cathedral || !bossShielded())) {
         hitFX = target->hit = .082f;
         // A three-round group does the damage of one standard rivet.
-        if (rotaryClock % 3 == 1 && --target->hp <= 0)
-            destroy(*target);
+        if (rotaryClock % 3 == 1) {
+            flags |= Contact;
+            if (--target->hp <= 0)
+                destroy(*target);
+        }
     }
 }

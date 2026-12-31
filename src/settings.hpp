@@ -53,17 +53,23 @@ struct Settings {
     // Negative codes represent SDL mouse button numbers. Both Shift keys
     // and both Ctrl keys share a binding, as in the original controls.
     using Map = std::array<SDL_Keycode, Count>;
-    static constexpr Map defaults{SDLK_w,  SDLK_s,    SDLK_a, SDLK_d, SDLK_SPACE, SDLK_LSHIFT, SDLK_LCTRL,
-                                  -3,      SDLK_b,    -1,     SDLK_f, SDLK_g,     SDLK_LEFT,   SDLK_RIGHT,
-                                  SDLK_UP, SDLK_DOWN, SDLK_v, SDLK_r, SDLK_p,     SDLK_TAB,    SDLK_x, SDLK_q, SDLK_e};
+    static constexpr Map defaults{
+        SDLK_w,  SDLK_s,    SDLK_a, SDLK_d, SDLK_SPACE, SDLK_LSHIFT, SDLK_LCTRL,
+        -3,      SDLK_e,    -1,     SDLK_f, SDLK_q,     SDLK_LEFT,   SDLK_RIGHT,
+        SDLK_UP, SDLK_DOWN, SDLK_v, SDLK_r, SDLK_p,     SDLK_TAB,    SDLK_c,
+        SDLK_1,  SDLK_2};
     Map keys = defaults;
     int capture = -1, conflict = -1;
     bool reserved = false, resetting = false;
     bool fullscreen = false, muted = false, musicOff = false;
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
     bool sharing = false;
+#else
+    bool sharing = true;
+#endif
     bool graph = false, style = false;
     static constexpr int limits[]{30,60,90,120,144,0};
-    int limitIndex = 1;
+    int limitIndex = int(std::size(limits)) - 1; // Display
     int limit() const { return limits[limitIndex]; }
     std::string playerId;
     float sensitivity = 1, master = 1, music = 1, effects = 1;

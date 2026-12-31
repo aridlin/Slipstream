@@ -23,11 +23,27 @@ static constexpr float summonTime = .42f;
 std::array<vec3, 3> arcs{};
 int arcCount = 0;
 float harpoonFX = 0, shotgunFX = 0, flakFX = 0;
+static constexpr float harpoonTime = 1.65f, harpoonTail = .11f;
+int harpoonTarget = -1, harpoonDeck = -1;
+bool harpoonRight = false;
+vec3 harpoonTip() const {
+    return harpoonTarget >= 0 && foes[harpoonTarget].hp > 0 ? foes[harpoonTarget].pos : harpoonPoint;
+}
+void reelHarpoon(bool launch);
+void releaseHarpoon() {
+    harpoonPoint = harpoonTip();
+    harpoonTarget = harpoonDeck = -1;
+    harpoonFX = min(harpoonFX, harpoonTail);
+}
 vec3 flakPoint{};
 static constexpr float flakRadius = 5.2f;
 unsigned flakHits = 0;
 float altCool = 0, altShotFX = 0, arcFX = 0;
 vec3 altTracer{}, harpoonPoint{};
+float primaryDuration(int model) const {
+    constexpr float cooldown[] = {0, .128f, .62f, .65f, .84f, .86f, .51f};
+    return model >= Riveter && model <= Flak ? cooldown[model] / (run.has(Overclock) ? 1.4f : 1.f) : 0.f;
+}
 void primaryFire(int model, bool secondary, bool right);
 void flakTick();
 float summon = 0;

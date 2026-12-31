@@ -96,7 +96,7 @@ void Wiring::draw(HUD &h, Renderer &r) {
             h.center(s.x, s.y + 8, std::string(1, 'A' + k), 23, !right || done ? ink : paper);
         }
     h.center(x, 625, wrong >= 0 ? "MISMATCH    /    TRY AGAIN" : "SERVICE LINE LOCKED", 17, mark);
-    h.center(x, 661, "ESC   BACK TO LEDGE", 15, paper);
+    h.center(x, 661, h.pad.enabled ? "BACK TO LEDGE" : "[ESC] BACK TO LEDGE", 15, paper);
 }
 
 void drawPanel(Renderer &r, const Game &g) {

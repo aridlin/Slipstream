@@ -90,6 +90,15 @@ void launcherBody(Frame gun, const Game &g, vec3 eye) {
                  lamp.at(0, -.014f, .018f - a), g.run.loaded || k < g.run.scrap ? tape : stripe);
         }
     }
+    // Hinged vanes on the extending tube lock just before the catch.
+    // The backwash kicks them further out, then pulls them into the sleeve.
+    const float sweep = (1.f-fold) * (.145f + .38f*stroke(g.rocketFX,.16f,.24f,.33f,.42f));
+    for (int i=0;i<6;i++) {
+        Frame fin = breakPitch(breakRoll(muzzle,tau*(i+.5f)/6).shifted(0,.065f,-.044f), -sweep);
+        loft<8>(fin, {{-.104f,0,0,black},{-.088f,.012f,.008f,web},{-.072f,.016f,.009f,tape},
+                     {-.024f,.013f,.009f,rubber},{-.006f,.012f,.011f,flare},{0,0,0,black}},true);
+        band(fin.shifted(0,.009f,0),-.069f,-.029f,.006f,.002f,stripe);
+    }
     // Offset iron ring. The notch stays open against a white sky.
     float turn = fold * 1.35f;
     vec3 shaft = gun.y * cosf(turn) + gun.z * sinf(turn);

@@ -78,6 +78,7 @@ struct Input {
     bool jump = false, hold = false, dash = false, dive = false;
     bool fire = false, pulse = false, board = false;
     bool grab = false, rocket = false, altFire = false;
+    bool leftPress = false, rightPress = false;
 };
 enum Event {
     Foot = 1,
@@ -102,7 +103,8 @@ enum Event {
     Contact = 524288,
     Detonation = 1048576,
     Slide = 2097152,
-    Flyby = 4194304
+    Flyby = 4194304,
+    Katana = 8388608
 };
 enum Threat { Hornet, Kite, Dart, Splitter, Gunship, Harrier, Winch, Scythe, Relay, Mortar, Cathedral };
 struct Enemy {
@@ -187,6 +189,8 @@ struct Game {
     uint32_t seed = 0;
     int difficulty = 1;
     int weapon = 0;
+    static constexpr float katanaTime = .46f;
+    float katanaFX = 0;
     float shotFX = 0, pulseFX = 0;
     bool shop = false;
     float shopTime = 0;
@@ -219,6 +223,29 @@ struct Game {
     void specialistTick(Enemy &e);
     bool primaryHit(Enemy &e, int amount);
     bool canClimb() const { return !run.leftGun() || !run.rightGun(); }
+    bool rightOnly() const { return run.rightGun() && !run.leftGun(); }
+    bool leftSnag = false;
+    bool leftReach() const { return rightOnly() || (!weapon && leftSnag && (clinging || lootFX > 0)); }
+    // Resolve physical hand controls once, after any draw/stow on this tick.
+    // The simulation, replays and touch buttons use action-based input.
+    void handInput(Input &i, bool left, bool right) const {
+        if (rightOnly()) {
+            i.fire |= right;
+            i.grab |= left;
+        } else {
+            // With both hands empty, fire is also the left grip (grabHands).
+            i.fire |= left;
+            if (run.rightGun())
+                i.altFire |= right;
+            else
+                i.grab |= right;
+        }
+    }
+    // A second click can lift a one-handed climber. A held button
+    // stays latched and never vaults by itself.
+    bool gripPressed(const Input &i) const {
+        return weapon && canClimb() && !atBox && (rightOnly() ? i.leftPress : i.rightPress);
+    }
     int grabHands(const Input &i) const {
         if(!canClimb()) return 0;
         return (i.grab ? (run.rightGun() ? 1 : 2) : 0) | (i.fire && !weapon ? 1 : 0);
