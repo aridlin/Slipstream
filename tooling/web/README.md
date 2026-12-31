@@ -12,7 +12,13 @@ export EM_CONFIG="$EMSDK/.emscripten"
 bash tooling/web/build.sh /path/to/rookfall-0.24.0 /path/to/build
 ```
 
-The build downloads the pinned XZ and audio sources when needed. To reuse verified local archives set `WEB_ARCHIVES` to their folder. Copy the three files in `/path/to/build/dist` into a `slipstream/` subdirectory of the site. Serve `.wasm` as `application/wasm`. Update the JS and Wasm files together.
+The build downloads the pinned XZ and audio sources when needed. To reuse verified local archives set `WEB_ARCHIVES` to their folder. Copy the three files in `/path/to/build/dist` into a `slipstream/` subdirectory of the site. Serve `.wasm` as `application/wasm`. Deploy all three files atomically, or publish the JS and Wasm together before replacing the HTML. Use `Cache-Control: no-cache` for the HTML and keep query strings in the cache keys for the JS and Wasm.
+
+## Standalone updates
+
+The build stamps `index.html` and the JS and Wasm URLs with the release version from `src/telemetry.cpp`. Bump that version for each deployment. An idle, visible title screen revalidates the same directory's `index.html` after two seconds, then every five minutes. It accepts a strictly newer numeric release and reloads the same page once with a version query, preserving the existing query and local saves. An input event, settings screen, console, fullscreen session, blocked save, or active game prevents a pending check from replacing the page. Offline failures leave the game running.
+
+The versioned Rookfall runtime and URLs with `story`, `black-sun`, `preview`, or `return` parameters skip this check. Rookfall controls those versions.
 
 ## Launch and verify
 
@@ -28,4 +34,5 @@ For local verification use Node and Playwright's Chromium. Set `CHROME` to an in
 ```sh
 node /path/to/Slipstream/tooling/web/check.cjs /path/to/build/dist /path/to/node_modules/playwright
 node /path/to/Slipstream/tooling/web/check.cjs /path/to/build/dist /path/to/node_modules/playwright --touch
+node /path/to/Slipstream/tooling/web/update-check.cjs /path/to/build/dist /path/to/node_modules/playwright
 ```

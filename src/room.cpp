@@ -63,11 +63,55 @@ struct Actor {
             throw std::runtime_error("Invalid character rig");
         count = int(sizes[1]);
         auto *v = data.data() + 8 + sizeof joint;
+        // Ivory horn pair. Each tip follows the head joint, with a swept
+        // centreline and a dark split face to read in the three-ink print.
+        struct Point {
+            int16_t p[3];
+            int8_t n[3], ink;
+            uint8_t bone[2], weight, pad;
+            uint16_t uv[2];
+            int16_t shape[3];
+        };
+        static_assert(sizeof(Point) == stride);
+        std::vector<Point> mesh(sizes[0]);
+        std::memcpy(mesh.data(), v, bytes);
+        std::vector<uint16_t> tris(sizes[1]);
+        std::memcpy(tris.data(), v + bytes, indices);
+        for (float side : {-1.f, 1.f}) {
+            const int first = int(mesh.size());
+            for (int j = 0; j <= 9; ++j) {
+                float u = j / 9.f;
+                const float radius = .162f * powf(1 - u, .77f) + .001f;
+                vec3 centre(side * (.425f + .15f * u + .062f * sinf(pi * u)), 4.902f + .495f * u,
+                            -.019f - .09f * u);
+                for (int i = 0; i < 14; ++i) {
+                    float a = 2 * pi * i / 14;
+                    vec3 radial(cosf(a), 0, sinf(a));
+                    vec3 p = centre + radius * radial;
+                    Point vert{};
+                    for (int q = 0; q < 3; ++q) {
+                        vert.p[q] = int16_t(lroundf(p[q] * 6000));
+                        vert.n[q] = int8_t(lroundf(radial[q] * 127));
+                    }
+                    vert.bone[0] = 5;
+                    vert.weight = 255;
+                    vert.ink = 7;
+                    mesh.push_back(vert);
+                    if (j) {
+                        int k = first + (j - 1) * 14;
+                        uint16_t l = uint16_t(k + i), r = uint16_t(k + (i + 1) % 14);
+                        tris.insert(tris.end(),
+                                    {l, uint16_t(l + 14), r, r, uint16_t(l + 14), uint16_t(r + 14)});
+                    }
+                }
+            }
+        }
+        count = int(tris.size());
         glGenVertexArrays(1, &vao);
         glBindVertexArray(vao);
         glGenBuffers(1, &skin);
         glBindBuffer(GL_ARRAY_BUFFER, skin);
-        glBufferData(GL_ARRAY_BUFFER, bytes, v, GL_STATIC_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, mesh.size() * sizeof(Point), mesh.data(), GL_STATIC_DRAW);
         auto attr = [](int n, int size, GLenum type, size_t offset) {
             glEnableVertexAttribArray(n);
             glVertexAttribPointer(n, size, type, GL_FALSE, stride, reinterpret_cast<const void *>(offset));
@@ -79,7 +123,7 @@ struct Actor {
         attr(4, 3, GL_SHORT, 18);
         glGenBuffers(1, &faces);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, faces);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices, v + bytes, GL_STATIC_DRAW);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, tris.size() * sizeof(uint16_t), tris.data(), GL_STATIC_DRAW);
         glBindVertexArray(0);
         glActiveTexture(GL_TEXTURE1);
         glGenTextures(1, &atlas);
@@ -106,6 +150,11 @@ void main(){
     mat4 m=model*(bone[int(joints.x)]*joints.z/255.+bone[int(joints.y)]*(1.-joints.z/255.));
     localP=point/6000.;
     if(kind>=3&&kind<=5)localP+=shape*(expression[kind-3]/30000.);
+    if(kind==2||kind==6){
+        float fringe=smoothstep(.22,.47,localP.z)*smoothstep(4.53,4.75,localP.y);
+        localP.y-=fringe*(.115-.12*localP.x);
+        localP.z+=fringe*.028;
+    }
     localN=normalInk.xyz/127.;
     w=(m*vec4(localP,1.)).xyz;
     n=mat3(m)*localN;
@@ -131,9 +180,12 @@ void main(){
     float light=dot(N,normalize(vec3(-.25,.78,.62)));
     vec3 detail=vec3(1.,4.,.4);
     float t=.05+.29*max(0.,light);
-    if(kind==2||kind==6){
+    if(kind==7){
+        t=localN.x<.18&&rim>.23?3.:0.;
+        detail.z=0.;
+    }else if(kind==2||kind==6){
         detail=vec3(2.,2.,.25);
-        t=1.32+.74*smoothstep(-.46,.22,light)+.42*smoothstep(.70,1.,light);
+        t=1.68+.34*smoothstep(-.46,.22,light)+.47*smoothstep(.75,1.,light);
         if(kind==6)t-=.33;
     }else if(kind>=3&&kind<=5){
         detail.z=0.;
@@ -168,7 +220,13 @@ void main(){
     vec2 xy=floor(vec2(gl_FragCoord.x,-gl_FragCoord.y)/pixel);
     float d=floor(fract(t)*8.+.5);
     float dotInk=texelFetch(plate,ivec2(vec2(d,3.)*8.+mod(xy,8.)),0).r;
-    color=vec4(inks[clamp(int(floor(t)+step(.5,dotInk)),0,3)]/255.,1.);
+    // Dither shadow into the accent using the same three inks as the dungeon.
+    if(t<2.){
+        float dots=floor(t*4.+.5);
+        dotInk=texelFetch(plate,ivec2(vec2(dots,3.)*8.+mod(xy,8.)),0).r;
+        t=2.*step(.5,dotInk);
+    }else t=clamp(floor(t)+step(.5,dotInk),2.,3.);
+    color=vec4(inks[int(t)]/255.,1.);
 }
 )")
                              .c_str());
@@ -285,10 +343,19 @@ void main(){
         for (int k : {6, 7})
             bend(k, 5, Z(.044f * sinf(t * 4.6f) + .063f * flick) * X(.05f * tilt));
         bend(8, 3, Z(.02f * breath));
-        bend(9, 8, Y(.21f + .24f * offer) * Z(.74f - .32f * offer));
-        limb(10, 9, Y(.4f + .32f * offer) * Z(1.21f - 2.37f * offer - .15f * emphasis));
+        // Her knuckles settle under her chin while Sova is speaking. Lead
+        // with the elbow and release the fingers before the next gesture.
+        float listen = greet ? beat(t, 7.88f, 8.65f, 9.96f, 10.64f) : beat(t, 5.63f, 6.37f, 7.19f, 7.86f);
+        bend(9, 8,
+             Y(glm::mix(.21f + .24f * offer, 1.31f, listen)) *
+                 Z(glm::mix(.74f - .32f * offer, .40f, listen)));
+        limb(10, 9,
+             Y(glm::mix(.4f + .32f * offer, -.82f, listen)) *
+                 Z(glm::mix(1.21f - 2.37f * offer - .15f * emphasis, 4.25f, listen)));
         limb(11, 10,
-             Y(.17f - .22f * offer) * Z(.96f - 1.48f * offer - .20f * emphasis) * X(-.48f - .47f * offer));
+             Y(glm::mix(.17f - .22f * offer, .25f, listen)) *
+                 Z(glm::mix(.96f - 1.48f * offer - .2f * emphasis, 3.79f, listen)) *
+                 X(glm::mix(-.48f - .47f * offer, -.2f, listen)));
         bend(20, 3, Z(.04f * lift));
         bend(21, 20, Y(-.26f) * Z(-.64f + .89f * lift - .1f * windup + .46f * hip));
         limb(22, 21, Y(-.40f + 1.31f * hip) * Z(-.92f + 2.65f * lift + .06f * flick - 1.30f * hip));
@@ -301,7 +368,7 @@ void main(){
                 int k = b + 1 + 2 * j;
                 bend(k, b,
                      Y((j - 1) * (b == 23 ? .13f : -.23f) * spread) * Z(j == 3 ? 0.f : -.16f * (1 - spread)));
-                bend(k + 1, k, Z(-.14f * (1 - spread)));
+                bend(k + 1, k, Z(-.14f * (1 - spread) - (b == 11 ? 1.26f * listen : 0)));
             }
         }
         // A planted stance, toe out on the weight-bearing side.
@@ -320,7 +387,7 @@ void main(){
         auto loc = [&](const char *name) { return glGetUniformLocation(program, name); };
         glUniformMatrix4fv(loc("model"), 1, GL_FALSE, glm::value_ptr(glm::scale(base, vec3(.35f))));
         glUniformMatrix4fv(loc("bone[0]"), 40, GL_FALSE, glm::value_ptr(pose[0]));
-        glUniform3f(loc("expression"), max(blink, wink), blink, grin);
+        glUniform3f(loc("expression"), max(blink, max(wink, .56f * listen)), max(blink, .56f * listen), grin);
         glUniform3f(loc("voice"), mouth.x, mouth.y, mouth.z);
         glBindVertexArray(vao);
         glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr);

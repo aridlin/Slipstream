@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="slipstream-version" content="@VERSION@">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Slipstream</title>
   <style>
@@ -23,6 +24,66 @@
     const params = new URLSearchParams(location.search);
     const flags = ['story','black-sun','preview'].filter(k =>
         params.has(k) && !['false','0'].includes(params.get(k))).map(k => '--' + k);
+    const build = document.querySelector('meta[name=slipstream-version]').content;
+    // Rookfall owns its immutable runtime and all story/return launches.
+    const standalone = /^https?:$/.test(location.protocol) &&
+        !/\/native-[a-f0-9]{12}\//i.test(location.pathname) &&
+        !['story','black-sun','preview','return'].some(k => params.has(k));
+    let menu = false, probing = false, checkAfter = 0, idleAfter = 0, epoch = 0;
+    function userInput() {
+        idleAfter = performance.now() + 2000;
+        ++epoch;
+    }
+    function newer(version) {
+        const a = version.split('.').map(Number), b = build.split('.').map(Number);
+        for (let i = 0; i < 3; ++i)
+            if (a[i] !== b[i]) return a[i] > b[i];
+        return false;
+    }
+    function canUpdate() {
+        return menu && !document.hidden && !Module.storageWarning &&
+            !document.fullscreenElement && performance.now() >= idleAfter;
+    }
+    async function checkRelease(ticket) {
+        probing = true;
+        const stop = new AbortController();
+        const timeout = setTimeout(() => stop.abort(), 10000);
+        try {
+            const response = await fetch('./index.html', {
+                cache: 'no-cache', mode: 'same-origin', redirect: 'error', signal: stop.signal
+            });
+            if (!response.ok || !/^text\/html\b/i.test(response.headers.get('content-type'))) return;
+            // Parse only a bounded numeric marker. Never run fetched HTML or follow a supplied URL.
+            const match = /<meta name="slipstream-version" content="(\d{1,6}\.\d{1,6}\.\d{1,6})">/.exec(await response.text());
+            if (!match || !newer(match[1]) || ticket !== epoch || !canUpdate()) return;
+            const target = new URL(location.href);
+            // Even a stale proxy returning the previous HTML can only trigger one reload per version.
+            if (target.searchParams.get('slipstream-build') === match[1]) return;
+            target.searchParams.set('slipstream-build', match[1]);
+            location.replace(target.href);
+        } catch {
+            // Playing offline or a temporarily unavailable deployment must leave the title usable.
+        } finally {
+            clearTimeout(timeout);
+            probing = false;
+        }
+    }
+    function titleFrame(active) {
+        if (!standalone) return;
+        const now = performance.now();
+        if (menu !== active) {
+            menu = active;
+            userInput();
+        }
+        if (menu && !probing && now >= checkAfter && canUpdate()) {
+            checkAfter = now + 5 * 60 * 1000;
+            checkRelease(epoch);
+        }
+    }
+    if (standalone) {
+        for (const event of ['pointerdown', 'keydown', 'visibilitychange'])
+            document.addEventListener(event, userInput, true);
+    }
     function showError(reason) {
         statusLine.hidden = false;
         statusLine.textContent = 'Could not start Slipstream. ' + reason;
@@ -39,7 +100,8 @@
             ? target.href : home.href;
     }
     var Module = {
-        canvas: surface, arguments: flags, leave, showError,
+        canvas: surface, arguments: flags, leave, showError, titleFrame,
+        locateFile: (name, dir) => dir + name + (name.endsWith('.wasm') ? '?v=' + build : ''),
         onAbort: () => showError('WebGL 2 and WebAssembly are required.')
     };
     surface.addEventListener('contextmenu', event => event.preventDefault());
@@ -47,6 +109,6 @@
     surface.addEventListener('webglcontextlost', () => showError('Graphics context lost. Reload to continue.'));
     surface.focus();
   </script>
-  <script src="slipstream.js" onerror="showError('Reload the page to retry.')"></script>
+  <script src="slipstream.js?v=@VERSION@" onerror="showError('Reload the page to retry.')"></script>
 </body>
 </html>

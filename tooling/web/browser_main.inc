@@ -35,8 +35,11 @@ EM_BOOL drawFrame(double now, void *data) {
             canvas.dataset.phase = $0 ? 'room' : $1 ? 'opening' : $2 ? 'ending' :
                 $3 ? 'flight' : $4 ? 'menu' : 'hold';
             document.getElementById('wait').hidden = true;
+            Module['titleFrame'](canvas.dataset.phase === 'menu' && !!$5);
         }, game.world.room >= 0, game.world.opening >= 0, game.world.ending >= 0,
-            game.mode == Mode::Running, game.mode == Mode::Menu);
+            game.mode == Mode::Running, game.mode == Mode::Menu,
+            !game.hud.settings.open && !game.hud.console.open && !game.hud.atm.open &&
+            !game.hud.wires.open && game.hud.command.empty());
         return EM_TRUE;
     } catch (const std::exception &e) {
         reportError(e.what());

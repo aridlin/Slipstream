@@ -16,6 +16,11 @@
 #include <sstream>
 #include <stdexcept>
 
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(_WIN32) || defined(__linux__))
+#include "update.hpp"
+#define SLIPSTREAM_DESKTOP_UPDATER
+#endif
+
 INCLUDE_ASSET(iconPNG, "Slipstream.png");
 static void iconFor(SDL_Window *window) {
     png_image img{};
@@ -1488,6 +1493,17 @@ extern "C" int slipstream_main(int argc, char **argv) {
 #else
 int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
 #endif
+#ifdef SLIPSTREAM_DESKTOP_UPDATER
+    std::filesystem::path notices;
+    if (!host) {
+        if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {
+            std::cout << "Slipstream " << slipUpdate::version << "\n";
+            return 0;
+        }
+        if (int update = slipUpdate::handle(argc, argv, notices); update >= 0)
+            return update;
+    }
+#endif
     int result = 0;
 #ifdef _WIN32
     SDL_SetMainReady();
@@ -1573,6 +1589,9 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.verify(record);
         else {
             auto last = std::chrono::steady_clock::now();
+#ifdef SLIPSTREAM_DESKTOP_UPDATER
+            auto pollUpdates = last;
+#endif
             double next = 0;
             while (a.running) {
                 auto current = std::chrono::steady_clock::now();
@@ -1584,6 +1603,12 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                     next = 0;
                     continue;
                 }
+#ifdef SLIPSTREAM_DESKTOP_UPDATER
+                if (!notices.empty() && a.mode == Mode::Menu && current >= pollUpdates) {
+                    slipUpdate::refresh(notices, a.hud.updateNotice);
+                    pollUpdates = current + std::chrono::seconds(3);
+                }
+#endif
                 a.advance(dt);
                 a.frame();
                 // Sleep against a cumulative clock so a blocking vsync or

@@ -29,10 +29,13 @@ case "$edition" in
         sources=("$stage"/*.java "$here/official/EntryActivity.java" "$rook/java"/{RookfallUpdate,UpdateFeed}.java)
         ;;
     slipstream)
-        name=Slipstream
+        name=Slipstream-Android
         namespace=slipstream
         manifest="$here/standalone/AndroidManifest.xml"
-        sources=("$here/standalone/SlipstreamActivity.java")
+        sources=("$here/standalone"/*.java)
+        # Reuse the desktop public key. Include no signing inputs in the APK.
+        sed -n '/BEGIN PUBLIC KEY/,/END PUBLIC KEY/{s/.*-----BEGIN PUBLIC KEY-----/-----BEGIN PUBLIC KEY-----/;p;}' \
+            "$ROOT/src/update_key.hpp" | openssl pkey -pubin -outform DER -out "$stage/assets/SlipstreamUpdate.der"
         res="$stage/res"
         mkdir -p "$res/drawable-nodpi"
         cp "$ROOT/assets/Slipstream.png" "$res/drawable-nodpi/slipstream.png"

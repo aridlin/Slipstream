@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check both Android ABIs, native entry points and edition-specific assets."""
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -15,8 +16,8 @@ machines = {"arm64-v8a": "AArch64", "x86_64": "Advanced Micro Devices X86-64"}
 story = sys.argv[2] != "slipstream"
 if story:
     exports["librookfall.so"] = "ANativeActivity_onCreate"
-if sys.argv[2] == "rookfall" and Path(sys.argv[1]).stat().st_size > 32 * 1024**2:
-    raise ValueError("The Android release exceeds the Rookfall update feed limit")
+if sys.argv[2] != "local" and Path(sys.argv[1]).stat().st_size > 32 * 1024**2:
+    raise ValueError("The Android release exceeds the signed update feed limit")
 
 with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as work:
     if apk.testzip():
@@ -32,6 +33,12 @@ with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as work:
         raise ValueError("Wrong activity set")
     if (b"/RookfallUpdate;" in dex) != (sys.argv[2] == "rookfall"):
         raise ValueError("Unexpected update client")
+    if (b"/UpdateFile;" in dex) != (not story):
+        raise ValueError("Unexpected Slipstream update provider")
+    if not story:
+        key = apk.read("assets/SlipstreamUpdate.der")
+        if hashlib.sha256(key).hexdigest() != "7685ee33b0789a2fd8c4908a5fd28d3137746457c9f74d29364317b0c5628469":
+            raise ValueError("Wrong Slipstream release public key")
     for abi, machine in machines.items():
         for lib, symbol in exports.items():
             binary = Path(work) / lib

@@ -317,6 +317,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                             : "QUIT",
                    15, over ? reversed : black);
         }
+        if (!updateNotice.empty()) {
+            const float length = min(width - 2 * edge, 26.f + 9.4f * float(updateNotice.size()));
+            const float top = compact ? 131.f : 81.f;
+            rect(right - length, top, length, 28, black);
+            rect(right - length, top, 5, 28, accent);
+            text(right - length + 14, top + 19, updateNotice,
+                 min(15.f, (length - 22.f) / (.61f * updateNotice.size())), white);
+        }
         float x = edge + 8, y = 263;
         text(x, y, "SLIP", 192 * sc, black, true, -.065f);
         for (int j = 0; j < 3; j++) {

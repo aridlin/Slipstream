@@ -66,7 +66,7 @@ endif
 
 $(ROOK_OBJ): $(ROOK_APP) $(HERE)/native.mk | obj
 	$(CXX) $(CXXFLAGS) -std=c++17 -I$(dir $<) -I$(ROOK_ROOT)/src -I$(ROOK_ROOT)/include -I$(GLUE) \
-	  -Iprefix/include -DROOK_BALANCE_BUILD='"0.25.1-android"' -DROOKFALL_VERSION='"0.25.1"' -c $< -o $@
+	  -Iprefix/include -DROOK_BALANCE_BUILD='"0.25.2-android"' -DROOKFALL_VERSION='"0.25.2"' -c $< -o $@
 
 obj/bridge.o: $(HERE)/bridge.cpp $(HERE)/native.mk | obj
 	$(CXX) $(CXXFLAGS) -std=c++17 -I$(GLUE) -c $< -o $@

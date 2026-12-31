@@ -12,8 +12,9 @@ OBJECTS := $(patsubst $(ROOT)/src/%.cpp,obj/%.o,$(SOURCE)) obj/embed.o
 .PHONY: all
 all: dist/index.html dist/slipstream.js
 
-dist/index.html: $(HERE)/index.html
-	cp $< $@
+dist/index.html: $(HERE)/index.html $(ROOT)/src/telemetry.cpp
+	@version=$$(sed -nE 's/^constexpr char build\[\] = "([0-9]+\.[0-9]+\.[0-9]+)";$$/\1/p' $(ROOT)/src/telemetry.cpp); \
+	 test -n "$$version" && sed "s/@VERSION@/$$version/g" $< > $@
 
 dist/slipstream.js: $(OBJECTS) $(LIBS)
 	em++ $(LINK) $(OBJECTS) $(LIBS) $(PORTS) -o $@

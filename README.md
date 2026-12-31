@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.4.1**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.4.2**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -144,6 +144,18 @@ The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic 
 - Aurelia uses the project’s original Relia model and face textures. Blender supplies Sova’s motion for the departure sequence.
 - The original six-rotor air taxi takes inspiration from [Joby’s aircraft](https://www.jobyaviation.com/technology/). The shop renders its inventory icons from the same geometry as the counter merchandise. The renderer generates normal and roughness maps for the aircraft, metal hardware and suit weave.
 - The Dither Press broken-stripes atlas from Signal Geometry drives the four-ink shading and monochrome sky. [Barlow Condensed](assets/Barlow-LICENSE) and [IBM Plex Mono](assets/Plex-LICENSE) use the SIL Open Font License.
+
+## Updates
+
+Standalone builds from 0.4.2 check [GitHub Releases](https://github.com/aridlin/Slipstream/releases/latest) on normal startup. Older installations need one manual upgrade. The copy in Rookfall updates with Rookfall.
+
+On desktop, the check runs in the background. The game verifies the signed release list, download size and SHA-256 before replacing a writable installation. Your current session continues. On Windows the installer waits for the game to close. On Linux the new file takes effect on your next launch. Linux needs `curl` and `openssl` on PATH for updates. Set `SLIPSTREAM_DISABLE_UPDATES=1` to skip automatic desktop checks. You can play offline.
+
+On Android, accept the download when prompted, then confirm installation through Android. Standalone web builds check the current host for a newer version while idle on the title screen.
+
+### Publishing updates
+
+Build the three native targets for the same numeric version. Place the raw files `Slipstream-Linux-x64`, `Slipstream-Windows-x64.exe` and `Slipstream-Android.apk` in a release folder. Keep the private signing key outside that folder and outside the repository. Run `python3 tooling/sign_update.py RELEASE_FOLDER PRIVATE_KEY_PATH`. Publish the resulting `update-v1.bin` and all three raw files alongside the regular installation archives in the stable GitHub release tagged `vX.Y.Z`. Verify that the asset digests on GitHub match the local files before marking the release current.
 
 ## Separate Rookfall edition
 

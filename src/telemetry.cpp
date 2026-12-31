@@ -78,7 +78,7 @@ bool Telemetry::validId(const std::string &id) {
 
 namespace {
 using namespace std::chrono;
-constexpr char build[] = "0.4.0";
+constexpr char build[] = "0.4.2";
 #ifdef _WIN32
 constexpr char platform[] = "windows";
 #else

@@ -69,6 +69,7 @@ struct HUD {
     int hot = 0;
     bool quiet = false;
     std::string command;
+    std::string updateNotice;
     void init();
     void quad(vec2, vec2, vec2, vec2, unsigned, float alpha = 1);
     void rect(float, float, float, float, unsigned, float alpha = 1);
