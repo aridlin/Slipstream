@@ -4,7 +4,7 @@ void verifyATM() {
             throw std::runtime_error(reason);
     };
     require(testing, "ATM test requires offscreen mode");
-    auto dir = std::filesystem::path("work") / ("atm-" + std::to_string(getpid()));
+    auto dir = std::filesystem::path("work") / ("atm-" + std::to_string(savefile::processId()));
     require(std::filesystem::create_directories(dir), "Cannot create isolated ATM test directory");
     logPath = (dir / "beacon.txt").string();
     scorePath = (dir / "times.txt").string();

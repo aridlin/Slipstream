@@ -233,10 +233,13 @@ bool deliver(Game &g, Leg &leg, bool replay) {
     if (run.stage == stages)
         return run.book.convoys == 1;
     if (run.stage % 2 == 0) {
-        run.supply(true);
+        int slot = run.suggestSupply();
+        auto id = run.supplyChoices()[slot];
+        if (!run.takeSupply(slot))
+            return false;
         if (replay)
-            std::printf("  choose MEDICAL (key 1), %d/%d hearts, %d cash\n", run.hearts, run.capacity,
-                        run.cash);
+            std::printf("  choose %s (key %d), %d/%d hearts, %d cash\n", Run::kits[id].title, slot+1,
+                        run.hearts, run.capacity, run.cash);
     } else {
         if (!replay) {
             // A single purchase per visit. Never bypass restock or price checks.

@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux x86-64 • 0.4.0**
+**Windows and Linux x86-64 • 0.4.0**
 
 You’re Sova. You deserted your Ukrainian special forces unit with its last supply of Ytterbium. Now you have a time machine, a westbound convoy and thirty flights to reach the border. Your orders are coming through the radio twice. The second voice is yours.
 
@@ -8,7 +8,9 @@ You’re Sova. You deserted your Ukrainian special forces unit with its last sup
 
 ## First crossing
 
-Extract the Linux archive and run `./Slipstream`. The native C++20 executable embeds the game data and plays offline. It needs SDL2, libepoxy, OpenGL 3.3 core, FreeType, libpng, liblzma, libopusfile and a recent GNU C++ runtime. Optional stage reporting uses libcurl.so.4. Press Space, Enter or Esc to skip the opening scene.
+On Windows 10 or 11, extract the ZIP and open **Slipstream.exe**. The game needs a graphics driver with OpenGL 3.3 support. It includes the game data and runtime libraries. Saves live in `%APPDATA%\Aridlin\Slipstream`. Press Space, Enter or Esc to skip the opening scene.
+
+On Linux, extract the archive and run `./Slipstream`. The native C++20 executable embeds the game data and plays offline. It needs SDL2, libepoxy, OpenGL 3.3 core, FreeType, libpng, liblzma, libopusfile and a recent GNU C++ runtime. Optional stage reporting uses libcurl.so.4. Press Space, Enter or Esc to skip the opening scene.
 
 Pick **Sport** for 9 transfers per stage, **Rush** for 13 or **Redline** for 17. The timer starts on your first move. Aim for the double arrows on the nose and jump to one side of the next jet’s vertical fin. Hold Space as you fall to glide. Hold Ctrl at running speed to slide. Jump during the slide to carry the speed across the gap. If you hold Ctrl through a dive landing you go straight into a slide. Use Shift late in the jump to close a wide gap. Your speedometer measures speed relative to the formation.
 
@@ -27,7 +29,17 @@ Three clean fast transfers store an extra burst. Cross the middle of a flying wi
 
 ![The open cargo ramp on approach](docs/approach.png)
 
-**Enter the open cargo hold** to finish a stage. You can run, jump or dash through the opening. The roof counts as an exterior surface. Odd-numbered crossings lead to Lev’s airborne salvage stall. Buy equipment, reroll the stock or save for later. The other supply stops offer medical supplies or scrap. At full health the medical option gives you a plate that absorbs one hit. The thirtieth transport is your way out.
+**Enter the open cargo hold** to finish a stage. You can run, jump or dash through the opening. The roof counts as an exterior surface. Odd-numbered crossings lead to Lev’s airborne salvage stall. Buy equipment, reroll the stock or save for later. The thirtieth transport is your way out.
+
+### Supply holds
+
+After flights 2, 4 and every even flight through 28, three cases open. Take **one** for free by clicking its ticket or pressing **1**, **2** or **3**. **Enter** takes the highlighted recommendation and departs. The ATM stays available until you choose.
+
+Each run deals 14 different shipments. The crew packs a recovery option based on your health, rescue line and rewinds, alongside two specialist items. The same cases wait for you after reloading. The Red smuggler costs one heart for six scrap and is never the automatic choice.
+
+An item marked **1 FLIGHT** lasts until the next transport. A Cryostat halves the Ytterbium drain of Time Slip, a Jump coil adds 25% lift to rocket jumps and a Heart starter heals you on clean landings. Press **Tab** to see your active effect. Rewinding or continuing a saved flight keeps the kit.
+
+![Three cargo cases open in the supply hold](docs/supplies.png)
 
 ![Lev’s airborne salvage shop](docs/shop.png)
 
@@ -88,7 +100,7 @@ Choose **Theme** on the main menu or pause screen, or press **T** at any time to
 | E | Use the repair panel or board a passing wing or missile in midair |
 | A at a stop | Open the BKO ATM |
 | 1–3, R, Enter in the shop | Buy an item, reroll, depart |
-| 1 or 2 at a supply stop | Medical supplies or scrap, then depart |
+| 1–3, Enter at a supply stop | Pick a case or take the recommended one and depart |
 | Esc | Pause, inspect equipment or resume |
 | Hold R | Full reset, including the current beacon, on the same route |
 | N in the menu | Pick a new seed |
@@ -122,6 +134,20 @@ The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic 
 See [the Linux crossover](STORY-BUILD.md) for the title menu unlock and ending preview.
 
 ## Build and test
+
+### Windows x64 from Linux
+
+Use the UCRT version of MinGW-w64 with POSIX threads, GNU Make, CMake, Ninja, Python 3.12+, curl, GLM and FFmpeg with libopus. The cross-build fetches pinned source archives into `work/win64` and checks their digests. The packaging target also reads GLM and MinGW licence notices from the build host. From the repository root run
+
+```sh
+mkdir -p work/tmp work/cache
+export TMPDIR="$PWD/work/tmp" XDG_CACHE_HOME="$PWD/work/cache"
+make -f tooling/windows.mk -j8 windows-package
+```
+
+The Windows executable and ZIP appear under `outputs/`. To exercise all supply stops from a writable test directory, create a `work` subfolder and run `Slipstream.exe --verify supplies`. The Windows tests use a hidden WGL window and dummy audio.
+
+### Linux
 
 Use GNU Make, a C++20 compiler with GNU assembler support, pkg-config, GLM headers and development packages for SDL2, libepoxy, FreeType, libpng, libcurl, liblzma and libopusfile. The asset build needs Python 3 and FFmpeg with libopus. From the repository root run
 

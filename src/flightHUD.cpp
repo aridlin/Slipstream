@@ -95,6 +95,21 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         fill(sat(4 * g.yb - k), g.slowed ? paper : mark);
     }
 
+    if (c.kit != Run::Empty) {
+        const auto &gear = Run::kits[c.kit];
+        const float y = topRow + 74;
+        rect(lifeX, y, 225, contracts ? 55 : 30, ink);
+        rect(lifeX, y, 4, 30, mark);
+        text(lifeX + 13, y + 20, "KIT", 14, mark);
+        text(lifeX + 53, y + 20, gear.title, 16, paper);
+        if (contracts) {
+            std::string effect(gear.desc);
+            float span = min(width * .43f, 18.f + float(effect.size()) * 9.f);
+            rect(width - 30 - span, y + 30, span, 25, ink);
+            text(width - 21 - span, y + 47, effect, min(15.f, (span - 18) / (.61f * effect.size())), paper);
+        }
+    }
+
     // Each contract keeps a compact objective and live progress even when
     // the payout column is folded. Numbers follow the route from aircraft 1.
     const int deck = g.boxCraft;

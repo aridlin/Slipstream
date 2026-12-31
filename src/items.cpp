@@ -5,6 +5,7 @@ namespace {
 using namespace market;
 constexpr Ink enamel(1.98f, .25f, 3), alloy(2.84f, .37f, 1), rubber(.25f, .19f, 3);
 
+constexpr int modelCount = Count + 4;
 struct StockModel : Sculpture {
     // Chamfered metal cases and inset bezels. The silhouette is a single
     // loop, including the radius through every corner.
@@ -241,8 +242,124 @@ struct StockModel : Sculpture {
         }
         rod({0, .38f, 0}, {0, .391f, 0}, .214f, .214f, brass, 16);
     }
+    void spool() {
+        // Wound Yb cartridge between flanges, with the beacon's dial and star.
+        rod({0, 0, -.23f}, {0, 0, .2f}, .33f, .33f, soot, 32);
+        for (float z : {-.18f, -.09f, 0.f, .09f, .18f})
+            circle({0, 0, z}, .332f, .037f, enamel);
+        for (float s : {-1.f, 1.f}) {
+            rod({0, 0, s * .2f}, {0, 0, s * .29f}, .455f, .436f, soot, 32);
+            circle({0, 0, s * .27f}, .413f, .035f, alloy, 36);
+        }
+        circle({0, 0, .297f}, .266f, .029f, enamel);
+        for (int i = 0; i < 12; i++) {
+            float a = tau * i / 12;
+            vec3 n(cosf(a), sinf(a), 0), c(0, 0, .302f);
+            rod(c + n * .315f, c + n * .376f, .017f, .017f, chalk);
+        }
+        oval({0, 0, .327f}, {.097f, .097f, .068f}, brass, 16);
+        for (int i = 0; i < 8; i++) {
+            float a = tau * i / 8;
+            vec3 n(cosf(a), sinf(a), 0), w(-sinf(a), cosf(a), 0), c(0, 0, .385f);
+            tri(c - w * .048f, c + w * .048f, c + n * (i % 2 ? .13f : .231f), chalk);
+        }
+    }
+    void defibrillator() {
+        // Insulated paddles, paired leads and an electrocardiogram trace.
+        casework({}, {.69f, .54f, .33f}, .083f, rubber);
+        casework({0, 0, .159f}, {.64f, .486f, .063f}, .067f, enamel);
+        casework({0, .057f, .2f}, {.563f, .282f, .038f}, .035f, soot);
+        vec2 trace[] = {{-.24f, .045f}, {-.124f, .045f}, {-.084f, .102f}, {-.044f, -.023f},
+                        {.015f, .169f}, {.072f, .045f},  {.239f, .045f}};
+        for (int i = 1; i < 7; i++)
+            rod(vec3(trace[i - 1], .228f), vec3(trace[i], .228f), .018f, .018f, chalk);
+        for (float s : {-1.f, 1.f}) {
+            vec3 p(.414f * s, .008f, 0);
+            casework(p, {.159f, .433f, .225f}, .067f, alloy);
+            casework(p + vec3(0, 0, .15f), {.087f, .32f, .11f}, .037f, soot);
+            casework(p + vec3(0, .1f, .211f), {.068f, .061f, .032f}, .019f, enamel);
+            for (int j = 0; j < 12; j++) {
+                auto lead = [&](int k) {
+                    float t = k * tau / 24;
+                    return vec3(s * (.299f + .115f * cosf(t)), -.188f - .19f * sinf(t), .012f);
+                };
+                rod(lead(j), lead(j + 1), .023f, .023f, soot);
+            }
+            rod({s * .151f, .245f, 0}, {s * .151f, .361f, 0}, .034f, .034f, soot);
+        }
+        rod({-.18f, .355f, 0}, {.18f, .355f, 0}, .044f, .044f, rubber);
+        for (int i = 0; i < 4; i++) {
+            float x = -.203f + i * .133f;
+            rod({x, -.159f, .18f}, {x, -.159f, .212f}, .047f, .04f, i ? soot : chalk, 12);
+        }
+    }
+    void rockets() {
+        // Three ogive rounds in a hinged, foam-lined transit case.
+        casework({0, .067f, -.14f}, {.87f, .848f, .103f}, .077f, soot);
+        casework({0, .068f, -.09f}, {.799f, .78f, .029f}, .059f, wood);
+        for (int i = -1; i <= 1; i++) {
+            vec3 p(.24f * i, 0, .048f);
+            loft(p,
+                 {{-.25f, .066f, .066f},
+                  {.015f, .064f, .064f},
+                  {.049f, .103f, .103f},
+                  {.26f, .103f, .103f},
+                  {.38f, .051f, .051f},
+                  {.445f, .011f, .011f},
+                  {.449f, 0, 0}},
+                 alloy);
+            band(p, {.076f, .107f, .107f}, {.176f, .107f, .107f}, enamel);
+            band(p, {.191f, .106f, .106f}, {.222f, .106f, .106f}, soot);
+            band(p, {.335f, .075f, .075f}, {.437f, .019f, .019f}, enamel);
+        }
+        casework({0, -.273f, .009f}, {.912f, .348f, .389f}, .044f, soot);
+        casework({0, -.269f, .207f}, {.852f, .264f, .033f}, .021f, enamel);
+        for (float s : {-1.f, 1.f}) {
+            casework({s * .316f, -.27f, .221f}, {.08f, .323f, .045f}, .012f, alloy);
+            rod({0, -.193f, .238f}, {s * .142f, -.326f, .238f}, .034f, .034f, chalk);
+        }
+    }
+    void cryostat() {
+        loft({},
+             {{-.414f, 0, 0},
+              {-.414f, .24f, .24f},
+              {-.357f, .29f, .29f},
+              {.245f, .29f, .29f},
+              {.343f, .237f, .237f},
+              {.407f, .099f, .099f},
+              {.407f, 0, 0}},
+             alloy, 24);
+        band({}, {-.261f, .296f, .296f}, {.19f, .296f, .296f}, soot, 24);
+        for (float y : {-.385f, .188f})
+            band({}, {y, .303f, .303f}, {y + .089f, .303f, .303f}, enamel, 24);
+        rod({0, .365f, 0}, {0, .49f, 0}, .089f, .089f, soot);
+        rod({-.133f, .486f, 0}, {.24f, .486f, 0}, .046f, .046f, brass);
+        rod({-.184f, .498f, -.053f}, {-.184f, .498f, .062f}, .119f, .119f, soot, 16);
+        rod({-.184f, .498f, .06f}, {-.184f, .498f, .074f}, .09f, .09f, chalk, 16);
+        rod({-.184f, .498f, .082f}, {-.137f, .551f, .082f}, .014f, .012f, soot);
+        vec3 c(0, -.032f, .317f);
+        for (int i = 0; i < 6; i++) {
+            float a = tau * i / 6 + tau / 12;
+            vec3 n(cosf(a), sinf(a), 0), w(-n.y, n.x, 0);
+            rod(c, c + n * .181f, .017f, .017f, chalk);
+            for (float side : {-1.f, 1.f})
+                rod(c + n * .091f, c + n * .142f + w * (.05f * side), .012f, .012f, chalk);
+        }
+    }
     mat4 build(int id) {
         switch (id) {
+        case Count:
+            spool();
+            return X(.23f) * Y(-.48f);
+        case Count + 1:
+            defibrillator();
+            return Z(.125f) * X(.22f) * Y(-.24f);
+        case Count + 2:
+            rockets();
+            return Z(-.11f) * X(.19f) * Y(.28f);
+        case Count + 3:
+            cryostat();
+            return Z(-.28f) * X(.15f) * Y(-.21f);
         case Scatter:
         case Rail:
             v = shopWeapon(id == Scatter ? 2 : 3);
@@ -289,7 +406,7 @@ struct Product {
     float foot = 0;
 };
 Product &product(int id) {
-    static std::array<Product, Count> goods{};
+    static std::array<Product, modelCount> goods{};
     Product &part = goods[id];
     if (!part.mesh.vao) {
         StockModel model;
@@ -313,14 +430,14 @@ Product &product(int id) {
 } // namespace
 
 void drawMerchandise(Renderer &r, int upgrade, mat4 stand, float size) {
-    if (upgrade < 0 || upgrade >= Count)
+    if (upgrade < 0 || upgrade >= modelCount)
         return;
     auto &part = product(upgrade);
     r.draw(part.mesh, stand * T({0, size * part.foot, 0}) * glm::scale(mat4(1), vec3(size)));
 }
 
 void drawItemIcon(Renderer &r, int upgrade, float cx, float cy, float size) {
-    if (upgrade < 0 || upgrade >= Count || size <= 0)
+    if (upgrade < 0 || upgrade >= modelCount || size <= 0)
         return;
     auto &mesh = product(upgrade).mesh;
     auto uniform = [&](const char *name) { return glGetUniformLocation(r.prog, name); };

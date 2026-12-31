@@ -119,7 +119,7 @@ void verifyBank() {
                 stockTest.buy(3) && !stockTest.buy(3) && stockTest.cash == 0,
             "Incorrect upgraded restock cost");
     auto file = checkpointFile;
-    checkpointFile = (std::filesystem::path(file) / "missing").string();
+    checkpointFile = savefile::utf8(savefile::path(file) / "missing");
     setMode(Mode::Shop);
     require(!transact(bko::Withdraw, 10) && account.balance == 8000 && !game.run.withdrawn,
             "Failed bank commit changed balances");

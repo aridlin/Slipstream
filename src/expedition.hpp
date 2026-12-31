@@ -150,13 +150,161 @@ struct Run {
             settle(Power);
     }
     int shields = 0;
-    void supply(bool firstAid) {
-        if (!firstAid)
+    // A shipment contains a recovery item and two pieces of specialist
+    // cargo. Only the chosen kit crosses the ramp. No currency is awarded.
+    enum Cargo {
+        Empty,
+        MedRoll,
+        FieldPack,
+        PlatePack,
+        DropLine,
+        SpareTape,
+        Case,
+        BloodPrice,
+        FirstTrial,
+        Cryostat = FirstTrial,
+        BroadPulse,
+        Afterburner,
+        Leech,
+        SplitTip,
+        Dynamo,
+        JumpCoil,
+        BlackBox,
+        KitCount
+    };
+    struct Kit {
+        const char *title, *desc, *tag;
+        int icon;
+    };
+    inline static constexpr Kit kits[KitCount] = {
+        {"", "", "", -1},
+        {"Trauma foam", "Restore up to two hearts", "+2 HP", Repair},
+        {"Field pack", "Mend one heart and take two scrap", "HP + SCRAP", Repair},
+        {"Blast liner", "Block one hit and take one scrap", "+1 PLATE", Shield},
+        {"Drop line", "Catch one fall before using a rewind", "1 RESCUE", Rescue},
+        {"Yb time spool", "Restore a spent rewind", "+1 REWIND", Count},
+        {"Rocket case", "Three scrap make one RPG round", "+3 SCRAP", Count + 2},
+        {"Red smuggler", "Lose one heart for six RPG scrap", "-1 HP", Scatter},
+        {"Cryostat", "Time Slip drains Yb half as fast", "1 FLIGHT", Count + 3},
+        {"Longwave EMP", "Double the radius of every pulse", "1 FLIGHT", Insulator},
+        {"Afterburner", "Each new landing gives a spare burst", "1 FLIGHT", Booster},
+        {"Leech rounds", "Each takedown pulls in one scrap", "1 FLIGHT", LongReach},
+        {"Split tips", "Gun hits deal one extra damage", "1 FLIGHT", Rail},
+        {"Heart starter", "Clean landings heal one heart", "1 FLIGHT", Count + 1},
+        {"Jump coil", "RPG jumps launch you 25% faster", "1 FLIGHT", JumpJets},
+        {"Black box", "Every takedown refills your EMP", "1 FLIGHT", Overclock}};
+    int kit = Empty;
+    struct Manifest {
+        const char *name;
+        int first, second;
+    };
+    // Deal without replacement inside each campaign chapter. Keys are
+    // stable under reloads, purchases at the ATM and different C++ runtimes.
+    Manifest shipment() const {
+        static constexpr Manifest cargo[] = {{"DEMOLITION", Case, JumpCoil},
+                                             {"INTERCEPT", SplitTip, BroadPulse},
+                                             {"HIGH ALTITUDE", Cryostat, Afterburner},
+                                             {"RECOVERY", Leech, Dynamo},
+                                             {"RADIO RELAY", BroadPulse, BlackBox},
+                                             {"JET FUEL", Afterburner, JumpCoil},
+                                             {"COLD STORAGE", Cryostat, SplitTip},
+                                             {"DEAD DROP", BloodPrice, Leech},
+                                             {"SEARCH AND RESCUE", Dynamo, Afterburner},
+                                             {"GUN RUNNER", BlackBox, Case},
+                                             {"BLACK SITE", BloodPrice, Cryostat},
+                                             {"STATIC STORM", BroadPulse, Dynamo},
+                                             {"TEST RANGE", JumpCoil, SplitTip},
+                                             {"LAST RESERVE", BlackBox, Leech}};
+        static_assert(std::size(cargo) == (stages - 1) / 2);
+        int stop = std::clamp(stage / 2 - 1, 0, int(std::size(cargo)) - 1);
+        int base = stop < 4 ? 0 : stop < 9 ? 4 : 9;
+        int n = base ? 5 : 4;
+        auto salt = root * 0x9e3779b9u + unsigned(base) * 0x68e31da4u;
+        int index = (stop - base + int((salt >> 9) % n)) % n;
+        return cargo[base + (salt & 1 ? n - 1 - index : index)];
+    }
+    const char *holdName() const { return shipment().name; }
+    std::array<int, 3> supplyChoices() const {
+        auto ship = shipment();
+        const uint32_t mix = (root ^ (uint32_t(stage) * 0x9e3779b9u)) * 0x85ebca6bu;
+        int aid = PlatePack;
+        if (hearts < capacity)
+            aid = capacity - hearts >= 2 && (mix & 0x40) ? MedRoll : FieldPack;
+        else if (lives < 2 && (mix & 0x400))
+            aid = SpareTape;
+        else if (!saves && (mix & 0x200))
+            aid = DropLine;
+        // Never ask for the last heart, or offer jump gear with an empty tube.
+        for (int *id : {&ship.first, &ship.second}) {
+            if ((*id == BloodPrice && hearts <= 1) || (*id == JumpCoil && !loaded))
+                *id = (ship.first == Case || ship.second == Case) ? BroadPulse : Case;
+        }
+        // Offer a loaded launcher before the first FPV encounter.
+        if (stage == 2 && !loaded && ship.first != Case && ship.second != Case)
+            ship.second = Case;
+        std::array<int, 3> result = {aid, ship.first, ship.second};
+        if (mix & 0x10000)
+            std::swap(result[1], result[2]);
+        std::swap(result[0], result[(mix >> 18) % 3]);
+        return result;
+    }
+    int suggestSupply() const {
+        const auto choices = supplyChoices();
+        auto rank = [&](int id) {
+            if (id == MedRoll || id == FieldPack)
+                return 6;
+            if (id == SpareTape)
+                return 5;
+            if (!loaded && id == Case)
+                return 4;
+            if (id == DropLine || (id == PlatePack && !shields))
+                return 3;
+            // With a spare plate already fitted, favour flight gear over
+            // stacking yet another plate. Never auto-spend a heart.
+            if (id >= FirstTrial && (id != Dynamo || hearts < capacity))
+                return 2;
+            return id == BloodPrice ? 0 : 1;
+        };
+        int best = 0;
+        for (int i = 1; i < 3; i++)
+            if (rank(choices[i]) > rank(choices[best]))
+                best = i;
+        return best;
+    }
+    bool takeSupply(int slot) {
+        if (slot < 0 || slot >= 3 || stage % 2 || stage >= stages)
+            return false;
+        int id = supplyChoices()[slot];
+        switch (id) {
+        case MedRoll:
+            hearts = std::min(capacity, hearts + 2);
+            break;
+        case FieldPack:
+            ++hearts;
             salvage(2);
-        else if (hearts < capacity)
-            hearts++;
-        else
-            shields++;
+            break;
+        case PlatePack:
+            ++shields;
+            salvage(1);
+            break;
+        case DropLine:
+            saves = 1;
+            break;
+        case SpareTape:
+            ++lives;
+            break;
+        case Case:
+            salvage(3);
+            break;
+        case BloodPrice:
+            --hearts;
+            salvage(6);
+            break;
+        default:
+            kit = id;
+            break;
+        }
+        return true;
     }
     int reshuffles = 0, upgrades = 0, saves = 0;
     float clock = 0;
@@ -234,6 +382,7 @@ struct Run {
         return true;
     }
     void deliver(float seconds, float target, int perfect) {
+        kit = Empty;
         clock += seconds;
         if (beacon())
             lives = 2;

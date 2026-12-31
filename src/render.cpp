@@ -401,7 +401,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                 if (g.run.stage % 2)
                     drawBazaar(*this, d, g.shop ? g.shopTime : t, g);
                 else
-                    drawRescue(*this, d, g.shop ? now : t, g.run.stage);
+                    drawRescue(*this, d, g.shop ? now : t, g);
                 if (g.run.beacon())
                     drawBeacon(*this, d, g.shop ? now : t);
             } else if (d.style == 6) {
@@ -477,7 +477,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
             }
         if (g.pulseFX > 0)
             for (int j = 0; j < 136; j++) {
-                float r0 = 1 + 15 * (1 - g.pulseFX / .4f);
+                float r0 = 1 + (g.pulseRange() - 1) * (1 - g.pulseFX / .4f);
                 auto ring = [&](int i) {
                     return g.p +
                            vec3(r0 * cosf(i * .0462f), .94f + sinf(i * 1.36f) * .16f, r0 * sinf(i * .0462f));

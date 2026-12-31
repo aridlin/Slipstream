@@ -210,14 +210,16 @@ struct Game {
     void flybyTick(Enemy &e);
     void poseTick();
     void wreckCraft(int id);
+    float pulseRange() const { return run.kit == Run::BroadPulse ? 32.f : 16.f; }
     float yb = 1.f;
     bool slowed = false, echoReady = false;
     float timeStep(float dt, bool held) {
         slowed = held && yb > 0 && floor < 0 && mantle < 0 && ride < 0 && !dead && !won;
         if (!slowed)
             return dt;
-        float active = min(dt, 2.f * yb);
-        yb = max(0.f, yb - active * .5f);
+        const float duration = run.kit == Run::Cryostat ? 4.f : 2.f;
+        float active = min(dt, duration * yb);
+        yb = max(0.f, yb - active / duration);
         return dt - .65f * active;
     }
     float slideTime = 0, slidePose = 0, slideCooldown = 0;

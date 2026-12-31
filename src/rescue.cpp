@@ -1,9 +1,10 @@
 #include "rescue.hpp"
+#include "items.hpp"
 #include <initializer_list>
 
 // The locker, supply pallet and signal tower are built in carrier space.
-// Fixed hardware is uploaded once, leaving only the lamp, crew arms and
-// paper streamers to animate on the final approach.
+// Meshes are uploaded once. Hinges, lift tables, the signal lamp and the
+// crew animate in local space as the aircraft banks.
 namespace {
 constexpr vec3 Xr{1, 0, 0}, Yr{0, 1, 0}, Zr{0, 0, 1};
 constexpr vec3 dark{0, 3, 0}, steel{.28f, 4, .27f}, webbing{.64f, 3, .29f}, red{.95f, 4, .28f},
@@ -99,7 +100,6 @@ struct Cargo {
         // A winged rescue diamond painted on the rear hatch.
         vec3 hub{-.77f, 3.54f, -6.37f};
         quad(hub - Yr * .91f, hub + Xr * .91f, hub + Yr * .91f, hub - Xr * .91f, paint);
-        cross(hub + Zr * .036f, 1.05f, white);
         for (float s : {-1.f, 1.f})
             for (int k = 0; k < 3; k++) {
                 vec3 a = hub + vec3(s * (.67f + .21f * k), .52f - .255f * k, .022f);
@@ -217,45 +217,179 @@ struct Cargo {
         chest({2.95f, .93f, -3.94f}, true);
         bottle({3.37f, .09f, -2.91f});
         bottle({2.92f, .09f, -2.91f});
-        box({-1.11f, .141f, -2.61f}, {3.59f, .087f, 1.96f}, dark);
-        box({-1.11f, .222f, -2.61f}, {3.51f, .12f, 1.96f}, webbing);
-        for (float x : {-2.73f, -1.89f, -1.06f, -.21f, .54f})
-            box({x, .207f, -2.61f}, {.16f, .165f, 2.01f}, steel);
-        // A second pallet in the rear is cinched by diagonal load restraints.
-        for (int k = 0; k < 2; k++) {
-            vec3 p{-.23f + 1.58f * k, .123f, -4.58f};
-            for (int i = 0; i < 3; i++)
-                chest(p + Yr * (i * .802f), false);
+        // Crates and rigging stay behind the open cases. Lower stacks leave
+        // a clear line of sight to the winged insignia above the load.
+        for (int k = 0; k < 3; ++k) {
+            vec3 p{-2.24f + 1.632f * k, .123f, -4.65f};
+            int n = (parachutes || k == 1) ? 2 : 3;
+            for (int j = 0; j < n; ++j)
+                chest(p + Yr * (j * .802f), !parachutes && k == 0 && j == 2);
+            if (parachutes) {
+                pack(p + vec3(-.351f, 1.607f, 0));
+                pack(p + vec3(.351f, 1.607f, 0));
+            }
             for (float s : {-1.f, 1.f}) {
-                vec3 a = p + vec3(.69f * s, 0, .62f), b = p + vec3(-.69f * s, 2.497f, .507f);
+                vec3 a = p + vec3(.69f * s, 0, .62f), b = p + vec3(-.69f * s, n * .802f + .079f, .533f);
+                if (s < 0) {
+                    a.z += .021f;
+                    b.z += .021f;
+                }
                 quad(a, a + Xr * .079f, b + Xr * .079f, b, webbing);
                 quad(a + Zr * .009f + Xr * .057f, a + Zr * .009f + Xr * .065f, b + Zr * .009f + Xr * .065f,
                      b + Zr * .009f + Xr * .057f, ivory);
             }
         }
-        chest({-1.91f, .298f, -3.04f}, false);
-        chest({-1.91f, 1.099f, -3.04f}, parachutes);
-        chest({-1.91f, .298f, -2.087f}, !parachutes);
-        chest({-.302f, .298f, -2.087f}, parachutes);
-        if (parachutes) {
-            pack({-2.237f, 1.072f, -2.02f});
-            pack({-1.536f, 1.072f, -2.02f});
-            chest({-.302f, 1.091f, -2.087f}, false);
-            bottle({-3.37f, .924f, -3.69f});
-            chest({-3.02f, .156f, -3.73f}, false);
-        } else {
-            pack({-.641f, 1.073f, -2.02f});
-            pack({.035f, 1.073f, -2.02f});
-            chest({-1.32f, .11f, -1.135f}, true);
-        }
         // Oxygen rack. Protective bars wrap the necks and anchor the hoses.
-        vec3 rack{-3.09f, .071f, -2.233f};
+        vec3 rack{-3.206f, .071f, -3.654f};
         box(rack + Yr * .077f, {1.14f, .145f, .724f}, dark);
         for (float s : {-1.f, 1.f}) {
             bottle(rack + vec3(s * .235f, .151f, 0));
             post(rack + Xr * (s * .519f), rack + vec3(s * .519f, 2.19f, 0), .043f, steel);
         }
         post(rack + vec3(-.52f, 2.19f, 0), rack + vec3(.52f, 2.19f, 0), .043f, steel);
+    }
+    void hatchMark(int type) {
+        vec3 p{-.77f, 3.54f, -6.334f};
+        if (type == 0) {
+            cross(p, 1.05f, white);
+        } else if (type == 1) {
+            // A parafoil with five suspension lines.
+            auto arch = [&](int i) {
+                float angle = i * tau / 20;
+                return p + vec3(.523f * sinf(angle), .454f * cosf(angle), 0);
+            };
+            for (int i = -5; i < 5; i++) {
+                auto a = arch(i), b = arch(i + 1);
+                quad(a, b, {b.x, p.y - .018f, p.z}, {a.x, p.y - .018f, p.z}, white);
+            }
+            for (int i = -2; i <= 2; ++i)
+                post(p + vec3(.229f * i, -.013f, 0), p - Yr * .414f, .018f, white, 6);
+            box(p - Yr * .454f, {.169f, .147f, .019f}, white);
+        } else {
+            // Encapsulated lightning mark for experimental equipment.
+            auto pt = [&](float x, float y) { return p + vec3(x, y, 0); };
+            quad(pt(.263f, .572f), pt(-.342f, -.076f), pt(-.092f, -.076f), pt(.065f, .081f), white);
+            quad(pt(-.258f, -.574f), pt(.355f, .105f), pt(.095f, .105f), pt(-.088f, -.079f), white);
+            quad(pt(-.163f, -.078f), pt(.162f, -.078f), pt(.193f, .096f), pt(-.103f, .096f), white);
+        }
+    }
+    // A row of powered transit cases. All parts share a local floor and
+    // rear hinge, so the lid can clear the telescoping tray before it lifts.
+    void transitCase(int style) {
+        const vec3 shell = style == 0 ? orange : style == 1 ? canvas : steel;
+        box({0, .057f, 0}, {1.21f, .113f, 1.14f}, dark);
+        for (float s : {-1.f, 1.f}) {
+            box({s * .56f, .44f, 0}, {.097f, .86f, 1.13f}, shell);
+            box({0, .44f, s * .523f}, {1.12f, .86f, .093f}, shell);
+            box({s * .56f, .881f, 0}, {.102f, .062f, 1.15f}, dark);
+            box({0, .881f, s * .526f}, {1.13f, .062f, .092f}, dark);
+            post({s * .58f, .933f, -.534f}, {s * .238f, .933f, -.534f}, .046f, steel);
+            for (float q : {-1.f, 1.f}) {
+                // Impact corners, slotted clasps and inset rivets.
+                float x = s * .511f, z = q * .512f;
+                box({x, .444f, z}, {.164f, .91f, .156f}, dark);
+                for (float h : {.085f, .785f}) {
+                    box({x, h, z}, {.18f, .144f, .177f}, steel);
+                    post({x, h, z + .077f * q}, {x, h, z + .101f * q}, .018f, ivory, 8);
+                }
+                box({s * .36f, .718f, q * .572f}, {.145f, .243f, .071f}, dark);
+                box({s * .36f, .754f, q * .615f}, {.124f, .154f, .038f}, ivory);
+                box({s * .36f, .75f, q * .638f}, {.071f, .063f, .021f}, steel);
+            }
+            // Pressed side panels and recessed lifting handles.
+            for (int j = -2; j <= 2; ++j)
+                box({s * .608f, .365f, j * .157f}, {.056f, .5f, .054f}, dark);
+            post({s * .628f, .671f, -.2f}, {s * .628f, .671f, .2f}, .031f, steel);
+            for (float end : {-1.f, 1.f})
+                post({s * .59f, .671f, end * .2f}, {s * .628f, .671f, end * .2f}, .034f, ivory);
+            for (int j = 0; j < 3; ++j) {
+                float x = s * (.267f + .064f * j);
+                if (style == 0)
+                    box({x, .338f, .573f}, {.026f, .308f, .037f}, red);
+                else if (style == 1)
+                    box({s * .324f, .238f + j * .094f, .58f}, {.148f, .046f, .042f}, dark);
+                else
+                    post({x, .232f, .579f}, {x, .466f, .579f}, .021f, j == 1 ? paint : ivory, 8);
+            }
+            box({s * .45f, .104f, .575f}, {.225f, .042f, .063f}, style == 2 ? paint : ivory);
+        }
+        // Enamel number plate and locking bar below the lip.
+        box({0, .411f, .589f}, {.45f, .454f, .06f}, dark);
+        box({0, .411f, .62f}, {.387f, .383f, .018f}, white);
+        box({0, .761f, .581f}, {.468f, .131f, .027f}, dark);
+        for (int i = 0; i < 5; i++) {
+            vec3 a{-.197f + .077f * i, .718f, .601f};
+            quad(a, a + Xr * .041f, a + vec3(.081f, .077f, 0), a + vec3(.04f, .077f, 0),
+                 style == 0 ? white : paint);
+        }
+    }
+    void number(int i) {
+        // Stencilled numerals connect each case to its matching key.
+        auto stroke = [&](float x, float y, float a, float b) {
+            vec3 p{x, y, 0}, q{a, b, 0};
+            vec3 d = glm::normalize(q - p) * .023f, n{-d.y, d.x, 0};
+            quad(p - d + n, p - d - n, q + d - n, q + d + n, dark);
+        };
+        if (i == 0) {
+            stroke(-.067f, .058f, .01f, .122f);
+            stroke(.01f, .122f, .01f, -.119f);
+            stroke(-.069f, -.119f, .079f, -.119f);
+        } else {
+            for (float y : {-.119f, 0.f, .119f})
+                stroke(-.078f, y, .078f, y);
+            stroke(.078f, .119f, .078f, .002f);
+            float x = i == 1 ? -.078f : .078f;
+            stroke(x, -.004f, x, -.119f);
+        }
+    }
+    void lid() {
+        // Inner reflector frames even a dark product against the rear stacks.
+        // Narrow webbing channels and corner pads wrap around the gasket.
+        box({0, .538f, 0}, {1.207f, 1.114f, .127f}, steel);
+        box({0, .538f, .053f}, {1.146f, 1.04f, .067f}, dark);
+        box({0, .538f, .083f}, {1.018f, .926f, .021f}, white);
+        for (float s : {-1.f, 1.f}) {
+            box({s * .564f, .538f, .078f}, {.038f, .893f, .064f}, orange);
+            box({s * .378f, 1.058f, .062f}, {.117f, .083f, .097f}, dark);
+            box({s * .378f, 1.058f, .118f}, {.064f, .044f, .017f}, ivory);
+            for (float y : {.232f, .498f, .765f})
+                box({s * .533f, y, .091f}, {.061f, .111f, .029f}, steel);
+            box({s * .416f, .535f, -.062f}, {.113f, 1.038f, .052f}, orange);
+        }
+        for (int j = -2; j <= 2; j++)
+            box({j * .044f, 1.028f, .098f}, {.025f, .039f, .028f}, paint);
+    }
+    void tray() {
+        box({0, -.066f, 0}, {.997f, .102f, .926f}, steel);
+        box({0, -.023f, 0}, {.963f, .041f, .897f}, dark);
+        for (float s : {-1.f, 1.f})
+            box({s * .371f, -.07f, .449f}, {.176f, .035f, .051f}, white);
+    }
+    // The enamel collar and its indexing marks rotate underneath the item.
+    void turntable() {
+        form({}, Yr,
+             {{-.029f, .445f, .445f, steel},
+              {.011f, .445f, .445f, orange},
+              {.011f, .417f, .417f, ivory},
+              {.018f, .405f, .405f, dark},
+              {.018f, 0, 0, dark}},
+             false, 32);
+        for (int i = 0; i < 8; i++) {
+            float t = tau * i / 8.f;
+            vec3 normal(cosf(t), 0, sinf(t)), edge(-sinf(t), 0, cosf(t));
+            vec3 a = normal * .391f + Yr * .021f;
+            quad(a - edge * .022f, a + edge * .022f, a + edge * .022f - normal * .067f,
+                 a - edge * .022f - normal * .067f, i ? ivory : paint);
+        }
+    }
+    void support() {
+        // Lashing points and corner guards on a modular pallet.
+        box({0, .15f, 0}, {4.003f, .3f, 1.238f}, steel);
+        for (float x : {-1.89f, -.664f, .664f, 1.89f})
+            box({x, .5f, 0}, {.207f, 1.f, 1.251f}, dark);
+        box({0, .931f, 0}, {4.003f, .138f, 1.238f}, steel);
+        for (float y : {.096f, .89f})
+            box({0, y, 0}, {3.99f, .072f, 1.254f}, webbing);
     }
     void beacon(vec3 p) {
         // Three jack legs, polished telescoping rams and bracing struts.
@@ -444,6 +578,7 @@ constexpr vec3 tower{-1.57f, .118f, -2.36f};
 constexpr vec3 hands[] = {{-3.18f, .084f, -2.09f}, {-.164f, .12f, -1.633f}};
 struct Bay {
     Mesh locker, medical, chutes, base, signal, arm, fanfare, shine;
+    Mesh marks[3], cases[3], number[3], lid, tray, turntable, pallet;
     Bay() {
         Cargo c;
         c.locker();
@@ -452,6 +587,22 @@ struct Bay {
         c.seal(medical);
         c.pallet(true);
         c.seal(chutes);
+        for (int i = 0; i < 3; i++) {
+            c.hatchMark(i);
+            c.seal(marks[i]);
+            c.transitCase(i);
+            c.seal(cases[i]);
+            c.number(i);
+            c.seal(number[i]);
+        }
+        c.lid();
+        c.seal(lid);
+        c.tray();
+        c.seal(tray);
+        c.turntable();
+        c.seal(turntable);
+        c.support();
+        c.seal(pallet);
         c.beacon(tower);
         c.chest({-2.85f, .113f, -4.01f}, true);
         c.chest({-.841f, .113f, -4.4f}, false);
@@ -473,17 +624,86 @@ struct Bay {
         c.seal(fanfare);
     }
 };
+void drawSupplies(Renderer &r, Bay &b, const mat4 &space, const Game &game) {
+    const Run &run = game.run;
+    auto choices = run.supplyChoices();
+    bool air = false, medical = false;
+    for (int id : choices) {
+        air |= id == Run::JumpCoil || id == Run::Afterburner;
+        medical |= id == Run::Dynamo || id == Run::Leech;
+    }
+    r.draw(b.marks[medical ? 0 : air ? 1 : 2], space);
+    if (glm::distance(r.eye, vec3(space[3])) > 64.f)
+        return;
+    r.draw(air ? b.chutes : b.medical, space);
+    // Keep all three keys in the uncovered part of the hold. A short
+    // pallet sits alongside the clock on the two beacon supply flights.
+    // The hold camera uses a 63-degree vertical field of view, or 661 px
+    // focal length in HUD space. Leave clearance for the open case latches.
+    float width = 810.f * r.w / max(1, r.h);
+    float right = width - min(543.f, .475f * width) - 48.f;
+    float left = run.beacon() ? width * .5f - 273.f : 20.f;
+    constexpr float z = -1.85f, distance = 1.7f - z;
+    // Match the pallet to the available width at its front edge. The
+    // corners are 64 cm closer to the camera at full scale.
+    float span = (right - left) / 661.f;
+    float scale = clamp(distance * span / (4.01f + .64f * span), .32f, 1.f);
+    float center = clamp((right + left - width) * .5f * (distance - .64f * scale) / 661.f, -1.34f, 0.f);
+    float pedestal = 1.015f - .805f * scale;
+    mat4 rack = space * T({center, .093f, z});
+    r.draw(b.pallet, glm::scale(rack, {scale, pedestal, scale}));
+    mat4 base = glm::scale(rack * T({0, pedestal, 0}), vec3(scale));
+    std::array<mat4, 3> stands{};
+    int visible = 0;
+    for (int i = 0; i < 3; i++) {
+        int id = choices[i], style = id < Run::Case ? 0 : id < Run::FirstTrial ? 1 : 2;
+        float offset = 1.337f * (i - 1);
+        mat4 item = base * T({offset, 0, 0});
+        r.draw(b.cases[style], item);
+        r.draw(b.number[i], item * T({0, .411f, .637f}));
+        float t = game.shop ? game.shopTime - .058f * i : 0;
+        float open = ease(t / .445f);
+        r.draw(b.lid, item * T({0, .933f, -.534f}) * X(1.570796f - 1.752f * open));
+        if (t <= .115f)
+            continue;
+        float lift = ease((t - .155f) / .444f);
+        float h = .139f + .802f * lift;
+        mat4 tray = item * T({0, h, 0});
+        r.draw(b.tray, tray);
+        float face = atan2f(-(center + offset * scale), distance);
+        if (!r.sky.smooth())
+            face += lift * .139f * sinf(t * 1.59f + i * 1.74f);
+        mat4 top = tray * Y(face);
+        r.draw(b.turntable, top);
+        stands[visible++] = top * T({0, .018f, 0});
+    }
+    if (!visible)
+        return;
+    // A printed keyline keeps pale turbine housings and cords distinct
+    // against the inner lid. Keep testing depth against the case lip.
+    auto gear = [&](int i, const mat4 &pose) { drawMerchandise(r, Run::kits[choices[i]].icon, pose, .818f); };
+    vec3 ink = channels(r.theme().ink);
+    GLfloat rgb[] = {ink.x, ink.y, ink.z, ink.x, ink.y, ink.z, ink.x, ink.y, ink.z, ink.x, ink.y, ink.z};
+    glUniform3fv(glGetUniformLocation(r.prog, "inks[0]"), 4, rgb);
+    glDepthMask(GL_FALSE);
+    for (int i = 0; i < visible; i++)
+        for (vec3 offset : {Xr, -Xr, Yr, -Yr})
+            gear(i, stands[i] * T(offset * .016f));
+    glDepthMask(GL_TRUE);
+    r.applyTheme();
+    for (int i = 0; i < visible; i++)
+        gear(i, stands[i]);
+}
 } // namespace
-void drawRescue(Renderer &r, const Craft &carrier, float t, int stage) {
+void drawRescue(Renderer &r, const Craft &carrier, float t, const Game &g) {
     static Bay b;
     mat4 space = carrier.pose.model();
     r.draw(b.locker, space);
+    if (g.run.stage != stages)
+        return drawSupplies(r, b, space, g);
+    r.draw(b.marks[0], space);
     if (glm::distance(r.eye, carrier.pose.p) > 64.f)
         return;
-    if (stage != stages) {
-        r.draw(stage % 4 == 0 ? b.chutes : b.medical, space);
-        return;
-    }
     r.draw(b.base, space);
     vec3 center = tower + Yr * 2.37f;
     mat4 rotor = Y(t * 2.48f);

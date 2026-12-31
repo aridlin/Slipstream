@@ -10,7 +10,7 @@ void loadCheckpoint() {
         checkpointFile.clear();
         return;
     }
-    checkpointFile = (std::filesystem::path(logPath).parent_path() / "bko-v1.save").string();
+    checkpointFile = savefile::utf8(savefile::path(logPath).parent_path() / "bko-v1.save");
     if (!savedRun.read(checkpointFile))
         return;
     account = savedRun.account;
@@ -142,15 +142,61 @@ void verifyCheckpoint() {
             throw std::runtime_error(reason);
     };
     require(testing, "Checkpoint test requires offscreen mode");
-    auto dir = std::filesystem::path("work") / ("checkpoint-" + std::to_string(getpid()));
+    auto dir = savefile::path("work/checkpoint-Łódź-東京-" + std::to_string(savefile::processId()));
     require(std::filesystem::create_directories(dir), "Cannot create isolated checkpoint test directory");
-    logPath = (dir / "beacon.txt").string();
-    scorePath = (dir / "times.txt").string();
+    logPath = savefile::utf8(dir / "beacon.txt");
+    scorePath = savefile::utf8(dir / "times.txt");
     loadCheckpoint();
     require(!hud.hasSave, "Unexpected existing checkpoint");
+    require(savefile::path(checkpointFile) == dir / "bko-v1.save", "Profile path lost Unicode characters");
+    {
+        savefile::ProfileLock writer(checkpointFile);
+        require(writer && !savedRun.write(checkpointFile) && !savedRun.revision,
+                "Concurrent checkpoint writer acquired the profile lock");
+    }
+    // Real version 3/4 snapshots predate supply trials. A version 4 anchor
+    // and its current launch must both migrate without inventing a reward.
+    {
+        const char *legacy3 =
+            "SLIP-BKO 1 7 3275 0 3338801469\n"
+            "SLIP-RUN 3 19 0 1 11 0 0 0 0 0 0 0 0 0 3 3 0 0 0 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 "
+            "1234 4127967660\n";
+        const char *legacy4 =
+            "SLIP-BKO 1 7 3275 0 3338801469\n"
+            "SLIP-RUN 4 19 0 1 12 0 0 0 0 0 0 0 0 0 3 3 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 "
+            "1234 1 19 0 1 11 0 0 0 0 0 0 0 0 0 3 3 0 0 0 1 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 2 0 0 "
+            "361462853\n";
+        checkpoint::State state;
+        require(savefile::write(checkpointFile, legacy3, false) && state.read(checkpointFile) &&
+                    state.active && state.run.stage == 11 && state.run.tender == 1234 && !state.run.kit &&
+                    !state.anchored && state.encode(3) == legacy3,
+                "Version 3 migration changed a launch");
+        require(savefile::write(checkpointFile, legacy4, false) && state.read(checkpointFile) &&
+                    state.active && state.run.stage == 12 && state.anchored && state.anchor.stage == 11 &&
+                    !state.run.kit && !state.anchor.kit && state.encode(4) == legacy4,
+                "Version 4 migration changed a beacon");
+        state.run.kit = Run::KitCount - 1;
+        state.anchor.kit = Run::FirstTrial;
+        require(state.write(checkpointFile), "Failed to migrate a beacon with a trial reward");
+        checkpoint::State restored;
+        require(restored.read(checkpointFile) && restored.active && restored.anchored &&
+                    restored.encode() == state.encode() && restored.run.kit == Run::KitCount - 1 &&
+                    restored.anchor.kit == Run::FirstTrial && restored.account.balance == 3275,
+                "Trial rewards did not survive a checkpoint");
+        restored.aboard = true;
+        restored.run.offers.fill(-1);
+        require(!restored.valid(), "A trial continued into the supply hold");
+        restored.run.deliver(10, 10, 0);
+        require(!restored.run.kit && restored.valid() && restored.anchor.kit == Run::FirstTrial,
+                "Delivery removed the beacon trial or kept the active one");
+        restored.anchor.kit = Run::KitCount;
+        require(!restored.valid(), "Invalid trial in a beacon");
+        state.run.kit = Run::BloodPrice;
+        require(!state.valid(), "Immediate reward saved as a trial");
+    }
     // Fixture produced by the version 2 writer. Continue it, then save in the
     // new format without changing the displayed currency or grosz balance.
-    std::ofstream(checkpointFile, std::ios::binary)
+    std::ofstream(savefile::path(checkpointFile), std::ios::binary)
         << "SLIP-BKO 1 87 418 0 4144515155\n"
            "SLIP-RUN 2 4081411448 2 1 3 0 0 0 0 0 0 0 0 0 3 3 0 0 0 1 0 1 0 0 0 0 0 0 0 13 0 0 0 0 0 2 7 0 "
            "1906692518\n";
@@ -158,14 +204,17 @@ void verifyCheckpoint() {
     act(ContinueRun);
     require(mode == Mode::Running && game.run.stage == 3 && game.run.root == 0xf3456578u &&
                 game.run.tender == game.run.root && game.run.balance() == bank::price(game.run.root, 13, 7) &&
-                game.run.walletPLN() == 13 * bank::groszPerDollar + 7 && account.balance == 418,
+                game.run.walletPLN() == 13 * bank::groszPerDollar + 7 && account.balance == 418 &&
+                !game.run.kit,
             "Older run changed currency or funds");
+    auto stale = savedRun;
     saveCheckpoint();
+    require(!stale.write(checkpointFile) && stale.revision == 87, "Stale profile replaced a newer revision");
     loadCheckpoint();
     require(hud.hasSave && savedRun.revision == 88 && savedRun.run.tender == game.run.tender,
             "Older checkpoint migration failed");
     act(Home);
-    std::ofstream(scorePath) << "27 16.25\n";
+    std::ofstream(savefile::path(scorePath)) << "27 16.25\n";
     readProfile();
     begin(0xf3456578u, 2);
     act(Play);
@@ -225,9 +274,15 @@ void verifyCheckpoint() {
     arrive();
     reload(Mode::Supplies, 2);
     require(!game.run.loaded && game.run.scrap == 1, "Lost RPG state");
+    Run expected = game.run;
+    require(expected.takeSupply(1), "Second supply choice unavailable");
     act(Salvage);
     reload(Mode::Running, 3);
-    require(game.run.loaded && !game.run.scrap, "Supply duplicated or lost");
+    require(game.run.loaded == expected.loaded && game.run.scrap == expected.scrap &&
+                game.run.hearts == expected.hearts && game.run.shields == expected.shields &&
+                game.run.saves == expected.saves && game.run.lives == expected.lives &&
+                game.run.kit == expected.kit,
+            "Supply duplicated or lost");
     for (int stage = 3; stage <= stages; ++stage) {
         arrive();
         if (stage < stages) {
@@ -239,7 +294,7 @@ void verifyCheckpoint() {
             if (stage % interval == 0) {
                 require(savedRun.anchored && savedRun.anchor.stage == stage + 1, "Missing beacon");
                 int money = game.run.walletPLN(), total = account.balance, used = game.run.withdrawn;
-                int gear = game.run.upgrades;
+                int gear = game.run.upgrades, trial = game.run.kit;
                 arrive();
                 require(transact(bko::Deposit, 201) && transact(bko::Withdraw, 100), "Beacon transfers");
                 act(Depart);
@@ -260,8 +315,9 @@ void verifyCheckpoint() {
                 } else
                     keydown(SDLK_RETURN);
                 require(mode == Mode::Running && game.run.stage == stage + 1 && game.run.lives == 2 &&
-                            game.run.upgrades == gear && game.run.walletPLN() == money - 101 &&
-                            game.run.withdrawn == used + 100 && account.balance == total + 101,
+                            game.run.upgrades == gear && game.run.kit == trial &&
+                            game.run.walletPLN() == money - 101 && game.run.withdrawn == used + 100 &&
+                            account.balance == total + 101,
                         "Anchor duplicated money or gear");
                 game.run.lives = 0;
             }
@@ -274,7 +330,7 @@ void verifyCheckpoint() {
     game.floor = -1;
     game.p.y -= 50;
     physics();
-    require(!game.dead && (game.flags & Saved) && std::filesystem::exists(checkpointFile),
+    require(!game.dead && (game.flags & Saved) && std::filesystem::exists(savefile::path(checkpointFile)),
             "Automatic rescue cleared the save");
     act(Retry);
     game.run.saves = 0;
@@ -304,17 +360,16 @@ void verifyCheckpoint() {
     auto corrupt = valid;
     corrupt[13] = corrupt[13] == '9' ? '8' : '9';
     for (auto &data : {valid.substr(0, 20), unknown, corrupt, savedRun.encode(), std::string(2000, 'x')}) {
-        std::ofstream(checkpointFile, std::ios::binary) << data;
+        std::ofstream(savefile::path(checkpointFile), std::ios::binary) << data;
         loadCheckpoint();
         require(!hud.hasSave, "Accepted invalid checkpoint");
     }
-    std::filesystem::remove(checkpointFile);
+    require(savefile::remove(checkpointFile), "Could not remove test save");
     log = {};
     loadCheckpoint();
     verifyBank();
-    std::filesystem::remove(checkpointFile);
-    std::filesystem::remove(logPath);
-    std::filesystem::remove(scorePath);
-    std::filesystem::remove(dir);
+    require(savefile::remove(checkpointFile), "Could not remove test save");
+    require(savefile::remove(logPath) && savefile::remove(scorePath) && std::filesystem::remove(dir),
+            "Profile writes left temporary files or locks");
     std::cout << "Checkpoint restart, shop, supplies, final outcomes and corruption checks passed\n";
 }

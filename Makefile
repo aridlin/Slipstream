@@ -18,7 +18,7 @@ work/obj/render.o: assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/runner.o: assets/runner.bin
 work/obj/combat.o: src/pursuit.inc
 work/obj/flight.o: src/panel.inc src/climbing.inc
-work/obj/main.o: src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/atmtest.inc assets/Slipstream.png
+work/obj/main.o: src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
 work/obj/threats.o: src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
@@ -26,6 +26,8 @@ work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
 work/obj/ui.o: assets/mono.ttf assets/display.ttf
 work/combat: tests/combat.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
+work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/traversal: tests/traversal.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
@@ -45,7 +47,8 @@ work/campaign: tests/campaign.cpp work/obj/flight.o work/obj/combat.o work/obj/a
 work/pilot: tests/pilot.cpp work/obj/flight.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 .PHONY: test
-test: outputs/Slipstream work/check work/pilot work/score work/sfx work/campaign work/combat work/jobcheck work/telemetry work/traversal
+test: outputs/Slipstream work/check work/pilot work/score work/sfx work/campaign work/combat work/jobcheck work/telemetry work/traversal work/supplies
+	work/supplies
 	work/traversal
 	work/telemetry
 	work/jobcheck
@@ -63,6 +66,7 @@ test: outputs/Slipstream work/check work/pilot work/score work/sfx work/campaign
 	outputs/Slipstream --verify checkpoint
 	outputs/Slipstream --verify rewind
 	outputs/Slipstream --verify damage
+	outputs/Slipstream --verify supplies
 	outputs/Slipstream --verify atm
 	outputs/Slipstream --verify opening
 

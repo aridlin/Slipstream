@@ -85,6 +85,8 @@ void Game::collect(vec3 at, int amount) {
 }
 void Game::destroy(Enemy &e, bool inHand) {
     ++run.kills;
+    if (run.kit == Run::BlackBox)
+        pulseCD = 0;
     if (e.kind != Dart && e.kind != Gunship)
         ++run.drones;
     e.hp = 0;
@@ -92,8 +94,15 @@ void Game::destroy(Enemy &e, bool inHand) {
     flags |= Kill;
     explode(e.pos, e.kind == Gunship ? 2.75f : inHand ? .38f : e.kind == Hornet ? .74f : 1.04f);
     if (inHand) {
-        collect(grabPoint, 3);
+        collect(grabPoint, 3 + int(run.kit == Run::Leech));
         return;
+    }
+    if (run.kit == Run::Leech) {
+        lootAmount = 1;
+        if (run.salvage(1))
+            reloadFX = 1.1f;
+        lootPoint = e.pos;
+        lootFX = .42f;
     }
     // Engines break free with some lateral momentum, then descend through
     // the oncoming flight path. Cash never drops from a wreck.
@@ -241,7 +250,8 @@ void Game::detonate() {
     // Launching as a jump leaves the deck adds its rising impulse. An early
     // jump at the beginning of the draw will already be near its apex.
     const float boost = rising ? min(7.5f, velocity.y + 1.4f) * ease(takeoffFX / .045f) : 0;
-    velocity.y = max(velocity.y, 14.8f * sqrtf(power) + boost * power);
+    const float lift = 14.8f * sqrtf(power) + boost * power;
+    velocity.y = max(velocity.y, lift * (run.kit == Run::JumpCoil ? 1.25f : 1.f));
     speed = glm::length(vec2(velocity.x, velocity.z));
     hang = buffer = slideTime = 0;
     floor = -1;
@@ -260,7 +270,7 @@ void Game::missileTick(Input i) {
         if (floor >= 0 || mantle >= 0 || ride >= 0 || velocity.y <= 0)
             rocketJumpWindow = 0;
         else if (i.jump) {
-            velocity.y += 6.f * ease(rocketJumpWindow / .065f);
+            velocity.y += (run.kit == Run::JumpCoil ? 7.5f : 6.f) * ease(rocketJumpWindow / .065f);
             buffer = rocketJumpWindow = 0;
             flags |= Boost;
         } else
@@ -532,7 +542,7 @@ void Game::combat(Input i) {
         flags |= Pulse;
         for (int k = 0; k < int(foes.size()); k++) {
             auto &e = foes[k];
-            if (e.hp && !e.mounted() && ride != k && glm::distance(p, e.pos) < 16) {
+            if (e.hp && !e.mounted() && ride != k && glm::distance(p, e.pos) < pulseRange()) {
                 if (e.kind == Gunship || e.kind == Kite || e.kind == Dart) {
                     e.hp -= 3;
                     e.hit = .12f;
@@ -578,7 +588,7 @@ void Game::combat(Input i) {
             if (weapon != 1) {
                 hitFX = .12f;
                 e.hit = .11f;
-                e.hp -= weapon == 3 ? 6 : depth < 14 ? 5 : 3;
+                e.hp -= (weapon == 3 ? 6 : depth < 14 ? 5 : 3) + int(run.kit == Run::SplitTip);
                 if (e.hp <= 0)
                     destroy(e);
             }
@@ -588,7 +598,8 @@ void Game::combat(Input i) {
             e.hit = .1f;
             hitFX = .12f;
             flags |= Contact;
-            if (--e.hp <= 0)
+            e.hp -= 1 + int(run.kit == Run::SplitTip);
+            if (e.hp <= 0)
                 destroy(e);
         }
     }

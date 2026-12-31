@@ -1,5 +1,5 @@
 #pragma once
-#include <epoxy/gl.h>
+#include "opengl.hpp"
 
 // Insert after the fragment shader's version directive. The vertex shader
 // supplies the untransformed position and normal as localP and localN.

@@ -1,6 +1,7 @@
 #include "sound.hpp"
 #include "telemetry.hpp"
 #include "checkpoint.hpp"
+#include "savefile.hpp"
 #include "bank.hpp"
 #include "rewind.hpp"
 #include <png.h>
@@ -12,6 +13,7 @@
 #include <iostream>
 #include <map>
 #include <random>
+#include <sstream>
 #include <stdexcept>
 
 INCLUDE_ASSET(iconPNG, "Slipstream.png");
@@ -77,8 +79,13 @@ struct App {
         testing = check;
         SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
         if (check) {
+#ifndef _WIN32
             SDL_setenv("SDL_VIDEODRIVER", "offscreen", 1);
             SDL_setenv("SDL_VIDEO_DRIVER", "offscreen", 1);
+#else
+            // A hidden WGL context exercises the same driver as normal play.
+            SDL_setenv("SDL_VIDEODRIVER", "windows", 1);
+#endif
             SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
             SDL_setenv("SDL_AUDIO_DRIVER", "dummy", 1);
         }
@@ -103,6 +110,7 @@ struct App {
         gl = SDL_GL_CreateContext(window);
         if (!gl)
             throw std::runtime_error(SDL_GetError());
+        loadOpenGL();
         std::cout << "SDL driver " << SDL_GetCurrentVideoDriver() << ", GL " << glGetString(GL_RENDERER)
                   << "\n";
         SDL_GL_SetSwapInterval(check ? 0 : 1);
@@ -115,14 +123,17 @@ struct App {
         }
         if (!check) {
             if (char *dir = SDL_GetPrefPath("Aridlin", story ? "Slipstream-story" : "Slipstream")) {
-                scorePath = std::string(dir) + "times-30.txt";
-                logPath = std::string(dir) + "beacon-v1.txt";
-                themePath = std::string(dir) + "theme.txt";
+                // SDL supplies UTF-8 with a trailing directory separator on every platform.
+                std::string prefs(dir);
                 SDL_free(dir);
+                scorePath = prefs + "times-30.txt";
+                logPath = prefs + "beacon-v1.txt";
+                themePath = prefs + "theme.txt";
                 loadTheme();
                 readProfile();
                 loadCheckpoint();
-            }
+            } else
+                std::cerr << "Profile folder unavailable: " << SDL_GetError() << "\n";
         }
         begin(seed, diff);
     }
@@ -132,6 +143,7 @@ struct App {
 #include "atmtest.inc"
 #include "rewindtest.inc"
 #include "damagetest.inc"
+#include "supplytest.inc"
     void interact() {
         if (game.mantle == game.boxCraft && game.atBox && !game.pulling &&
             !(game.run.completed & Run::Power)) {
@@ -146,11 +158,11 @@ struct App {
     }
     void readProfile() {
         Logbook saved;
-        if (std::ifstream(logPath) >> saved.parts >> saved.convoys >> saved.bestStage && saved.parts >= 0 &&
+        if (std::ifstream(savefile::path(logPath)) >> saved.parts >> saved.convoys >> saved.bestStage && saved.parts >= 0 &&
             saved.parts <= beaconParts && saved.bestStage >= 0 && saved.bestStage <= stages &&
             saved.convoys >= 0 && saved.convoys < 1000000000)
             log = saved;
-        std::ifstream scoresFile(scorePath);
+        std::ifstream scoresFile(savefile::path(scorePath));
         uint64_t id;
         float v;
         while (scoresFile >> id >> v)
@@ -196,11 +208,9 @@ struct App {
         telemetry.delivered(game);
         log = run.book;
         if (!logPath.empty()) {
-            std::string tmp = logPath + ".tmp";
-            std::ofstream out(tmp);
+            std::ostringstream out;
             out << log.parts << " " << log.convoys << " " << log.bestStage << "\n";
-            out.close();
-            if (!out || std::rename(tmp.c_str(), logPath.c_str()) != 0)
+            if (!out || !savefile::write(logPath, out.str()))
                 std::cerr << "Could not save beacon progress\n";
         }
         if (run.stage < stages) {
@@ -211,13 +221,11 @@ struct App {
         if (scores[key()] == 0 || scores[key()] > run.clock) {
             scores[key()] = run.clock;
             if (!scorePath.empty()) {
-                auto tmp = scorePath + ".tmp";
-                std::ofstream out(tmp);
+                std::ostringstream out;
                 for (auto [id, v] : scores)
                     if (v > 0)
                         out << id << " " << v << "\n";
-                out.close();
-                if (!out || std::rename(tmp.c_str(), scorePath.c_str()) != 0)
+                if (!out || !savefile::write(scorePath, out.str()))
                     std::cerr << "Could not save best time\n";
             }
         }
@@ -290,12 +298,15 @@ struct App {
             break;
         case Depart:
         case Heal:
-        case Salvage: {
+        case Salvage:
+        case Requisition: {
             if (mode != Mode::Shop && mode != Mode::Supplies)
                 break;
             Run r = game.run;
             if (mode == Mode::Supplies) {
-                r.supply(id == Heal);
+                if (!r.takeSupply(id == Depart ? r.suggestSupply() : id - Heal))
+                    break;
+                notes |= Purchase;
             }
             r.stage++;
             int attempt = game.attempt;
@@ -479,6 +490,8 @@ struct App {
                 act(Heal);
             else if (k == SDLK_2)
                 act(Salvage);
+            else if (k == SDLK_3)
+                act(Requisition);
             return;
         }
         if (k == SDLK_ESCAPE) {
@@ -651,7 +664,7 @@ struct App {
         if ((mode == Mode::Shop || mode == Mode::Supplies) &&
             (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
             telemetry.shop(delta);
-        if (mode == Mode::Shop)
+        if (mode == Mode::Shop || mode == Mode::Supplies)
             game.shopTime += delta;
         frameTime = delta;
         if (mode != Mode::Running)
@@ -767,7 +780,7 @@ struct App {
         check(0);
         click(right - 521, 53, PrevTheme);
         check(std::size(themes) - 1);
-        std::ofstream(themePath) << "INVALID\n";
+        std::ofstream(savefile::path(themePath)) << "INVALID\n";
         loadTheme();
         check(0);
         if (game.seed != seed || game.difficulty != difficulty || mode != Mode::Menu)
@@ -1036,7 +1049,7 @@ struct App {
         const bool fullReplay = SDL_getenv("SLIPSTREAM_RENDER_ALL") != nullptr;
         frameTime = fullReplay ? timestep : 48 * timestep;
         auto start = std::chrono::steady_clock::now();
-        std::ifstream file(record);
+        std::ifstream file(savefile::path(record));
         if (!file)
             throw std::runtime_error("Replay missing");
         while (file >> expected >> game.yaw >> game.pitch >> input.x >> input.f >> input.jump >> input.hold >>
@@ -1223,7 +1236,7 @@ struct App {
                 require(!game.dead, "Campaign pilot died");
             }
             require(game.won && log.bestStage == s, "Failed to board");
-            if (mode == Mode::Shop)
+            if (mode == Mode::Shop || mode == Mode::Supplies)
                 game.shopTime = .625f * s;
             frame("work/hold-" + std::to_string(s) + ".png");
             if (s == stages)
@@ -1242,7 +1255,7 @@ struct App {
                 keydown(SDLK_RETURN);
             } else {
                 require(mode == Mode::Supplies, "No supplies");
-                keydown(SDLK_1);
+                keydown(SDLK_RETURN);
             }
         }
         glFinish();
@@ -1275,6 +1288,10 @@ struct App {
 };
 int main(int argc, char **argv) {
     int result = 0;
+#ifdef _WIN32
+    SDL_SetMainReady();
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#endif
     try {
         App a;
         uint32_t seed = a.seeds();
@@ -1311,6 +1328,8 @@ int main(int argc, char **argv) {
             std::cout << "Rookfall ending reached Slipstream flight\n";
         } else if (record == "opening")
             a.verifyOpening();
+        else if (record == "supplies")
+            a.verifySupplies();
         else if (record == "damage")
             a.verifyDamage();
         else if (record == "rewind")
@@ -1340,6 +1359,10 @@ int main(int argc, char **argv) {
         }
     } catch (const std::exception &e) {
         std::cerr << "Slipstream: " << e.what() << "\n";
+#ifdef _WIN32
+        if (argc == 1)
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Slipstream", e.what(), nullptr);
+#endif
         result = 1;
     }
     SDL_Quit();

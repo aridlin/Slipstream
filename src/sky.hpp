@@ -1,5 +1,5 @@
 #pragma once
-#include <epoxy/gl.h>
+#include "opengl.hpp"
 #include <glm/glm.hpp>
 
 class Sky {

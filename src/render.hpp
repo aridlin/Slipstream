@@ -1,14 +1,12 @@
 #pragma once
+#include "embed.hpp"
 #include "flight.hpp"
 #include "sky.hpp"
 #include <cstdio>
 #include <glm/gtc/type_ptr.hpp>
 #include <string>
 
-#define INCLUDE_ASSET(NAME, FILE)                                                                            \
-    asm(".pushsection .rodata\n.balign 16\n" #NAME ":\n.incbin \"assets/" FILE "\"\n" #NAME                  \
-        "_end:\n.popsection\n");                                                                             \
-    extern "C" const unsigned char NAME[], NAME##_end[]
+#define INCLUDE_ASSET(NAME, FILE) SLIP_EMBED(NAME, "assets/" FILE)
 GLuint shader(const char *, const char *);
 GLuint greyTex(int, int, const unsigned char *, bool filter = false);
 struct Vertex {

@@ -165,6 +165,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     const auto key = [&](Settings::Bind id) { return settings.label(id); };
     auto weapons =
         key(Settings::Fire) + " FIRE   " + key(Settings::Pulse) + " EMP   " + key(Settings::Board) + " RIDE";
+    constexpr float cargoY = 300.f, cargoStep = 110.f;
+    float cargoX = 0;
+    std::array<int, 3> cargoIcons{-1, -1, -1};
     auto box = [&](float x, float y, float a, float b, unsigned col) {
         rect(x, y, a, b, black);
         rect(x + 2, y + 2, a - 4, b - 4, col);
@@ -347,17 +350,20 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         auto rowText = [&](float y, const std::string &line, float size = 17.f) {
             text(x, y, line, min(size, (w - 49) / (.61f * line.size())), black);
         };
-        rowText(197,
-                std::string(g.grade()) + "   " + timeText(g.elapsed) + "   CONTRACTS +" + c.money(c.earned));
-        std::string health = "HP " + two(c.hearts) + "/" + two(c.capacity);
-        std::string saved = "BEACON SAVED   /   STAGE " + two(c.stage + 1) + "   /   2 REWINDS";
-        rowText(228, c.beacon()
-                         ? saved + "   " + health
-                         : "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" + two(c.deposited) +
-                               "    " + health + "    REWINDS " + std::to_string(c.lives));
-        for (int j = 0; j < beaconParts; j++)
-            rect(x + j * (w - 48) / beaconParts, 243, (w - 48) / beaconParts - 2, 9,
-                 j < c.book.parts ? accent : black);
+        const std::string health = "HP " + two(c.hearts) + "/" + two(c.capacity);
+        std::string depart = end ? "NEW RUN" : "FLY ON   [ENTER]";
+        if (shop || end) {
+            rowText(197, std::string(g.grade()) + "   " + timeText(g.elapsed) + "   CONTRACTS +" +
+                             c.money(c.earned));
+            std::string saved = "BEACON SAVED   /   STAGE " + two(c.stage + 1) + "   /   2 REWINDS";
+            rowText(228, c.beacon() ? saved + "   " + health
+                                    : "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" +
+                                          two(c.deposited) + "    " + health + "    REWINDS " +
+                                          std::to_string(c.lives));
+            for (int j = 0; j < beaconParts; j++)
+                rect(x + j * (w - 48) / beaconParts, 243, (w - 48) / beaconParts - 2, 9,
+                     j < c.book.parts ? accent : black);
+        }
         auto option = [&](Action action, int k, float y, std::string title, std::string sub,
                           std::string price, bool enabled = true) {
             bool over = enabled && button(action, {x, y, w - 48, 92});
@@ -365,7 +371,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             rect(x, y, 38, 92, black);
             center(x + 19, y + 54, std::to_string(k), 21, white);
             auto fore = over ? reversed : black;
-            float pad = shop ? 122.f : 51.f;
+            constexpr float pad = 122.f;
             float priceSize = min(16.f, w * .032f);
             float priceX = right - 13 - .61f * price.size() * priceSize;
             float titleSize = min({37.f, w * .07f, (priceX - x - pad - 9) / (.49f * title.size())});
@@ -401,23 +407,102 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                        : "[R]  REROLL  " + (c.rerollCost() ? c.money(c.rerollCost()) : "FREE"),
                    min(16.f, actions * .064f), hover ? reversed : black);
         } else if (!end) {
-            if (c.beacon()) {
-                rowText(306, "The beacon locked onto your time machine.");
-                rowText(340, "If you fall, resume at stage " + two(c.stage + 1) + ".");
-            } else if (c.stage == 2) {
-                rowText(306, "A crate rattles. There's a note inside.");
-                rowText(340, "'They're sending drones. Load up.'");
-            } else {
-                rowText(306, "Next flight   /   " + two(c.stage + 1) + "   " + stageName(c.stage + 1));
-                rowText(340, c.sector() == 6 ? "No more beacons before the border."
-                             : c.leg() == 4  ? "Reach the beacon to refill both rewinds."
-                                             : "Next beacon at stage " + two(interval * c.sector()) + ".");
+            // The winged parcel is stamped above a tear-off ticket for each crate.
+            vec2 seal{right - 68, 122};
+            auto at = [&](float u, float v) { return seal + vec2(u, v); };
+            for (float side : {-1.f, 1.f})
+                for (int j = 0; j < 3; j++) {
+                    float tip = side * (68 - 10 * j), y = -14 + j * 10;
+                    quad(at(32 * side, y), at(tip, y), at(tip - 7 * side, y + 7), at(32 * side, y + 7),
+                         black);
+                }
+            quad(at(-27, -14), at(0, -28), at(27, -14), at(0, 0), black);
+            quad(at(-27, -11), at(-1, 3), at(-1, 31), at(-27, 17), black);
+            quad(at(1, 3), at(27, -11), at(27, 17), at(1, 31), black);
+            quad(at(-18, -19), at(-9, -23), at(18, -9), at(9, -5), accent);
+            quad(at(9, -2), at(18, -7), at(18, 8), at(9, 13), accent);
+
+            const std::string source = c.holdName();
+            text(x, 191, source, min(17.f, (right - x - 198) / (.61f * source.size())), black);
+            text(right - 184, 191, "PICK ONE TO DEPART", 17, black);
+            rect(x, 204, right - x, 32, black);
+            std::string inventory = health + "   ARMOUR " + two(c.shields) + "   SCRAP " + two(c.scrap) +
+                                    (c.loaded ? "   RPG READY" : "   RPG EMPTY");
+            center((x + right) * .5f, 226, inventory, min(16.f, (right - x - 14) / (.61f * inventory.size())),
+                   white);
+
+            const auto slots = c.supplyChoices();
+            const int pick = c.suggestSupply();
+            constexpr Action take[] = {Heal, Salvage, Requisition};
+            cargoX = x + 74;
+            for (int j = 0; j < 3; ++j) {
+                const auto &kit = Run::kits[slots[j]];
+                cargoIcons[j] = kit.icon;
+                const float y = cargoY + cargoStep * j - 50;
+                const bool hover = button(take[j], {x, y, right - x, 100});
+                const auto ink = hover ? reversed : black;
+                box(x, y, right - x, 100, hover ? accent : white);
+                rect(x, y, 34, 100, black);
+                if (pick == j)
+                    rect(x + 2, y + 2, 30, 96, accent);
+                center(x + 17, y + 58, std::to_string(j + 1), 23, pick == j ? reversed : white);
+                for (int d = 8; d < 96; d += 9)
+                    rect(x + 114, y + d, 2, 5, ink);
+                const float start = x + 127, span = right - start - 11;
+                const std::string title = kit.title, desc = kit.desc, tag = kit.tag;
+                const float tagWidth = .61f * 15 * tag.size() + 16;
+                float advance = 0;
+                for (unsigned char ch : title)
+                    if (ch < 127)
+                        advance += glyphs[0][ch].adv;
+                float size = min(36.f, (span - tagWidth - 8) * displaySize / max(1.f, advance));
+                text(start, y + 30 + .32f * size, title, size, ink, true);
+                rect(right - 11 - tagWidth, y + 17, tagWidth, 25, black);
+                center(right - 11 - tagWidth * .5f, y + 35, tag, 15, white);
+
+                // Keep body text at a readable strike on narrower screens.
+                const size_t columns = size_t(max(1.f, span / (.61f * 16)));
+                if (desc.size() <= columns)
+                    text(start, y + 76, desc, 16, ink);
+                else {
+                    size_t cut = desc.rfind(' ', columns);
+                    if (cut == std::string::npos)
+                        cut = columns;
+                    text(start, y + 65, desc.substr(0, cut), 16, ink);
+                    text(start, y + 86, desc.substr(cut + (desc[cut] == ' ')), 16, ink);
+                }
             }
-            option(Heal, 1, 377, c.hearts < c.capacity ? "Field dressing" : "Ablative plate",
-                   c.hearts < c.capacity ? "Restore one heart and depart" : "Block damage from the next hit",
-                   c.hearts < c.capacity ? "+1 HP" : "+1 AP");
-            option(Salvage, 2, 481, "Strip the crate", "Take two RPG scrap and depart", "+2 SC");
-            text(x, 612, "RPG SCRAP  " + two(c.scrap), 16, black);
+            text(x, 612, "RECOMMENDED   /   " + std::to_string(pick + 1), min(17.f, actions / 13), black);
+            depart = std::string("[ENTER]   ") + Run::kits[slots[pick]].title;
+
+            // Keep the receipt and flight briefing clear of the gyroscope and crates.
+            float len = min(475.f, a - 70);
+            auto caption = [&](float y, const std::string &line, unsigned colour) {
+                text(52, y, line, min(17.f, (len - 32) / (.61f * line.size())), colour);
+            };
+            rect(36, 37, len, 85, black);
+            caption(64,
+                    std::string(g.grade()) + "   " + timeText(g.elapsed) + "    CONTRACTS +" +
+                        c.money(c.earned),
+                    white);
+            caption(91,
+                    "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" + two(c.deposited) +
+                        "     REWINDS " + std::to_string(c.lives),
+                    white);
+            const float segment = (len - 32) / beaconParts;
+            for (int j = 0; j < beaconParts; ++j)
+                rect(52 + j * segment, 103, segment - 2, 7, j < c.book.parts ? legible : white,
+                     j < c.book.parts ? 1.f : .29f);
+            rect(36, 683, len, 81, black);
+            rect(36, 683, 6, 81, accent);
+            caption(712, "NEXT    /    " + two(c.stage + 1) + "    " + stageName(c.stage + 1), legible);
+            caption(744,
+                    c.beacon()        ? "Beacon saved. Both rewinds restored."
+                    : c.stage == 2    ? "'They're sending drones. Load up.'"
+                    : c.sector() == 6 ? "No more beacons before the border."
+                    : c.leg() == 4    ? "Reach the beacon to refill both rewinds."
+                                      : "Next beacon at stage " + two(interval * c.sector()) + ".",
+                    white);
         } else {
             rowText(325, "'You're out of Ukraine, Sova.'", 20);
             rowText(365, "You lift the Ytterbium out of the machine.", 19);
@@ -427,10 +512,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             text(x, 545, "INTERCEPTS     " + two(c.kills) + "     RIDES   " + two(c.rides), 17, black);
             text(x, 596, "CROSSINGS      " + two(c.book.convoys), 17, black);
         }
-        primary(x, 656, w - 48, end ? New : Depart,
-                end    ? "NEW RUN"
-                : shop ? "FLY ON   [ENTER]"
-                       : "STRIP CRATE   [ENTER]");
+        primary(x, 656, w - 48, end ? New : Depart, depart);
         if (shop) {
             float len = min(508.f, a - 66);
             rect(36, 703, len, 54, black);
@@ -799,7 +881,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     glDrawArrays(GL_TRIANGLES, 0, rows.size());
     glDisable(GL_BLEND);
     glBindVertexArray(0);
-    if (mode == Mode::Shop && !settings.open && !atm.open) {
+    if (mode == Mode::Supplies && !settings.open && !atm.open) {
+        for (int j = 0; j < 3; j++)
+            drawItemIcon(r, cargoIcons[j], cargoX, cargoY + j * cargoStep, 72);
+    } else if (mode == Mode::Shop && !settings.open && !atm.open) {
         float x = width - min(543.f, width * .475f) - 10;
         for (int j = 0; j < 3; j++)
             if (g.run.offers[j] >= 0)

@@ -25,7 +25,7 @@ void applySwitches() {
         telemetry.configure(s.sharing, s.playerId, themePath + ".balance");
 }
 void loadTheme() {
-    std::ifstream file(themePath);
+    std::ifstream file(savefile::path(themePath));
     std::string name, rgb, sky;
     file >> name >> rgb >> sky;
     // Legacy profiles wrote HALFTONE on every settings save, even when
@@ -46,16 +46,14 @@ void saveTheme() {
     syncSwitches();
     if (themePath.empty())
         return;
-    auto tmp = themePath + ".tmp";
     char rgb[8];
     std::snprintf(rgb, sizeof rgb, "%06X", world.theme().accent);
-    std::ofstream out(tmp);
+    std::ostringstream out;
     constexpr const char *skyModes[] = {"HORIZON", "SMOOTH", "PRINT"};
     static_assert(std::size(skyModes) == Sky::ModeCount);
     out << world.theme().name << ' ' << rgb << ' ' << skyModes[world.sky.mode] << '\n';
     hud.settings.write(out);
-    out.close();
-    if (!out || std::rename(tmp.c_str(), themePath.c_str()) != 0)
+    if (!out || !savefile::write(themePath, out.str()))
         std::cerr << "Could not save settings\n";
 }
 void runKey(SDL_Keycode k) {
@@ -356,7 +354,7 @@ void verifySettings() {
     require(world.sky.mode == Sky::Horizon);
     frame("work/horizon-sky.png");
     for (auto legacy : {"HALFTONE", "SMOOTH"}) {
-        std::ofstream(themePath) << world.theme().name << " 000000 " << legacy << '\n';
+        std::ofstream(savefile::path(themePath)) << world.theme().name << " 000000 " << legacy << '\n';
         loadTheme();
         require(world.sky.mode == (std::string(legacy) == "SMOOTH" ? Sky::Smooth : Sky::Horizon));
     }

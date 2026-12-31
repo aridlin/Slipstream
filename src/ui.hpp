@@ -26,6 +26,7 @@ enum Action {
     Depart,
     Heal,
     Salvage,
+    Requisition,
     ToggleMusic,
     PrevTheme,
     NextTheme,

@@ -1,4 +1,5 @@
 #pragma once
+#include "embed.hpp"
 #include <cstdint>
 #include <vector>
 
@@ -14,10 +15,7 @@ struct Span {
 #include "samples.inc"
 } // namespace packed
 
-#define STREAM(NAME, FILE)                                                                                   \
-    asm(".pushsection .rodata\n.balign 16\n" #NAME ":\n.incbin \"work/banks/" FILE "\"\n" #NAME              \
-        "_end:\n.popsection\n");                                                                             \
-    extern "C" const unsigned char NAME[], NAME##_end[]
+#define STREAM(NAME, FILE) SLIP_EMBED(NAME, "work/banks/" FILE)
 #define MESH_DATA(NAME, FILE)                                                                                \
     STREAM(NAME##_compressed, FILE);                                                                         \
     static const auto NAME##_raw = packed::expand(NAME##_compressed, NAME##_compressed_end);                 \

@@ -358,6 +358,8 @@ void Game::land(int id, float y) {
             flow = sat(flow + .35f);
             flags |= Perfect;
             perfects++;
+            if (run.kit == Run::Dynamo)
+                run.hearts = min(run.capacity, run.hearts + 1);
             perfectFX = .32f;
             if (flow > .99f && !extra) {
                 extra = true;
@@ -368,6 +370,11 @@ void Game::land(int id, float y) {
         }
         if (id > last) {
             chain++;
+            if (run.kit == Run::Afterburner && !extra) {
+                extra = true;
+                reserves++;
+                flags |= Boost;
+            }
             yb = sat(yb + ((flags & Perfect) || mantle >= 0 ? .50f : .25f));
             echoReady = run.stage > interval;
         } else

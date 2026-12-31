@@ -1,25 +1,45 @@
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#endif
 #include "telemetry.hpp"
 #include "flight.hpp"
+#include "savefile.hpp"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
-#include <cstdio>
 #include <deque>
 #include <fstream>
 #include <mutex>
 #include <sstream>
-#include <sys/random.h>
 #include <thread>
+#ifdef _WIN32
+#include <windows.h>
+#include <bcrypt.h>
+#ifndef SLIPSTREAM_TELEMETRY_TEST
+#include <winhttp.h>
+#endif
+#else
+#include <sys/random.h>
+#endif
 #ifdef SLIPSTREAM_TELEMETRY_TEST
 int telemetryTestPost(const std::string &body);
-#else
+#elif !defined(_WIN32)
 #include <curl/curl.h>
 #include <dlfcn.h>
 #endif
 
 std::string Telemetry::identity() {
     unsigned char bytes[16];
+#ifdef _WIN32
+    if (BCryptGenRandom(nullptr, bytes, sizeof bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+#else
     if (getrandom(bytes, sizeof bytes, GRND_NONBLOCK) != sizeof bytes)
+#endif
         return {};
     std::string id;
     for (unsigned char b : bytes) {
@@ -36,6 +56,11 @@ bool Telemetry::validId(const std::string &id) {
 namespace {
 using namespace std::chrono;
 constexpr char build[] = "0.4.0";
+#ifdef _WIN32
+constexpr char platform[] = "windows";
+#else
+constexpr char platform[] = "linux";
+#endif
 constexpr size_t capacity = 8;
 constexpr int expiry = 7 * 24 * 60 * 60;
 long long now() {
@@ -88,7 +113,9 @@ struct Packet {
     std::string json() const {
         std::string body = R"({"schema":1,"game":")";
         body += build;
-        body += R"(","platform":"linux","run":")" + run + "\"";
+        body += R"(","platform":")";
+        body += platform;
+        body += R"(","run":")" + run + "\"";
         if (!player.empty())
             body += ",\"player\":\"" + player + "\"";
         body += std::string(",\"outcome\":\"") + outcomes[outcome] + "\"";
@@ -132,6 +159,93 @@ struct Packet {
 #ifdef SLIPSTREAM_TELEMETRY_TEST
 struct Sender {
     int send(const std::string &body, const std::atomic_uint &, unsigned) { return telemetryTestPost(body); }
+};
+#elif defined(_WIN32)
+// A request can still own the body after the outbox is cancelled. WinHTTP
+// releases it with its final HANDLE_CLOSING callback. No callback ever
+// references the game or the user's consent settings.
+class Sender {
+    using Handle = std::unique_ptr<void, decltype(&WinHttpCloseHandle)>;
+    struct Transfer {
+        std::string body;
+        std::atomic<DWORD> completed{0};
+        explicit Transfer(const std::string &data) : body(data) {}
+        static void CALLBACK notify(HINTERNET, DWORD_PTR context, DWORD event, void *info, DWORD size) {
+            auto *t = reinterpret_cast<Transfer *>(context);
+            if (!t)
+                return;
+            if (event == WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING) {
+                delete t;
+                return;
+            }
+            if (event == WINHTTP_CALLBACK_STATUS_HANDLE_CREATED)
+                return;
+            if (event == WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE &&
+                (size != sizeof(DWORD) || !info || *static_cast<DWORD *>(info) != t->body.size()))
+                event = WINHTTP_CALLBACK_STATUS_REQUEST_ERROR;
+            t->completed.store(event);
+        }
+    };
+
+  public:
+    int send(const std::string &body, const std::atomic_uint &generation, unsigned expected) const {
+        if (body.size() > 32768 || generation.load() != expected)
+            return 0;
+        const auto deadline = steady_clock::now() + milliseconds(3300);
+        Handle session(WinHttpOpen(L"Slipstream", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+                                   WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC),
+                       WinHttpCloseHandle);
+        if (!session || !WinHttpSetTimeouts(session.get(), 1500, 1500, 1500, 1800))
+            return 0;
+        Handle connection(WinHttpConnect(session.get(), L"aridlin.pl", INTERNET_DEFAULT_HTTPS_PORT, 0),
+                          WinHttpCloseHandle);
+        if (!connection)
+            return 0;
+        Handle request(WinHttpOpenRequest(connection.get(), L"POST", L"/slipstream/telemetry/", nullptr,
+                                          WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                          WINHTTP_FLAG_SECURE),
+                       WinHttpCloseHandle);
+        DWORD disabled = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_REDIRECTS;
+        if (!request ||
+            !WinHttpSetOption(request.get(), WINHTTP_OPTION_DISABLE_FEATURE, &disabled, sizeof disabled))
+            return 0;
+        auto transfer = std::make_unique<Transfer>(body);
+        DWORD_PTR context = reinterpret_cast<DWORD_PTR>(transfer.get());
+        constexpr DWORD flags = WINHTTP_CALLBACK_FLAG_HANDLES | WINHTTP_CALLBACK_FLAG_REQUEST_ERROR |
+                                WINHTTP_CALLBACK_FLAG_SENDREQUEST_COMPLETE |
+                                WINHTTP_CALLBACK_FLAG_WRITE_COMPLETE |
+                                WINHTTP_CALLBACK_FLAG_HEADERS_AVAILABLE;
+        if (!WinHttpSetOption(request.get(), WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof context) ||
+            WinHttpSetStatusCallback(request.get(), Transfer::notify, flags, 0) ==
+                WINHTTP_INVALID_STATUS_CALLBACK)
+            return 0;
+        // Context ownership passes to WinHTTP only after successful registration.
+        auto *t = transfer.release();
+        auto wait = [&](DWORD event) {
+            while (generation.load() == expected && steady_clock::now() < deadline) {
+                if (DWORD result = t->completed.exchange(0))
+                    return result == event;
+                std::this_thread::sleep_for(milliseconds(10));
+            }
+            return false;
+        };
+        // Establish TLS first and recheck consent before writing the payload.
+        DWORD n = static_cast<DWORD>(body.size());
+        if (generation.load() != expected ||
+            !WinHttpSendRequest(request.get(), L"Content-Type: application/json\r\n", DWORD(-1),
+                                WINHTTP_NO_REQUEST_DATA, 0, n, context) ||
+            !wait(WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE) ||
+            !WinHttpWriteData(request.get(), t->body.data(), n, nullptr) ||
+            !wait(WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE) ||
+            !WinHttpReceiveResponse(request.get(), nullptr) ||
+            !wait(WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE))
+            return 0;
+        DWORD status = 0, size = sizeof status;
+        if (!WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                 WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX))
+            return 0;
+        return int(status);
+    }
 };
 #else
 // The portable build runs without libcurl too. Resolve the distro's TLS
@@ -212,8 +326,8 @@ struct Outbox {
     std::thread worker;
 
     Outbox(const std::string &file, const std::string &player) : path(file) {
-        std::ifstream saved(path, std::ios::ate);
-        if (saved) {
+        // Close before the worker can atomically replace the file on Windows.
+        if (std::ifstream saved(savefile::path(path), std::ios::binary | std::ios::ate); saved) {
             dirty = true;
             if (saved.tellg() <= 16384) {
                 saved.seekg(0);
@@ -249,8 +363,8 @@ struct Outbox {
         wake.notify_one();
     }
     static void erase(const std::string &file) {
-        std::remove(file.c_str());
-        std::remove((file + ".tmp").c_str());
+        savefile::remove(file);
+        savefile::remove(file + ".tmp");
     }
     void clear() {
         std::lock_guard lock(mutex);
@@ -264,13 +378,11 @@ struct Outbox {
         dirty = false;
         if (pending.empty())
             return erase(path);
-        auto tmp = path + ".tmp";
-        std::ofstream out(tmp);
+        std::ostringstream out;
         for (auto &p : pending)
             p.write(out);
-        out.close();
-        if (!out || std::rename(tmp.c_str(), path.c_str()) != 0)
-            std::remove(tmp.c_str());
+        if (out)
+            savefile::write(path, out.str(), false); // Atomic replacement, no forced disk flush.
     }
     void loop() {
         std::unique_ptr<Sender> sender;
