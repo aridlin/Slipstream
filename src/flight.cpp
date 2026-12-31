@@ -740,7 +740,7 @@ void Game::reelHarpoon(bool launch) {
         }
     }
     // A very low wreck must not tow the runner through the failure line.
-    goal.y = max(goal.y, fleet[last].pose.p.y - 8.5f);
+    goal.y = max(goal.y, localDeckY() - 8.5f);
     const vec3 delta = goal - p;
     const float distance = glm::length(delta);
     const bool ready = harpoonTarget < 0 || !foes[harpoonTarget].mountable() || inReach(foes[harpoonTarget]);
@@ -778,6 +778,10 @@ void Game::reelHarpoon(bool launch) {
     speed = glm::length(vec2(velocity.x, velocity.z));
 }
 void Game::tick(Input i) {
+    moveRunner(i);
+    checkFall();
+}
+void Game::moveRunner(Input i) {
     if (harpoonFX && (floor >= 0 || ride >= 0 || mantle >= 0 || won || dead || harpoonFX <= harpoonTail))
         releaseHarpoon();
     if (harpoonFX > harpoonTail) {
@@ -1053,18 +1057,42 @@ void Game::tick(Input i) {
     if (end.style == 5 && end.wreck < 0 && mantle < 0 && insideHold(here) && !lockout()) {
         won = true;
         last = int(fleet.size()) - 1;
+    }
+}
+
+// 'last' is the furthest completed row, even when skipping decks, doubling
+// back or switching lanes. Only horizontal distance picks the local deck so
+// the reference cannot change just because the runner is losing altitude.
+float Game::localDeckY() const {
+    float distance = 1e30f, height = fleet.back().pose.p.y;
+    for (const auto &d : fleet) {
+        if (d.wreck >= 0)
+            continue;
+        const vec2 gap(d.pose.p.x - p.x, d.pose.p.z - p.z);
+        const float sq = glm::dot(gap, gap);
+        if (sq < distance) {
+            distance = sq;
+            height = d.pose.p.y;
+        }
+    }
+    return height;
+}
+
+void Game::checkFall() {
+    if (dead || won)
+        return;
+    // Flying past the nose is recoverable. Only a drop below the formation
+    // counts, including when turning back for a missed cargo ramp.
+    const float depth = localDeckY() - p.y;
+    if (floor >= 0 || mantle >= 0 || ride >= 0 || depth <= 10.f) {
+        fallGrace = 0;
         return;
     }
-    // Give a missed transfer one last playable beat. This is measured in
-    // simulation time, so Time Slip also buys a moment to line up a rescue.
-    const float depth = fleet[last].pose.p.y - p.y;
-    if (depth <= 10.f || floor >= 0 || mantle >= 0)
-        fallGrace = 0;
-    else {
-        fallGrace = fallGrace > 0 ? max(0.f, fallGrace - dt) : fallWindow;
-        if (!fallGrace || depth > 22.f)
-            dead = true;
-    }
-    if (here.z < (end.style == 5 ? nose - 2.f : -18.f))
+    // Suspend, never refresh, the remaining simulation-time window during
+    // a committed double tap, a live cable or a climb back out of the drop.
+    if (airburstQueued || harpoonFX > harpoonTail || velocity.y > 0)
+        return;
+    fallGrace = fallGrace > 0 ? max(0.f, fallGrace - timestep) : fallWindow;
+    if (!fallGrace || depth > 22.f)
         dead = true;
 }

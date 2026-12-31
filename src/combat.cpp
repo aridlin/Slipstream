@@ -314,9 +314,9 @@ void Game::detonate(bool manual, Input input) {
     const float boost = rising ? min(7.5f, velocity.y + 1.4f) * ease(takeoffFX / .045f) : 0;
     float lift = 14.8f * sqrtf(power) + boost * power;
     if (quick) {
-        // At 23 m/s², clear the old deck by five metres even from the end
+        // At 23 m/s², clear the local deck by five metres even from the end
         // of the fall window. No teleport or automatic steering to a target.
-        const float depth = max(0.f, fleet[last].pose.p.y - p.y);
+        const float depth = max(0.f, localDeckY() - p.y);
         lift = max(18.5f + boost, sqrtf(46.f * (depth + 5.f)));
     }
     velocity.y = max(velocity.y, lift * (run.kit == Run::JumpCoil ? 1.25f : 1.f));
@@ -886,10 +886,12 @@ void Game::step(Input i) {
             part.catchWindow = max(0.f, part.catchWindow - timestep);
     }
     const int oldLast = last, oldKills = run.kills;
-    tick(i);
+    moveRunner(i);
     rescueFX = max(0.f, rescueFX - timestep);
     if (!won && !dead)
         combat(i);
+    // A catch, board or burst on the last playable tick must resolve first.
+    checkFall();
     if (dead && run.saves && run.hearts > 0) {
         run.saves--;
         dead = false;
@@ -897,8 +899,10 @@ void Game::step(Input i) {
         int j = last;
         while (j > 0 && fleet[j].wreck >= 0)
             j--;
-        if (fleet[j].wreck >= 0)
-            j = min(last + 1, int(fleet.size()) - 1);
+        // If every previous deck was destroyed, skip the entire wreck line.
+        // The final carrier cannot be wrecked.
+        while (j + 1 < int(fleet.size()) && fleet[j].wreck >= 0)
+            ++j;
         auto &plane = fleet[j];
         floor = j;
         mantle = ride = -1;
@@ -906,7 +910,9 @@ void Game::step(Input i) {
         hands = 0;
         grip = 0;
         land(j, 0);
-        p = plane.pose.world({0, roof(plane.hull(), 0, 0), 0});
+        // Place a carrier rescue on the open ramp, outside the delivery zone.
+        const float z = plane.style == 5 ? 6.f : 0.f;
+        p = plane.pose.world({0, roof(plane.hull(), 0, z), z});
         velocity = carry = {};
         yaw = plane.pose.yaw;
         pitch = -.25f;

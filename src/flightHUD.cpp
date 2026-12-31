@@ -388,7 +388,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     } else if (g.recoveryFX>0) {
         ribbon(cx,481,"BLAST LIFT",true);
     } else if (g.floor<0 && g.ride<0 && g.mantle<0 && g.velocity.y<-6 &&
-               g.p.y < g.fleet[g.last].pose.p.y-3 && !g.dead) {
+               g.p.y < g.localDeckY()-3 && !g.dead) {
         if(c.airburst && (live || c.loaded)) ribbon(cx,481,rocketKey+(live?"   DETONATE":"  "+rocketKey+"    /    BLAST LIFT"),true);
         else if(c.rotary && (c.scrap||c.belt)) ribbon(cx,481,"AIM DOWN   /   "+key(Settings::Board)+"   MINIGUN LIFT",true);
     }

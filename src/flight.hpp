@@ -355,6 +355,9 @@ struct Game {
     void generate(uint32_t s, int mode);
     void retry();
     void tick(Input i);
+    void moveRunner(Input i);
+    float localDeckY() const;
+    void checkFall();
     void contacts(vec3 from, Input i = {});
     void attach(int id, vec3 a, vec3 b, vec3 edge);
     void land(int id, float y);

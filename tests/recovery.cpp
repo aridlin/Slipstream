@@ -184,6 +184,122 @@ Enemy &place(Game &g, int kind, float distance, float offset = 0) {
     return e;
 }
 
+void localFalls() {
+    // Both descending routes drop more than ten metres from the high
+    // sling to the sixth deck. Approach from above without touching 4 or 5.
+    for (int leg : {13, 21}) {
+        Game g = stage(false);
+        auto run = g.run;
+        run.stage = leg;
+        g.stage(run, 0);
+        g.trigger = 99;
+        g.last = 3;
+        g.floor = -1;
+        g.p = g.fleet[6].pose.p + vec3(0, .3f, 0);
+        g.velocity.y = -1;
+        g.fallGrace = timestep;
+        assert(g.fleet[3].pose.p.y - g.p.y > 10.f);
+        g.step({});
+        assert(!g.dead && !g.fallGrace && g.last == 3 && g.floor < 0);
+        for (int i = 0; i < 50 && g.floor < 0; ++i)
+            g.step({});
+        assert(g.floor == 6 && !g.dead);
+    }
+
+    // Clear the carrier nose still rising, then really fall out of reach.
+    Game g = stage(false);
+    g.floor = -1;
+    g.p = g.fleet.back().pose.world({0, 5, -36});
+    g.velocity.y = 5;
+    g.step({});
+    assert(!g.dead && !g.won && !g.fallGrace);
+    for (int i = 0; i < 400 && !g.dead; ++i)
+        g.step({});
+    assert(g.dead && g.run.hearts > 0);
+
+    // An ordinary glide below the line still uses exactly one grace window.
+    auto drop = falling(false, 0);
+    Input glide;
+    glide.hold = true;
+    drop.p.y -= 2;
+    drop.step(glide);
+    assert(drop.fallGrace == Game::fallWindow);
+    for (int i = 1; i * timestep < Game::fallWindow; ++i)
+        drop.step(glide);
+    assert(!drop.dead);
+    drop.step(glide);
+    assert(drop.dead);
+}
+
+void lastTickRescue() {
+    // An uncommitted single tap cannot stall the clock. The second tap on
+    // its last tick must finish even as the draw takes us below 22 m.
+    Game burst = falling(true, 0);
+    burst.p.y -= 11.6f;
+    burst.fallGrace = 1.5f * timestep;
+    burst.step(press());
+    auto single = burst;
+    single.step({});
+    assert(single.dead && single.run.loaded);
+    burst.step(press());
+    assert(!burst.dead && burst.airburstQueued);
+    for (int i = 0; i < 10 && burst.airburstQueued; ++i)
+        burst.step({});
+    assert(!burst.dead && burst.recoveryFX && !burst.run.loaded && burst.velocity.y > 30);
+    assert(burst.localDeckY() - burst.p.y > 22);
+    for (int i = 0; i < 120; ++i)
+        burst.step({});
+    assert(!burst.dead && !burst.fallGrace);
+
+    Game hook = armed(Harpoon);
+    hook.floor = -1;
+    hook.p += vec3(24, -16, 0);
+    hook.fallGrace = timestep;
+    auto &target = place(hook, Hornet, 24);
+    target.start.y = target.pos.y += 15;
+    hook.pitch = atan2f(15, 24);
+    Input fire;
+    fire.fire = true;
+    hook.step(fire);
+    assert(!hook.dead && hook.harpoonFX > Game::harpoonTail);
+    for (int i = 0; i < 65; ++i)
+        hook.step(fire);
+    assert(!hook.dead && !hook.fallGrace);
+
+    // A buffered board wins on the last tick. Without it, a direct hit
+    // still breaches the suit and may not consume a fall rescue.
+    Game board = armed(Riveter);
+    board.floor = -1;
+    board.p += vec3(24, -14, 0);
+    board.run.hearts = board.run.saves = 1;
+    board.fallGrace = timestep;
+    board.spawn(Dart, 1, 2)->pos = board.p + vec3(0, .8f, -.8f);
+    auto hit = board;
+    Input use;
+    use.board = true;
+    board.step(use);
+    assert(board.onMissile() && !board.dead && !board.fallGrace && board.run.saves == 1);
+    hit.step({});
+    assert(hit.dead && !hit.run.hearts && hit.run.saves == 1);
+}
+
+void wreckRescue() {
+    for (bool carrier : {false, true}) {
+        Game g = stage(false);
+        const int next = carrier ? int(g.fleet.size()) - 1 : 3;
+        for (int i = 0; i < next; ++i)
+            g.wreckCraft(i);
+        g.run.saves = 1;
+        g.floor = -1;
+        g.p.y = -50;
+        g.velocity = {};
+        g.step({});
+        assert(!g.dead && !g.run.saves && g.floor == next && g.fleet[next].wreck < 0);
+        g.step({});
+        assert(!g.won && !g.dead && g.floor == next);
+    }
+}
+
 void weapons() {
     Input shoot;
     shoot.fire = true;
@@ -537,6 +653,9 @@ int main() {
     proximity();
     timedBurst();
     lastChance();
+    localFalls();
+    lastTickRescue();
+    wreckRescue();
     steer();
     weapons();
     harpoon();
@@ -544,5 +663,5 @@ int main() {
     saveTransfer();
     styleScore();
     styleMeter();
-    puts("Impact-only RPG, proximity, manual airburst, recovery, new weapons, dual fire and style meter passed");
+    puts("RPG, local fall checks, last-tick recovery, wreck rescue, weapons, dual fire and style meter passed");
 }
