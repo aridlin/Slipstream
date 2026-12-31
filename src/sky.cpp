@@ -352,7 +352,7 @@ void main(){
 
 GLuint compile(GLenum type, const char *text) {
     GLuint result = glCreateShader(type);
-    glShaderSource(result, 1, &text, nullptr);
+    setShaderSource(result, text);
     glCompileShader(result);
     GLint ok = 0;
     glGetShaderiv(result, GL_COMPILE_STATUS, &ok);

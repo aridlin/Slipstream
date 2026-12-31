@@ -53,3 +53,7 @@ https://freesound.org/people/Rudmer_Rotteveel/sounds/336009/
 boom.pcm
 Distant Explosion by VanEngelen
 https://freesound.org/people/VanEngelen/sounds/784660/
+
+Wood Creak Single V7 by Rudmer_Rotteveel (CC0), 22 February 2020.
+https://freesound.org/people/Rudmer_Rotteveel/sounds/506662/
+Converted to mono 32 kHz for the floorboard in Sova’s room.

@@ -1,46 +1,48 @@
 // The cargo hold is the set's moving origin. Cut on the hand closing,
 // the visor turn and the take-off step. Both cameras sample one performance.
 namespace {
+// Blender's evaluated deck action, including heel roll, poles and wrists.
+// The same samples drive both the close-up and the wide camera.
+struct Performance {
+    vec3 node[20]{};
+    explicit Performance(float t) {
+        constexpr int stride = 20 * 3;
+        static const auto frames = [] {
+            std::array<int16_t, 771 * stride> raw;
+            if (sovaMotion_end - sovaMotion != sizeof raw)
+                throw std::runtime_error("Invalid deck performance");
+            std::memcpy(raw.data(), sovaMotion, sizeof raw);
+            return raw;
+        }();
+        float k = clamp(t * 60, 0.f, 769.999f);
+        int start = int(k) * stride;
+        for (int i = 0; i < 20; i++)
+            for (int axis = 0; axis < 3; axis++) {
+                int m = start + i * 3 + axis;
+                node[i][axis] = std::lerp(float(frames[m]), float(frames[m + stride]), k - int(k)) * .001f;
+            }
+    }
+};
 struct Departure {
-    float t, h, reach, latch, secure, turn, run, phase, fly, landing, spring;
+    Performance pose;
+    float t, h, reach, latch, secure, fly, landing;
     vec3 root, chest, hips, prop;
-    float heading;
     mat4 body;
     Craft ship;
     mat4 deck;
-    explicit Departure(float seconds) : t(seconds) {
+    explicit Departure(float seconds) : pose(seconds), t(seconds) {
         auto beat = [&](float a, float b) { return ease((t - a) / (b - a)); };
-        // The rotor, loose papers, and turbine blades rewind together as
-        // the seal breaks. Sova's grip continues forward in his own time.
         h = t - 1.19f * beat(4.05f, 4.92f);
-        reach = beat(2.93f, 3.83f);
+        reach = beat(2.94f, 3.825f);
         latch = beat(3.75f, 4.02f);
-        secure = beat(4.21f, 5.51f);
-        turn = beat(6.26f, 7.19f);
-        run = beat(7.05f, 7.65f);
-        float d = max(0.f, t - 7.05f);
-        float distance = (d < .60f ? d * d / .12f : (d - .30f) * 10.f) * .58f;
-        distance = min(11.02f, distance);
-        phase = distance * (tau / 2.755f);
+        secure = beat(4.10f, 5.47f);
         fly = sat((t - 9.25f) / 2.30f);
-        float impact = max(0.f, t - 11.55f);
-        landing = beat(11.50f, 11.70f) * (1 - beat(11.76f, 12.58f));
-        spring = beat(8.99f, 9.12f) * (1 - beat(9.12f, 9.29f));
-        float scuff = run * (1 - ease(fly / .13f));
-        float breath = .008f * sinf(t * 3.48f);
-        float settle = .035f * sinf(impact * 19) * expf(-impact * 7);
-        float load = .075f * reach - .055f * secure + .10f * beat(6.01f, 6.54f) * (1 - turn);
-        hips = {.035f * sinf(phase) * scuff,
-                .925f - load - .14f * spring - .353f * landing + .042f * scuff * cosf(2 * phase) + settle,
-                .08f * landing};
-        float tilt = .15f * (reach - secure) + .17f * scuff + .40f * landing + .11f * spring +
-                     .135f * sinf(fly * 3.141593f);
-        chest = hips + vec3(.025f * sinf(phase + .85f) * scuff, .472f + breath - .17f * tilt, -.036f - tilt);
-        root = {-.07f, .091f, 1.08f + distance};
-        root.y += fly * (11.7f - 19.7f * fly);
-        root.z += 10.7f * fly;
-        heading = -3.141593f * (turn - ease((fly - .16f) / .8f));
-        body = T(root) * Y(heading);
+        landing = beat(11.52f, 11.715f) * (1 - beat(11.79f, 12.34f));
+        root = pose.node[0];
+        hips = pose.node[1];
+        chest = pose.node[2];
+        prop = pose.node[4];
+        body = T(root) * Y(pose.node[5].x);
         ship.style = 5;
         ship.pose.rot =
             mat3(X(.032f * sinf(h * .73f)) * Z(.13f * sinf(.85f * h + .3f) * (1 - beat(7.f, 9.f))));
@@ -48,10 +50,6 @@ struct Departure {
         vec3 stand{-0.07f, -7.909f, 22.80f};
         float bank = (.12f * sinf(1.48f * h)) * (1 - ease(fly));
         deck = T(stand) * Z(bank) * T({0, 0, -4.85f});
-        vec3 fixed{.281f, 1.356f, -.41f};
-        prop = glm::mix(fixed, chest + vec3(.113f, -.139f, -.175f), secure);
-        prop.y += .243f * sinf(3.141593f * secure) +
-                  .025f * sinf((t - 5.51f) * 21.f) * beat(5.48f, 5.6f) * (1 - beat(5.6f, 6.1f));
     }
 
     void camera(Renderer &r, mat4 &orientation, float &fov) const {
@@ -76,17 +74,25 @@ struct Departure {
             focus = at(glm::mix(prop, chest + vec3(0, .12f, 0), ease(u)));
             fov = 41;
             roll = .112f * sinf(6.28f * u);
-        } else if (t < 7.3f) {
-            float u = (t - 5.86f) / 1.44f;
-            eye = root + vec3(-.73f - u * .73f, .0f + 1.55f - .52f * u, -.85f + u * .98f);
-            focus = at(chest + vec3(0, .21f - .13f * u, -.03f));
-            fov = 31 + 26 * ease(u);
+        } else if (t < 7.24f) {
+            // Stay clear of his silhouette as his gaze leads the pivot.
+            float u = ease((t - 5.86f) / 1.38f);
+            eye = root + vec3(-1.06f - u * .51f, 1.58f - .53f * u, -.67f + .44f * u);
+            focus = at(chest + vec3(0, .15f - .12f * u, -.04f));
+            fov = 38 + 21 * u;
+        } else if (t < 7.88f) {
+            float u = (t - 7.24f) / .64f;
+            eye = root + vec3(-1.28f - .59f * u, .54f + .22f * u, 2.77f - .35f * u);
+            focus = root + vec3(0, .92f, .12f);
+            fov = 47;
+            roll = .029f - .06f * u;
         } else if (t < 9.25f) {
-            float u = (t - 7.3f) / 1.95f;
-            eye = root + vec3(-1.22f - 1.6f * u, .32f + 1.21f * u * u, 2.83f - 5.01f * ease(u));
-            focus = root + vec3(0, .925f, .27f);
-            fov = 52 + 9 * u;
-            roll = .11f * sinf(u * 4);
+            float u = (t - 7.88f) / 1.37f;
+            // Keep the entire contact patch in view through toe-off.
+            eye = root + vec3(-3.23f - .31f * u, .75f + .47f * u, .76f - 2.22f * u);
+            focus = root + vec3(0, .902f + .105f * ease((u - .79f) / .21f), .41f);
+            fov = 46 + 6 * ease(u);
+            roll = -.025f + .045f * u;
         } else if (t < 10.78f) {
             float u = (t - 9.25f) / 1.53f;
             eye = root + vec3(-7.3f - 6.7f * u, 2.1f + 1.6f * u, -.6f - 4.5f * u);
@@ -172,47 +178,26 @@ struct Departure {
         s.triangles.clear();
         s.harness(hips, chest);
         auto beat = [&](float a, float b) { return ease((t - a) / (b - a)); };
-        // Look first, let the shoulders follow, and keep the weight over
-        // the front shoe until the back heel is off the floor.
-        float glance = -1.24f * beat(5.68f, 6.08f) * (1 - turn);
-        float tilt = -.36f * (reach - secure) - .20f * landing - .14f * sinf(fly * 3.141593f);
-        mat3 look = mat3(Y(glance - .19f * (1 - turn)) * X(tilt) * Z(.059f * sinf(t * 3)));
-        vec3 head = chest + vec3(0, .224f, -.062f);
-        s.loft(bone(chest, head), {{0, .088f, .081f, web}, {.224f, .083f, .081f, black}});
+        vec3 attitude = pose.node[5];
+        mat3 look = mat3(Y(attitude.y) * X(attitude.z));
+        vec3 head = pose.node[3];
+        s.loft(bone(chest, head),
+               {{0, .088f, .081f, web}, {glm::distance(chest, head), .083f, .081f, black}});
         s.helm({head, look * right, look * up, look * forward});
         float airborne = sinf(3.141593f * fly);
-        float moving = run * (1 - ease(fly / .17f)), stride = moving * (1 - spring * .37f);
         for (float side : {-1.f, 1.f}) {
-            // During stance the ankle moves backwards at deck speed.
-            // Swing is a separate cubic recovery arc with a lifted toe.
-            float u = fmodf(phase / tau + (side > 0 ? .5f : 0.f), 1.f);
-            float swing = sat((u - .29f) / .71f);
-            float lift = sinf(3.141593f * swing);
-            float z =
-                u < .29f ? (u - .145f) * 2.755f : .3995f - .799f * ease(swing) + .21f * sinf(swing * tau);
-            vec3 ankle{.133f * side, .093f + .309f * stride * lift, std::lerp(.107f * side, z, stride)};
-            ankle += vec3(.11f * side * airborne, (.24f + .115f * side) * airborne,
-                          (.23f - .302f * side) * airborne + .195f * side * landing);
-            s.leg(hips + right * (.101f * side), ankle, side, -lift * .69f * stride - .59f * airborne, up);
-            float beatArm = cosf(phase - .91f) * side * stride;
-            vec3 shoulder = chest + vec3(.204f * side, 0, .043f * beatArm);
-            vec3 wrist = shoulder + vec3(side * (.091f + .31f * airborne + .11f * landing),
-                                         -.418f + .204f * beatArm + .353f * airborne,
-                                         -.164f - .302f * beatArm + .11f * airborne - .124f * landing);
-            wrist += vec3(.067f * side, -.16f, .079f) * landing;
-            float close = 0;
-            if (side > 0) {
-                close = reach * (1 - beat(5.56f, 5.98f));
-                vec3 taking = prop + vec3(.084f, .014f, .111f);
-                taking.y += .107f * sinf(3.141593f * reach);
-                wrist = glm::mix(wrist, taking, close);
-            }
-            vec3 elbow = bend(shoulder, wrist, .32f, .31f, {side * .58f, -1, .78f});
+            const vec3 *p = pose.node + (side > 0 ? 13 : 6);
+            vec3 sole = p[3] - p[2];
+            float pitch = atan2f(sole.y, -sole.z);
+            s.leg(p[0], p[2], side, pitch, up, 0, &p[1]);
+            vec3 shoulder = p[4], elbow = p[5], wrist = p[6];
+            float close = side > 0 ? reach * (1 - beat(5.52f, 6.12f)) : 0;
             s.sleeve(shoulder, elbow, wrist, side);
             vec3 dir = unit(glm::mix(unit(wrist - elbow), vec3(-.57f, 0, -.82f), close));
             vec3 normal = unit(glm::mix(vec3(0, 1, 0), vec3(.82f, 0, -.57f), close));
             vec3 x = unit(glm::cross(dir, normal));
-            float curl = std::lerp(.68f - .54f * airborne, .1f + .88f * latch, close);
+            float curl = std::lerp(.68f - .54f * airborne - (side < 0 ? .58f * landing : 0.f),
+                                   .1f + .88f * latch, close);
             s.glove({wrist, x * side, glm::cross(x, dir), dir}, curl, .28f + .47f * airborne, side);
         }
         auto model = space * body;

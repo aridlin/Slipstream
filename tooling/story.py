@@ -1,11 +1,19 @@
-"""Build the separate Linux story edition from a local Rookfall 0.24.0 tree."""
+"""Generate the portable story edition or build its Linux executable from a local Rookfall 0.24.0 tree."""
 from pathlib import Path
 import subprocess as sp
 import sys
 import shlex
+import argparse
+import shutil
 
-root = Path(sys.argv[1]).resolve()
-out = Path(sys.argv[2]).resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--generate-only', action='store_true', help='emit sources for a native build')
+parser.add_argument('root', type=Path, help='original Rookfall project')
+parser.add_argument('out', type=Path, help='isolated output directory')
+args = parser.parse_args()
+root, out = args.root.resolve(), args.out.resolve()
+if root == out or root/'src' == out:
+    parser.error('Choose an output directory separate from the original sources')
 out.mkdir(parents=True, exist_ok=True)
 source = root / 'src'
 platform = (source / 'platform.hpp').read_text()
@@ -25,7 +33,6 @@ def patch(old, new):
 app = (source / 'app.cpp').read_text()
 app = edit(app, 'static void invoke(int id,bool dance=false){', r'''
 static constexpr int titleSlipstream=titleFocusCount;
-static bool storyLaunch=false;
 static bool flightUnlocked(){return profile.lifetime.victories>0;}
 static void invoke(int id,bool dance=false){''')
 app = edit(app, '  if(id==titleRoster){openRoster();break;}', r'''  if(id==titleSlipstream){
@@ -74,52 +81,99 @@ title = edit(title, 'wide?(uh-267)*.5f+83:uh-173;',
              'wide?(uh-267)*.5f+(flightUnlocked()?75:83):uh-173;')
 (out / 'title_menu.hpp').write_text(title)
 
+# Freeze simulation, score, menus and ordinary cue playback for the vignette.
+# The win is checkpointed exactly as before. Reloading it always resumes the
+# normal victory screen rather than repeatedly running the transition.
+app = edit(app, 'static float channelGain(VolumeChannel channel){return ',
+           '''static bool storyLaunch=false,blackSunActive=false,storyPreview=false;
+static std::atomic<float> storyGain{1.f};
+static float channelGain(VolumeChannel channel){return storyGain.load(std::memory_order_relaxed)*''')
+app = edit(app, ' bool playing=(screen==Screen::WhiteOffer',
+           ' bool playing=blackSunActive||(screen==Screen::WhiteOffer')
+app = edit(app, '#include "debug_console.hpp"', '#include "black_sun.hpp"\n#include "debug_console.hpp"')
+app = edit(app, 'static void render(){', '''#include "black_sun_art.hpp"
+static void render(){
+ if(blackSunActive){blackSun::paint();return;}''')
+app = edit(app, ' if(debugConsoleOpen||tickTrailer(dt))return;', '''
+ if(blackSunActive){blackSun::tick(dt);return;}
+ if(debugConsoleOpen||tickTrailer(dt))return;''')
+app = edit(app, '  if(g.mode==7){\n   if(inIncident())finishIncident(true);', '''
+  if(g.mode==7){
+   const bool crossover=blackSun::eligible(sandboxRun,coopActive,inIncident(),runWon,court.floor,runFinalFloor);
+   if(inIncident())finishIncident(true);''')
+app = edit(app, '   show(Screen::Victory,1);\n   victoryFanfarePending=true;', '''
+   if(crossover)blackSun::begin(false);
+   show(Screen::Victory,1);
+   victoryFanfarePending=true;''')
+app = edit(app,'static void inputKey(int k,bool down,bool repeat){','''static void inputKey(int k,bool down,bool repeat){
+ if(blackSunActive){if(down&&!repeat&&(k==4||k==5))blackSun::advance(k==5);return;}''')
+app = edit(app,' if(finger&&debugTouchInput(phase,p))return;', '''
+ if(blackSunActive){if(phase==2)blackSun::advance(false);return;}
+ if(finger&&debugTouchInput(phase,p))return;''')
+debug = (source/'debug_console.hpp').read_text()
+debug = edit(debug, ' const std::string_view command(debugInput);', '''
+ const std::string_view command(debugInput);
+ if(command=="aurelia"){
+  if(screen!=Screen::Title||trailerTake||irisDuration>0||onlineMatch()||coopActive){
+   debugStatus="START THIS PREVIEW FROM THE MAIN MENU";return;
+  }
+  debugConsoleOpen=false;blackSun::begin(true);return;
+ }''')
+debug = edit(debug, 'static bool sandboxChordKey(char letter,bool down,bool repeat){',
+             '''static bool sandboxChordKey(char letter,bool down,bool repeat){
+ if(blackSunActive)return false;''')
+(out/'debug_console.hpp').write_text(debug)
+android = (source/'android.hpp').read_text()
+android = edit(android,'if(debugConsoleOpen)sandboxChordKey(27,true,false);else if(screen==Screen::Title)requestQuit();',
+               'if(blackSunActive)blackSun::advance(true);else if(debugConsoleOpen)sandboxChordKey(27,true,false);else if(screen==Screen::Title)requestQuit();')
+android = edit(android,'  int key=AKeyEvent_getKeyCode(e);', '''  int key=AKeyEvent_getKeyCode(e);
+  if(blackSunActive){
+   if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN&&AKeyEvent_getRepeatCount(e)==0){
+    if(key==AKEYCODE_ESCAPE)blackSun::advance(true);
+    else if(key==AKEYCODE_ENTER||key==AKEYCODE_SPACE||key==AKEYCODE_NUMPAD_ENTER)blackSun::advance(false);
+   }
+   return 1;
+  }''')
+android = edit(android,'void android_main(android_app* app){','''extern "C" bool storyFlight(android_app*,bool,bool);
+void android_main(android_app* app){''')
+android = edit(android,'  bool presented=runFrame(elapsed);last=now;', '''
+  bool presented=runFrame(elapsed);last=now;
+  if(storyLaunch){
+   bool accepted=storyFlight(app,blackSunActive,storyPreview);
+   blackSun::reset();
+   if(!accepted)saveError=true;
+  }''')
+(out/'android.hpp').write_text(android)
+for path in (Path(__file__).parent/'rookfall').glob('*.hpp'):
+    shutil.copyfile(path, out/path.name)
+
 patch('int main(int argc,char** argv){', r'''
-#include <unistd.h>
-// The story unlock will supply this signal. The normal campaign and
-// first victory never set it. Both previews are explicitly requested.
-static bool storyEndingReady(bool signal, bool solo, bool victory, float clock) {
-    return signal && solo && victory && clock >= victoryResultsAt;
-}
-static void storyWipe(SDL_Window *window,float amount){
-    int w,h;
-    SDL_GL_GetDrawableSize(window,&w,&h);
-    glEnable(GL_SCISSOR_TEST);
-    glClearColor(.055f,.055f,.055f,1);
-    for(int i=0;i<32;++i){
-        float t=std::clamp(amount*1.35f-.35f*((i*13)%32)/31.f,0.f,1.f);
-        int width=std::lround(w*t*t*(3-2*t));
-        glScissor(i%2?w-width:0,i*h/32,width,(i+1)*h/32-i*h/32);
-        glClear(GL_COLOR_BUFFER_BIT);
-    }
-    glDisable(GL_SCISSOR_TEST);
-}
-static int enterFlight(bool check){
-    const auto path=std::filesystem::read_symlink("/proc/self/exe").parent_path()/"Slipstream";
-    if(check) execl(path.c_str(),"Slipstream","--verify","story",(char*)nullptr);
-    else execl(path.c_str(),"Slipstream","--from-rookfall",(char*)nullptr);
-    perror("Cannot start Slipstream alongside Rookfall");
-    return 1;
-}
+#include "story_launch.hpp"
 int main(int argc,char** argv){
+ const bool directPreview=argc==2 && !strcmp(argv[1],"--preview-ending");
  const bool verifyMenu=argc==2 && !strcmp(argv[1],"--verify-menu");
  const bool verifyEnding=argc==2 && !strcmp(argv[1],"--verify-handoff");
- const bool previewEnding=verifyEnding || (argc==2 && !strcmp(argv[1],"--preview-ending"));
- const bool storySignal=argc==2 && !strcmp(argv[1],"--story-ready");
- bool handoff=false;
- if(verifyMenu||verifyEnding){
+ const bool verifyArt=argc==2 && !strcmp(argv[1],"--verify-aurelia");
+ const bool verifyStory=verifyMenu||verifyEnding||verifyArt;
+ if(verifyStory){
+#ifndef _WIN32
     SDL_setenv("SDL_VIDEODRIVER","offscreen",1);
     SDL_setenv("SDL_VIDEO_DRIVER","offscreen",1);
+#endif
     SDL_setenv("SDL_AUDIODRIVER","dummy",1);
     SDL_setenv("SDL_AUDIO_DRIVER","dummy",1);
-    if(storyEndingReady(false,true,true,60) || storyEndingReady(true,false,true,60) ||
-       storyEndingReady(true,true,false,60) || storyEndingReady(true,true,true,0)) return 3;
  }
 ''')
 patch('SDL_GetPrefPath("aridlin","rookfall")','SDL_GetPrefPath("aridlin","rookfall-story")')
-patch(' loadDesktopPrefs();',' if(!verifyMenu&&!verifyEnding)loadDesktopPrefs();')
+patch(' loadDesktopPrefs();',' if(!verifyStory)loadDesktopPrefs();')
+patch(' Uint32 flags=SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;', '''
+ if(verifyStory){windowed.w=1440;windowed.h=810;}
+ Uint32 flags=SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
+ if(verifyStory)flags|=SDL_WINDOW_HIDDEN;''')
+patch('\n setDesktopMode(win,borderless,windowed);','\n if(!verifyStory)setDesktopMode(win,borderless,windowed);')
 patch(' setWindowIcon(win);',r'''
  setWindowIcon(win);
+ if(directPreview)return previewBlackSun(win);
  if(verifyMenu){
     // Exercise the real render list and both activation paths, without
     // opening the user's save, creating an account or starting Slipstream.
@@ -135,7 +189,7 @@ patch(' setWindowIcon(win);',r'''
     invoke(titleSlipstream);
     if(key().id>=0 || storyLaunch)return 11;
     recordRunResult(RunResult::Victory);
-    if(storyLaunch || storyEndingReady(false,true,true,60))return 12;
+    if(storyLaunch || blackSunActive)return 12;
     const auto saved=encodeProfile(profile,{});
     profile={};
     decodeProfile(saved,profile,savedRun);
@@ -171,48 +225,32 @@ patch(' setWindowIcon(win);',r'''
     puts("Rookfall story menu passed: locked, victory, profile reload, keyboard and mouse at three aspect ratios");
     SDL_Quit();return 0;
  }
- if(previewEnding){
-    // Run the real victory renderer without opening saves or network services.
+
+ if(verifyArt||verifyEnding){
     balance::excludedSession=true;
     int w,h;SDL_GL_GetDrawableSize(win,&w,&h);
     initGame();
     resizeGame(w,h);
-    screen=Screen::Victory;
-    for(int step=0; step<=186; step+=verifyEnding?6:1){
-        SDL_Event event;
-        while(SDL_PollEvent(&event))
-            if(event.type==SDL_QUIT || (event.type==SDL_KEYDOWN && event.key.keysym.sym==SDLK_ESCAPE)){
-                SDL_Quit();return 0;
-            }
-        screenAge=endingDuration()+step/60.f;
-        render();
-        float t=(victoryClock()-victoryResultsAt)/.45f;
-        if(t>0) storyWipe(win,t);
-        SDL_GL_SwapWindow(win);
-        if(!verifyEnding) SDL_Delay(16);
-    }
-    if(!storyEndingReady(true,true,screen==Screen::Victory,victoryClock())) return 4;
+    show(Screen::Title,1);
+    const int status=verifyBlackSun(verifyArt,w,h);
     SDL_Quit();
-    return enterFlight(verifyEnding);
+    if(status||verifyArt)return status;
+    return enterFlight(true);
  }
 ''')
 patch('  bool presented=runFrame(elapsed);last=now;',r'''
   bool presented=runFrame(elapsed);last=now;
-  const float storyTime=accessibilityMode?screenAge:victoryClock();
-  if(storyLaunch){handoff=true;running=false;}
-  else if(storyEndingReady(storySignal,!coopActive && !sandboxRun,screen==Screen::Victory,storyTime)){
-     float t=(storyTime-victoryResultsAt)/.45f;
-     storyWipe(win,t);presented=true;renderRequested=true;
-     if(t>=1.f){handoff=true;running=false;}
-  }
+  if(storyLaunch)running=false;
 ''')
 patch(' nativeServicesShutdown();SDL_Quit();return 0;',
-      ' nativeServicesShutdown();SDL_Quit();return handoff?enterFlight(false):0;')
+      ' nativeServicesShutdown();SDL_Quit();return storyLaunch?enterFlight(false):0;')
 (out / 'platform.hpp').write_text(platform)
 (out / 'app.cpp').write_text(app)
 for name,target in [('embed-soundtrack.py','soundtrack.S'),('embed-notices.py','third_party_notices.hpp')]:
     sp.run([sys.executable,'-B',str(root/'tools'/name),str(out/target)],check=True)
+if args.generate_only:
+    sys.exit(0)
 libs=shlex.split(sp.check_output(['pkg-config','--cflags','--libs','sdl2','glesv2','opusfile','opus'],text=True))
 sp.run(['c++','-std=c++17','-Os','-s','-DNDEBUG','-DROOK_EMBED_NOTICES','-ffunction-sections',
-        '-fdata-sections','-Wl,--gc-sections','-I'+str(root/'include'),'-I'+str(source),'-I'+str(out),
+        '-fdata-sections','-Wl,--gc-sections','-I'+str(out),'-I'+str(root/'include'),'-I'+str(source),
         str(out/'app.cpp'),str(out/'soundtrack.S'),*libs,'-pthread','-lm','-o',str(out/'Rookfall')],check=True)

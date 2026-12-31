@@ -36,6 +36,7 @@ PCM(wind, 2);
 }
 PCM(heli, 1);
 PCM(jet, 1);
+PCM(floorboard, 1);
 PCM(foot1, 1);
 PCM(foot2, 1);
 PCM(foot3, 1);
@@ -408,6 +409,20 @@ void Sound::enemies(const Game &game) {
         mixer->edit([&] { mixer->track(game); });
 }
 
+void Sound::floorCreak() {
+    if (mixer && !muted)
+        mixer->edit([&] { mixer->hit(floorboard, 1.8f, 1.f, .61f); });
+}
+void Sound::quietRoom() {
+    if (!mixer)
+        return;
+    mixer->edit([&] {
+        mixer->inGame = true;
+        mixer->windGoal = mixer->rotorGoal = mixer->jetGoal = 0;
+        for (auto &voice : mixer->threats)
+            voice.main.target = voice.layer.target = 0;
+    });
+}
 void Sound::step() {
     if (!mixer || muted || nextStep > 0)
         return;

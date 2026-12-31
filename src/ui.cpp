@@ -79,7 +79,9 @@ void HUD::init() {
     // while keeping the pixel-aligned body strikes on the base level.
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 2);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_NEAREST);
+#ifndef SLIP_GLES
     glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, -.5f);
+#endif
     glGenerateMipmap(GL_TEXTURE_2D);
     prog = shader(R"(#version 330 core
  layout(location=0)in vec2 pos;layout(location=1)in vec2 uv;layout(location=2)in vec4 color;
@@ -162,9 +164,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     mouseY = my * 810.f;
     float cx = width / 2, edge = width * .046f;
     const auto legible = legibleAccent(r.theme()), reversed = accentText(r.theme());
-    const auto key = [&](Settings::Bind id) { return settings.label(id); };
-    auto weapons =
-        key(Settings::Fire) + " FIRE   " + key(Settings::Pulse) + " EMP   " + key(Settings::Board) + " RIDE";
+    const bool touch = pad.enabled;
+    const auto key = [&](Settings::Bind id) { return touch ? pad.label(id) : settings.label(id); };
+    auto weapons = touch ? std::string("DRAG FIRE TO AIM   /   EMP STUNS DRONES   /   USE TO RIDE")
+                         : key(Settings::Fire) + " FIRE   " + key(Settings::Pulse) + " EMP   " +
+                               key(Settings::Board) + " RIDE";
     constexpr float cargoY = 300.f, cargoStep = 110.f;
     float cargoX = 0;
     std::array<int, 3> cargoIcons{-1, -1, -1};
@@ -200,14 +204,43 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         quad({x + 55, y + 9}, {x + 66, y + 9}, {x + 66, y + 28}, {x + 46, y + 28}, accent);
         text(x + 74, y + 24, std::string("THEME ") + themeName, 15, black);
     };
-    if (r.opening >= 0) {
+    if (r.ending >= 0) {
+        const float t = r.ending;
+        const char *line = t < 2.8f     ? "SOVA   /   You knew I'd make it."
+                           : t < 5.4f   ? "AURELIA   /   I do now. Put the Ytterbium in."
+                           : t < 7.9f   ? "SOVA   /   When am I sending you?"
+                           : t < 11.4f  ? "AURELIA   /   Just before you beat that game."
+                           : t < 13.45f ? "AURELIA   /   Hello again."
+                                        : "";
+        rect(0, 0, width, 58, black);
+        rect(0, 724, width, 86, black);
+        text(32, 38, "DESTINY    /    THE BLACK SUN ERA", 17, legible);
+        text(width - 164, 38, pad.enabled ? "TAP   SKIP" : "SPACE   SKIP", 16, white);
+        center(cx, 776, line, min(23.f, width / 34), white);
+        if (t > 10.9f && t < 11.9f)
+            rect(0, 0, width, 810, black, 1 - ease(abs(t - 11.4f) / .5f));
+        if (t > 15.9f)
+            rect(0, 0, width, 810, black, ease((t - 15.9f) / .57f));
+    } else if (r.room >= 0) {
+        float t = r.room;
+        if (t >= 5.96f) {
+            const char *line = t < 7.84f    ? "AURELIA   /   Hello again."
+                               : t < 10.77f ? "SOVA   /   I took an oath here. I serve Ukraine."
+                               : t < 14.19f ? "AURELIA   /   You were DESTINY's sleeper long before that."
+                                            : "AURELIA   /   I need you to steal the Ytterbium.";
+            rect(0, 724, width, 86, black, .94f);
+            center(cx, 776, line, min(23.f, width / 38.f), white);
+        }
+        if (t > 16.4f)
+            rect(0, 0, width, 810, black, ease((t - 16.4f) / .58f));
+    } else if (r.opening >= 0) {
         const float t = r.opening;
         float bars = 75 * (1 - ease((t - 11.78f) / 1.07f));
         rect(0, 0, width, bars, black);
         rect(0, 810 - bars, width, bars, black);
         if (t < 11.75f) {
             text(32, 45, "SOVA   /   00", 17, legible);
-            text(width - 164, 45, "SPACE   SKIP", 16, white);
+            text(width - 164, 45, pad.enabled ? "TAP   SKIP" : "SPACE   SKIP", 16, white);
             const char *line = t < 2.45f   ? "UKRAINE     /     WESTBOUND SUPPLY LINE"
                                : t < 5.86f ? "COMMAND   /   Sova. Put the Ytterbium back."
                                : t < 9.25f ? "COMMAND   /   That is our entire reserve."
@@ -235,14 +268,19 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         bool opts = button(OpenSettings, {sx, sy, 109, 37});
         box(sx, sy, 109, 37, opts ? accent : white);
         center(sx + 54, sy + 24, "SETTINGS", 16, opts ? reversed : black);
-        bool musicOver = button(ToggleMusic, {right - 304, 35, 70, 37});
-        box(right - 304, 35, 70, 37, musicOver ? accent : white);
-        center(right - 269, 59, quiet ? "B OFF" : "MUSIC", 15, musicOver ? reversed : black);
+        const float musicWidth = touch ? 96 : 70;
+        bool musicOver = button(ToggleMusic, {right - 304, 35, musicWidth, 37});
+        box(right - 304, 35, musicWidth, 37, musicOver ? accent : white);
+        center(right - 304 + musicWidth * .5f, 59, quiet ? (touch ? "MUSIC OFF" : "B OFF") : "MUSIC", 15,
+               musicOver ? reversed : black);
         for (int i = 0; i < 3; i++) {
-            float x = right - 226 + 78 * i;
-            bool over = button(i == 0 ? Mute : i == 1 ? Full : Quit, {x, 35, 70, 37});
-            box(x, 35, 70, 37, over ? accent : white);
-            center(x + 35, 59,
+            if (touch && i == 1)
+                continue;
+            const float size = touch ? 96.f : 70.f;
+            float x = touch ? right - 200 + 52 * i : right - 226 + 78 * i;
+            bool over = button(i == 0 ? Mute : i == 1 ? Full : Quit, {x, 35, size, 37});
+            box(x, 35, size, 37, over ? accent : white);
+            center(x + size * .5f, 59,
                    i == 0   ? (mute ? "UNMUTE" : "MUTE")
                    : i == 1 ? "F11"
                             : "QUIT",
@@ -303,15 +341,16 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         bool over = button(New, {edge, 545, bw, 42});
         rect(edge, 545, bw, 42, black);
         text(edge + 14, 572, "SEED " + serial(g.seed), 16, white);
-        text(edge + 226, 572, "[N] NEW", 17, over ? white : legible);
+        text(edge + 226, 572, touch ? "NEW" : "[N] NEW", 17, over ? white : legible);
         if (hasSave) {
             primary(edge, 600, bw, ContinueRun, "CONTINUE");
             float left = edge + bw + 14;
             rect(left, 600, 219, 33, black);
-            text(left + 10, 623, "[C]   STAGE " + two(savedStage) + " / " + two(stages), 16, white);
+            text(left + 10, 623, (touch ? "STAGE " : "[C]   STAGE ") + two(savedStage) + " / " + two(stages),
+                 16, white);
             bool start = button(Play, {left, 637, 219, 36});
             box(left, 637, 219, 36, start ? accent : white);
-            center(left + 109, 661, "[J]  NEW RUN", 16, start ? reversed : black);
+            center(left + 109, 661, touch ? "NEW RUN" : "[J]  NEW RUN", 16, start ? reversed : black);
         } else
             primary(edge, 600, bw, Play, "START RUN");
         rect(edge, 689, 326, 33, black);
@@ -322,11 +361,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             text(edge + 348, 712, "BEST  " + timeText(best), 17, white);
         }
         rect(0, 738, width, 72, black);
-        std::string keys = key(Settings::Forward) + " " + key(Settings::Left) + " " + key(Settings::Back) +
-                           " " + key(Settings::Right) + " MOVE    " + key(Settings::Jump) +
-                           " JUMP / HOLD TO GLIDE    " + key(Settings::Grab) + " GRIP    " +
-                           key(Settings::Dash) + " BURST    " + key(Settings::Dive) + " SLIDE / DIVE    " +
-                           key(Settings::Contracts) + " CONTRACTS    ESC PAUSE";
+        std::string keys = touch ? "LEFT STICK   MOVE     /     DRAG   LOOK     /     HOLD JUMP   GLIDE     "
+                                   "/     HOLD GRIP   CATCH"
+                                 : key(Settings::Forward) + " " + key(Settings::Left) + " " +
+                                       key(Settings::Back) + " " + key(Settings::Right) + " MOVE    " +
+                                       key(Settings::Jump) + " JUMP / HOLD TO GLIDE    " +
+                                       key(Settings::Grab) + " GRIP    " + key(Settings::Dash) +
+                                       " BURST    " + key(Settings::Dive) + " SLIDE / DIVE    " +
+                                       key(Settings::Contracts) + " CONTRACTS    ESC PAUSE";
         center(cx, 780, keys, min(17.f, (width - 40) / (.61f * keys.size())), white);
     } else if (atm.open) {
         atm.draw(*this, g, r);
@@ -343,15 +385,15 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         text(right - .61f * balanceSize * c.balance().size(), 65, c.balance(), balanceSize, legible);
         text(x, 146,
              shop  ? "LEV'S SALVAGE"
-             : end ? "OVER THE LINE"
+             : end ? "THE BLACK SUN ERA"
                    : "SUPPLY HOLD",
-             min(68.f, w * .135f), black, true, -.04f);
+             min(end ? 58.f : 68.f, w * (end ? .104f : .135f)), black, true, -.04f);
         rect(x, 165, w - 48, 2, black);
         auto rowText = [&](float y, const std::string &line, float size = 17.f) {
             text(x, y, line, min(size, (w - 49) / (.61f * line.size())), black);
         };
         const std::string health = "HP " + two(c.hearts) + "/" + two(c.capacity);
-        std::string depart = end ? "NEW RUN" : "FLY ON   [ENTER]";
+        std::string depart = end ? "NEW RUN" : touch ? "FLY ON" : "FLY ON   [ENTER]";
         if (shop || end) {
             rowText(197, std::string(g.grade()) + "   " + timeText(g.elapsed) + "   CONTRACTS +" +
                              c.money(c.earned));
@@ -385,7 +427,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             float bx = x + actions + 8, bw = w - 56 - actions;
             bool open = button(OpenBank, {bx, 584, bw, 44});
             box(bx, 584, bw, 44, open ? accent : black);
-            center(bx + bw * .5f, 612, "[A] BKO ATM", min(17.f, bw * .107f), open ? reversed : white);
+            center(bx + bw * .5f, 612, touch ? "BKO ATM" : "[A] BKO ATM", min(17.f, bw * .107f),
+                   open ? reversed : white);
         }
         if (shop) {
             for (int j = 0; j < 3; j++) {
@@ -404,7 +447,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             center(x + actions * .5f, 612,
                    !available && c.reshuffles >= c.rerollLimit()
                        ? "NO REROLLS"
-                       : "[R]  REROLL  " + (c.rerollCost() ? c.money(c.rerollCost()) : "FREE"),
+                       : (touch ? "REROLL  " : "[R]  REROLL  ") +
+                             (c.rerollCost() ? c.money(c.rerollCost()) : "FREE"),
                    min(16.f, actions * .064f), hover ? reversed : black);
         } else if (!end) {
             // The winged parcel is stamped above a tear-off ticket for each crate.
@@ -473,7 +517,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 }
             }
             text(x, 612, "RECOMMENDED   /   " + std::to_string(pick + 1), min(17.f, actions / 13), black);
-            depart = std::string("[ENTER]   ") + Run::kits[slots[pick]].title;
+            depart = std::string(touch ? "TAKE   " : "[ENTER]   ") + Run::kits[slots[pick]].title;
 
             // Keep the receipt and flight briefing clear of the gyroscope and crates.
             float len = min(475.f, a - 70);
@@ -504,9 +548,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                       : "Next beacon at stage " + two(interval * c.sector()) + ".",
                     white);
         } else {
-            rowText(325, "'You're out of Ukraine, Sova.'", 20);
-            rowText(365, "You lift the Ytterbium out of the machine.", 19);
-            rowText(408, "Your watch ticks forward. Just once.", 19);
+            rowText(292, "DESTINY   /   EXTRACTION CONFIRMED", 17);
+            rowText(331, "The Ytterbium is gone. So is Aurelia.", 19);
+            rowText(370, "Your radio picks up a voice from yesterday.", 18);
+            rowText(412, "AURELIA   /   Congratulations, human. :)", 19);
             rect(x, 450, w - 48, 2, black);
             text(x, 504, "FLIGHT TIME    " + timeText(c.clock), 20, black);
             text(x, 545, "INTERCEPTS     " + two(c.kills) + "     RIDES   " + two(c.rides), 17, black);
@@ -576,8 +621,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             rect(width - 282, 733, 252, 46, black);
             text(width - 267, 762, gunName(g.weapon), 19, white);
             text(width - 143, 762,
-                 g.pulseCD > 0 ? "EMP  " + two(int(ceilf(g.pulseCD))) : key(Settings::Pulse) + " EMP", 16,
-                 g.pulseCD > 0 ? white : legible);
+                 g.pulseCD > 0 ? "EMP  " + two(int(ceilf(g.pulseCD)))
+                 : touch       ? "EMP READY"
+                               : key(Settings::Pulse) + " EMP",
+                 16, g.pulseCD > 0 ? white : legible);
         }
         if (!g.dead) {
             rect(cx - 4, 401, 8, 8, black);
@@ -600,8 +647,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     }
             auto badge = [&](float x, float y, const std::string &str, unsigned col) {
                 float half = 11 + str.size() * 5.28f;
+                if (touch)
+                    half = min(half, max(120.f, cx - 370.f * TouchPad::scale(width)));
                 box(x - half, y, half * 2, 35, col);
-                center(x, y + 24, str, 17, reversed);
+                center(x, y + 24, str, min(17.f, (2 * half - 18) / (.61f * str.size())), reversed);
             };
             auto projection = [&](vec3 at) {
                 auto q = r.vp * glm::vec4(at, 1);
@@ -681,7 +730,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             else if (grab)
                 call = key(Settings::Board) + "   BOARD";
             else if (lock)
-                call = "DECK LOCK   /   " + jump + " JUMP";
+                call = "DECK LOCK   /   " + jump + (touch ? " NOW" : " JUMP");
             else if (g.rescueFX > 0)
                 call = "RESCUE LINE";
             else if (g.pitch < -1.02f && g.floor >= 0 && (c.loaded || g.summon > 0))
@@ -704,17 +753,21 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 const auto hold = g.nextHold();
                 const bool sling = hold.craft >= 0 && g.fleet[hold.craft].climb &&
                                    glm::distance(g.fleet[hold.craft].pose.world(hold.edge), g.p) <= 24.f;
-                const auto dive = key(Settings::Dive);
-                const auto airDive = g.slideLatch ? "PRESS " + dive + " AGAIN TO DIVE" : dive + " DIVE";
+                const auto dive = touch && airborne ? std::string("DIVE") : key(Settings::Dive);
+                const auto airDive = touch ? std::string(g.slideLatch ? "TAP DIVE AGAIN" : "HOLD DIVE")
+                                     : g.slideLatch ? "PRESS " + dive + " AGAIN TO DIVE"
+                                                    : dive + " DIVE";
                 if (hold.ready)
                     call.clear(); // The glove already shows the exact catch.
                 else if (sling)
-                    call = (airborne ? "" : jump + " JUMP    /    ") + "HOLD " + key(Settings::Grab) +
-                           " TO CATCH THE RAIL";
+                    call = (airborne ? ""
+                            : touch  ? "JUMP    /    "
+                                     : jump + " JUMP    /    ") +
+                           "HOLD " + key(Settings::Grab) + " TO CATCH THE RAIL";
                 else if (g.floor >= 0 && (g.fleet[g.floor].style == 4 || g.fleet[g.floor].style == 6))
                     call = "SPRING DECK   /   " + jump + " TO LAUNCH";
                 else if (g.sliding())
-                    call = "SLIDING   /   " + jump + " JUMP TO KEEP SPEED";
+                    call = "SLIDING   /   " + jump + (touch ? " TO KEEP SPEED" : " JUMP TO KEEP SPEED");
                 else if (echo)
                     call = dash + " ECHO BURST    /    25% Yb";
                 else if (g.diving)
@@ -732,9 +785,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 else if (airborne && g.run.has(JumpJets) && !g.kicked && g.takeoffFX < .15f)
                     call = "TAP " + jump + " AGAIN TO DOUBLE JUMP";
                 else if (g.floor == 0 && !g.last && g.speed >= 9 && !g.slideCooldown && !g.slideLatch)
-                    call = "HOLD " + dive + " TO SLIDE    /    " + jump + " JUMP AT THE ARROWS";
+                    call = touch ? "HOLD SLIDE   /   JUMP AT THE ARROWS"
+                                 : "HOLD " + dive + " TO SLIDE    /    " + jump + " JUMP AT THE ARROWS";
                 else if (g.floor == 0 && !g.last)
-                    call = key(Settings::Forward) + " RUN    /    " + jump + " JUMP AT THE ARROWS";
+                    call = touch ? "STICK UP TO RUN   /   JUMP AT THE ARROWS"
+                                 : key(Settings::Forward) + " RUN    /    " + jump + " JUMP AT THE ARROWS";
                 else if (canBurst && !g.dashes && (airborne || g.last > 0))
                     call = dash + " IN MIDAIR TO CROSS LONG GAPS";
             }
@@ -742,7 +797,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 !wires.open)
                 badge(cx, 657, call, accent);
             if (!g.started) {
-                float w = min(748.f, width - 68);
+                float w = min(748.f, touch ? max(width - 744.f * TouchPad::scale(width), 225.f) : width - 68);
                 float top = r.following ? 648.f : 591.f;
                 rect(cx - w / 2, top, w, 98, black);
                 auto brief = [&](float y, const std::string &line, unsigned color) {
@@ -758,8 +813,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 const auto slow = key(Settings::TimeSlip);
                 std::string lesson = weapons;
                 if (c.stage == 1)
-                    lesson = jump + " JUMP AT THE ARROWS   /   HOLD " + jump +
-                             " TO GLIDE   /   REACH THE OPEN BAY";
+                    lesson = touch ? "JUMP AT THE ARROWS   /   HOLD TO GLIDE   /   REACH THE OPEN BAY"
+                                   : jump + " JUMP AT THE ARROWS   /   HOLD " + jump +
+                                         " TO GLIDE   /   REACH THE OPEN BAY";
                 else if (c.stage == stages)
                     lesson = "BOARD THE FINAL TRANSPORT   /   RUN INSIDE THE CARGO BAY";
                 else if (c.beacon())
@@ -808,23 +864,27 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             themeSelector(a + 261, 226);
         const bool anchored = lost && hasSave && savedStage > 1 && (savedStage - 1) % interval == 0;
         text(a + 27, 272, anchored ? "OUT OF TIME" : lost ? "RUN LOST" : "PAUSED", 80, black, true);
-        const auto reset = "HOLD " + key(Settings::Restart) + " FOR A FULL RESET";
+        const auto reset = touch ? std::string("HOLD TO RESET THE RUN")
+                                 : "HOLD " + key(Settings::Restart) + " FOR A FULL RESET";
         auto detail = [&](float y, const std::string &line) {
             text(a + 29, y, line, min(16.f, 746.f / line.size()), black);
         };
         if (anchored) {
             detail(310, g.run.hearts ? "Fell from the convoy. No rewinds left."
                                      : "Suit breached. No rewinds left.");
-            detail(348, "[ENTER]  BEACON " + two(savedStage - 1) + "    /    2 REWINDS");
-            detail(384, reset);
+            detail(348,
+                   (touch ? "BEACON " : "[ENTER]  BEACON ") + two(savedStage - 1) + "    /    2 REWINDS");
+            detail(384, touch ? "Resume at the beacon or pick a new seed." : reset);
         } else {
             detail(310, "PARTS " + two(g.run.book.parts) + "/24    KILLS " + two(g.run.kills) + "    RIDES " +
                             two(g.run.rides));
             detail(348, lost       ? (g.run.hearts ? "Fell from the convoy." : "Suit breached.")
                         : g.weapon ? weapons
+                        : touch    ? "HOLD JUMP TO GLIDE   /   HOLD GRIP TO CATCH"
                                    : "HOLD " + key(Settings::Jump) + " GLIDE   " + key(Settings::Dive) +
                                          " SLIDE / DIVE   " + key(Settings::Dash) + " BURST");
             detail(384, lost    ? "Parts carry over. Gear is lost."
+                        : touch ? "JOBS FOR CONTRACTS   /   HOLD YB TO SLOW TIME"
                         : quiet ? "B  MUSIC OFF   M  AUDIO   T  THEME   F11  SCREEN"
                                 : "B  MUSIC ON    M  AUDIO   T  THEME   F11  SCREEN");
         }
@@ -839,7 +899,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             box(a + 29, y, span, 48, over ? accent : white);
             center(a + 29 + span / 2, y + 31,
                    j      ? "MAIN MENU"
-                   : lost ? "NEW SEED   [N]"
+                   : lost ? (touch ? "NEW SEED" : "NEW SEED   [N]")
                           : reset,
                    17, over ? reversed : black);
             if (j && !lost) {
@@ -869,6 +929,15 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         settings.draw(*this, r);
     if (wires.open)
         wires.draw(*this, r);
+    if (console.practice && r.opening < 0 && !console.open)
+        center(cx, 118, "PRACTICE", 16, legible);
+    if (pad.enabled && mode == Mode::Running && !wires.open && !console.open && r.opening < 0 && !g.dead &&
+        r.rewindPhase < 0)
+        pad.draw(*this, r.theme(), g);
+    if (console.open) {
+        hot = None;
+        console.draw(*this, r.theme(), pad.enabled);
+    }
     glUseProgram(prog);
     glUniform1f(glGetUniformLocation(prog, "width"), width);
     glActiveTexture(GL_TEXTURE0);
@@ -881,10 +950,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     glDrawArrays(GL_TRIANGLES, 0, rows.size());
     glDisable(GL_BLEND);
     glBindVertexArray(0);
-    if (mode == Mode::Supplies && !settings.open && !atm.open) {
+    if (mode == Mode::Supplies && !settings.open && !atm.open && !console.open && r.opening < 0) {
         for (int j = 0; j < 3; j++)
             drawItemIcon(r, cargoIcons[j], cargoX, cargoY + j * cargoStep, 72);
-    } else if (mode == Mode::Shop && !settings.open && !atm.open) {
+    } else if (mode == Mode::Shop && !settings.open && !atm.open && !console.open && r.opening < 0) {
         float x = width - min(543.f, width * .475f) - 10;
         for (int j = 0; j < 3; j++)
             if (g.run.offers[j] >= 0)

@@ -1,4 +1,7 @@
 #include "suit.hpp"
+#include <cstring>
+#include <stdexcept>
+#include <array>
 #include "render.hpp"
 #include "runner.hpp"
 #include "carrier.hpp"
@@ -6,6 +9,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <initializer_list>
 
+INCLUDE_ASSET(sovaMotion, "sova.motion");
 // Geometry is built relative to the runner, avoiding precision loss in the
 // small finger joints after several kilometres of world-space travel.
 namespace {
@@ -167,9 +171,10 @@ struct Suit {
                  f.at(-.035f, j - .007f, u + .01f), k % 2 ? light : black);
         }
     }
-    void leg(vec3 hip, vec3 ankle, float side, float pitch, vec3 normal, float slide = 0) {
+    void leg(vec3 hip, vec3 ankle, float side, float pitch, vec3 normal, float slide = 0,
+             const vec3 *bakedKnee = nullptr) {
         vec3 pole = glm::mix(forward + right * side * .155f, up + right * side * .32f, slide);
-        vec3 knee = bend(hip, ankle, .445f, .445f, pole);
+        vec3 knee = bakedKnee ? *bakedKnee : bend(hip, ankle, .445f, .445f, pole);
         Frame thigh = bone(hip, knee), calf = bone(knee, ankle);
         float a = glm::distance(knee, hip), b = glm::distance(ankle, knee);
         loft(thigh,

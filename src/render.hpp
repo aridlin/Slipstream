@@ -34,7 +34,7 @@ inline vec3 channels(unsigned c) {
 }
 enum class Avatar { Sova, Peregrine, Sonic };
 struct Renderer {
-    float opening = -1;
+    float opening = -1, room = -1, ending = -1;
     float rewindPhase = -1, rewindSeconds = 0;
     Avatar avatar = Avatar::Sova;
     bool chase = false, following = false;

@@ -72,11 +72,21 @@ struct App {
     int notes = 0;
     Avatar selected = Avatar::Sova;
     float commandTimeout = 0;
+    bool preview = false;
     bool muted = false, running = true, full = false, testing = false;
     float tm = 0, wait = 0, acc = 0, frameTime = .01f;
     uint64_t key() const { return uint64_t(game.run.root) * 3 + game.difficulty; }
     void init(uint32_t seed, int diff, bool check, bool story = false) {
         testing = check;
+#ifdef __ANDROID__
+        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+        full = true;
+        constexpr auto windowMode = SDL_WINDOW_FULLSCREEN_DESKTOP;
+#else
+        constexpr auto windowMode = SDL_WINDOW_RESIZABLE;
+#endif
+        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+        SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
         SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
         if (check) {
 #ifndef _WIN32
@@ -92,8 +102,13 @@ struct App {
         if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_EVENTS) < 0)
             throw std::runtime_error(SDL_GetError());
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+#ifdef SLIP_GLES
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#else
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#endif
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
         SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
         SDL_Rect bounds{0, 0, 1680, 1050};
@@ -101,7 +116,7 @@ struct App {
             SDL_GetDisplayUsableBounds(0, &bounds);
         int w = check ? 1440 : min({1600, int(bounds.w * .86f), int(bounds.h * 1.52f)});
         window = SDL_CreateWindow("Slipstream", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, w * 9 / 16,
-                                  SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
+                                  SDL_WINDOW_OPENGL | windowMode | SDL_WINDOW_ALLOW_HIGHDPI |
                                       (check ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN));
         if (!window)
             throw std::runtime_error(SDL_GetError());
@@ -121,7 +136,7 @@ struct App {
             std::cerr << "Audio unavailable: " << SDL_GetError() << "\n";
             muted = true;
         }
-        if (!check) {
+        if (!check && !preview) {
             if (char *dir = SDL_GetPrefPath("Aridlin", story ? "Slipstream-story" : "Slipstream")) {
                 // SDL supplies UTF-8 with a trailing directory separator on every platform.
                 std::string prefs(dir);
@@ -144,6 +159,9 @@ struct App {
 #include "rewindtest.inc"
 #include "damagetest.inc"
 #include "supplytest.inc"
+#include "console.inc"
+#include "touch.inc"
+#include "crossingtest.inc"
     void interact() {
         if (game.mantle == game.boxCraft && game.atBox && !game.pulling &&
             !(game.run.completed & Run::Power)) {
@@ -158,9 +176,9 @@ struct App {
     }
     void readProfile() {
         Logbook saved;
-        if (std::ifstream(savefile::path(logPath)) >> saved.parts >> saved.convoys >> saved.bestStage && saved.parts >= 0 &&
-            saved.parts <= beaconParts && saved.bestStage >= 0 && saved.bestStage <= stages &&
-            saved.convoys >= 0 && saved.convoys < 1000000000)
+        if (std::ifstream(savefile::path(logPath)) >> saved.parts >> saved.convoys >> saved.bestStage &&
+            saved.parts >= 0 && saved.parts <= beaconParts && saved.bestStage >= 0 &&
+            saved.bestStage <= stages && saved.convoys >= 0 && saved.convoys < 1000000000)
             log = saved;
         std::ifstream scoresFile(savefile::path(scorePath));
         uint64_t id;
@@ -185,11 +203,14 @@ struct App {
     void setMode(Mode m) {
         cancelReset();
         input = {};
+        hud.pad.clear();
         hud.contracts = false;
         hud.atm.close();
         if (hud.wires.open)
             hud.wires.close(game);
         acc = 0;
+        if (m != Mode::Finish)
+            world.ending = -1;
         if (m == Mode::Paused)
             resume = mode;
         mode = m;
@@ -197,7 +218,7 @@ struct App {
         hud.command.clear();
         game.shop = m == Mode::Shop || m == Mode::Supplies || m == Mode::Finish;
         if (!testing) {
-            SDL_SetRelativeMouseMode(m == Mode::Running ? SDL_TRUE : SDL_FALSE);
+            SDL_SetRelativeMouseMode(m == Mode::Running && !hud.pad.enabled ? SDL_TRUE : SDL_FALSE);
             SDL_ShowCursor(m == Mode::Running ? SDL_DISABLE : SDL_ENABLE);
             SDL_GetRelativeMouseState(nullptr, nullptr);
         }
@@ -231,10 +252,14 @@ struct App {
         }
         clearCheckpoint();
         setMode(Mode::Finish);
+        game.shopTime = 0;
+        entryWipe = 0;
+        world.ending = 0;
     }
     void restartRun() {
         begin(game.run.root, game.difficulty, game.attempt + 1);
-        telemetry.start(game);
+        if (!hud.console.practice)
+            telemetry.start(game);
         setMode(Mode::Running);
         saveCheckpoint();
     }
@@ -252,7 +277,8 @@ struct App {
                 if (!testing)
                     world.opening = 0;
                 begin(game.run.root, game.difficulty);
-                telemetry.start(game);
+                if (!hud.console.practice)
+                    telemetry.start(game);
                 setMode(Mode::Running);
                 saveCheckpoint();
             } else if (mode == Mode::Paused)
@@ -265,7 +291,8 @@ struct App {
         case New:
             begin(seeds(), game.difficulty);
             if (mode != Mode::Menu) {
-                telemetry.start(game);
+                if (!hud.console.practice)
+                    telemetry.start(game);
                 setMode(Mode::Running);
                 saveCheckpoint();
             }
@@ -327,6 +354,9 @@ struct App {
             openSettings();
             break;
         case Full:
+#ifdef __ANDROID__
+            break;
+#endif
             if (!testing && SDL_SetWindowFullscreen(window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) == 0)
                 full = !full;
             saveTheme();
@@ -337,6 +367,7 @@ struct App {
             saveTheme();
             break;
         case Home:
+            leaveSandbox();
             telemetry.leave();
             begin(game.run.root, game.difficulty);
             setMode(Mode::Menu);
@@ -374,7 +405,51 @@ struct App {
         }
         return true;
     }
+    void blackSun() {
+        // Keep a returning player's current flight or shop intact.
+        // The movie borrows the camera without advancing the simulation.
+        world.room = 0;
+        world.opening = 0;
+        entryWipe = 0;
+        input = {};
+        acc = 0;
+    }
+    void verifyBlackSun() {
+        if (!testing)
+            throw std::runtime_error("Run the reveal check offscreen");
+        if (mode == Mode::Menu)
+            act(Play);
+        blackSun();
+        const auto start = game.time;
+        for (int j = 0; j < 516; ++j) {
+            if (j % 15 == 0 || j == 109 || j == 143 || j == 166 || j == 194)
+                frame("work/room-" + std::to_string(j) + ".png");
+            advance(1.f / 30.f);
+        }
+        if (world.room >= 0 || world.opening < 0 || game.time != start)
+            throw std::runtime_error("Room to departure failed");
+        for (int j = 0; j < 392; ++j) {
+            if (j % 30 == 0)
+                frame();
+            advance(1.f / 30.f);
+        }
+        if (world.opening >= 0 || game.time <= start || glGetError() != GL_NO_ERROR)
+            throw std::runtime_error("Departure to flight failed");
+        blackSun();
+        keydown(SDLK_SPACE);
+        if (world.room >= 0 || world.opening != 0)
+            throw std::runtime_error("Room skip failed");
+        keydown(SDLK_ESCAPE);
+        if (input.jump || world.opening >= 0)
+            throw std::runtime_error("Skipped into a jump");
+        std::cout << "Aurelia, theft, first flight and independent skips passed\n";
+    }
     void skipOpening() {
+        if (world.room >= 0) {
+            world.room = -1;
+            world.opening = 0;
+            return;
+        }
         world.opening = -1;
         entryWipe = .32f;
         input = {};
@@ -383,13 +458,22 @@ struct App {
         SDL_GetRelativeMouseState(nullptr, nullptr);
     }
     void advanceOpening(float dt) {
+        if (world.room >= 0) {
+            float was = world.room;
+            world.room += min(dt, .095f);
+            if (was < 3.60f && world.room >= 3.60f)
+                sound.floorCreak();
+            if (world.room >= 17)
+                skipOpening();
+            return;
+        }
         float a = world.opening, b = a + min(dt, .095f);
         auto cue = [&](float at) { return a < at && b >= at; };
         if (cue(1.47f) || cue(9.25f))
             sound.dash();
         if (cue(3.9f) || cue(5.5f))
             sound.grab();
-        for (float t : {7.43f, 7.69f, 7.94f, 8.18f, 8.42f, 8.66f, 8.90f, 9.12f})
+        for (float t : {6.60f, 6.93f, 7.12f, 7.46f, 7.76f, 8.05f, 8.32f, 8.58f, 8.84f, 9.10f})
             if (cue(t))
                 sound.step();
         if (cue(11.55f))
@@ -420,6 +504,15 @@ struct App {
         std::cout << "Departure, clean handoff and skip input passed\n";
     }
     void keydown(SDL_Keycode k) {
+        if (world.ending >= 0) {
+            if (k == SDLK_SPACE || k == SDLK_ESCAPE || k == SDLK_RETURN) {
+                world.ending = -1;
+                entryWipe = .32f;
+            }
+            if (k == SDLK_m)
+                act(Mute);
+            return;
+        }
         if (world.opening >= 0) {
             if (k == SDLK_SPACE || k == SDLK_RETURN || k == SDLK_ESCAPE ||
                 hud.settings.match(k) == Settings::Jump)
@@ -440,6 +533,8 @@ struct App {
             }
             return;
         }
+        if (!hud.settings.open && consoleKey(k))
+            return;
         if (settingsKey(k))
             return;
         if (commandKey(k))
@@ -519,6 +614,8 @@ struct App {
     void events() {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
+            if (touchEvent(e))
+                continue;
             if ((e.type == SDL_KEYUP && hud.settings.match(e.key.keysym.sym) == Settings::Restart) ||
                 (e.type == SDL_MOUSEBUTTONUP &&
                  ((resetPointer && e.button.button == SDL_BUTTON_LEFT) ||
@@ -527,9 +624,14 @@ struct App {
                 cancelReset();
             if (e.type == SDL_QUIT)
                 running = false;
-            if (world.opening >= 0) {
+            if (world.opening >= 0 || world.ending >= 0) {
                 if (e.type == SDL_KEYDOWN && !e.key.repeat)
                     keydown(e.key.keysym.sym);
+                continue;
+            }
+            if (hud.console.open) {
+                if (e.type == SDL_KEYDOWN && !e.key.repeat)
+                    consoleKey(e.key.keysym.sym);
                 continue;
             }
             if (hud.atm.open) {
@@ -620,8 +722,9 @@ struct App {
         if (game.flags & Catch)
             sound.grab();
         if (game.dead && game.run.lives > 0) {
-            if (!spendLife())
+            if (!preview && !hud.console.practice && !spendLife())
                 std::cerr << "Could not save life count\n";
+            hud.pad.clear();
             rewind.start(game);
             notes = 0;
             acc = 0;
@@ -638,10 +741,13 @@ struct App {
     }
     void advance(float delta) {
         tm += delta;
+        if (hud.console.open)
+            return;
         if (resetPressed) {
-            bool held = resetPointer
-                            ? (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) && hud.hot == Retry
-                            : hud.settings.held(Settings::Restart);
+            bool held = resetPointer ? (hud.pad.pressing ||
+                                        (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK)) &&
+                                           hud.hot == Retry
+                                     : hud.settings.held(Settings::Restart);
             if (advanceReset(delta, held))
                 return;
         }
@@ -660,6 +766,20 @@ struct App {
         }
         if (hud.wires.open)
             return;
+        if (world.ending >= 0) {
+            if (testing || (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) {
+                const float was = world.ending;
+                world.ending += min(delta, .095f);
+                game.shopTime = world.ending;
+                if (was < 8.5f && world.ending >= 8.5f)
+                    sound.grab();
+                if (was < 13.4f && world.ending >= 13.4f)
+                    sound.floorCreak();
+                if (world.ending >= 16.52f)
+                    keydown(SDLK_SPACE);
+            }
+            return;
+        }
         entryWipe = max(0.f, entryWipe - delta);
         if ((mode == Mode::Shop || mode == Mode::Supplies) &&
             (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
@@ -667,13 +787,13 @@ struct App {
         if (mode == Mode::Shop || mode == Mode::Supplies)
             game.shopTime += delta;
         frameTime = delta;
-        if (mode != Mode::Running)
-            return;
         if (world.opening >= 0) {
             if (testing || (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
                 advanceOpening(delta);
             return;
         }
+        if (mode != Mode::Running)
+            return;
         if (rewind.active) {
             rewind.advance(game, min(delta, .08f));
             return;
@@ -683,7 +803,8 @@ struct App {
         game.pitch =
             clamp(game.pitch + delta * (keys.held(Settings::LookUp) - keys.held(Settings::LookDown)) * 1.9f,
                   -1.47f, 1.37f);
-        acc += game.timeStep(min(delta, .095f), keys.held(Settings::TimeSlip));
+        acc += game.timeStep(min(delta, .095f),
+                             keys.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip));
         while (acc >= timestep && mode == Mode::Running) {
             acc -= timestep;
             sampleBindings();
@@ -701,37 +822,49 @@ struct App {
                 turb = n;
             }
         }
-        sound.enemies(game);
-        int state = mode == Mode::Menu || mode == Mode::Supplies ? 0
-                    : mode == Mode::Paused || hud.wires.open     ? 2
-                    : mode == Mode::Shop                         ? 3
-                    : mode == Mode::Finish                       ? 4
-                    : game.dead                                  ? 5
-                                                                 : 1;
-        world.rewindPhase = rewind.active && mode == Mode::Running ? rewind.phase : -1;
-        world.rewindSeconds = rewind.seconds;
-        float back = world.rewindPhase < 0 ? 0 : sinf(world.rewindPhase * 3.14159265f);
-        if (world.opening >= 0) {
-            float t = world.opening;
-            back = ease((t - 3.98f) / .33f) * (1 - ease((t - 4.58f) / .5f));
-            turb = .22f + .71f * (1 - ease((t - 1.6f) / .84f)) + .67f * ease((t - 8.52f) / 1.f);
-            throttle = .55f + .4f * sinf(t * 1.72f);
-            prox = .08f;
-        } else if (game.slowed)
-            back = max(.44f, back);
-        sound.volumes(hud.settings.master, hud.settings.music * (1 - back * .79f),
-                      hud.settings.effects * (1 - back * .22f), back);
-        sound.score(game.speed, game.chain, game.last / float(game.fleet.size() - 1), notes, state, hud.quiet,
-                    game.seed);
-        notes = 0;
-        sound.turbine(turb, throttle);
-        sound.update(frameTime, game.speed, game.floor < 0, prox, mode == Mode::Running);
+        if (world.room >= 0 || world.ending >= 11.4f) {
+            sound.volumes(hud.settings.master, 0, hud.settings.effects);
+            sound.quietRoom();
+        } else {
+            sound.enemies(game);
+            int state = mode == Mode::Menu || mode == Mode::Supplies ? 0
+                        : mode == Mode::Paused || hud.wires.open     ? 2
+                        : mode == Mode::Shop                         ? 3
+                        : mode == Mode::Finish                       ? 4
+                        : game.dead                                  ? 5
+                                                                     : 1;
+            world.rewindPhase = rewind.active && mode == Mode::Running ? rewind.phase : -1;
+            world.rewindSeconds = rewind.seconds;
+            float back = world.rewindPhase < 0 ? 0 : sinf(world.rewindPhase * 3.14159265f);
+            if (world.opening >= 0) {
+                float t = world.opening;
+                back = ease((t - 3.98f) / .33f) * (1 - ease((t - 4.58f) / .5f));
+                turb = .22f + .71f * (1 - ease((t - 1.6f) / .84f)) + .67f * ease((t - 8.52f) / 1.f);
+                throttle = .55f + .4f * sinf(t * 1.72f);
+                prox = .08f;
+            } else if (game.slowed)
+                back = max(.44f, back);
+            if (world.ending >= 0)
+                back = ease((world.ending - 8.55f) / 1.9f);
+            sound.volumes(hud.settings.master, hud.settings.music * (1 - back * .79f),
+                          hud.settings.effects * (1 - back * .22f), back);
+            sound.score(game.speed, game.chain, game.last / float(game.fleet.size() - 1), notes, state,
+                        hud.quiet, game.seed);
+            notes = 0;
+            sound.turbine(turb, throttle);
+            sound.update(frameTime, game.speed, game.floor < 0, prox,
+                         mode == Mode::Running || world.ending >= 0);
+        }
         int w, h, x, y, ww, hh;
         SDL_GL_GetDrawableSize(window, &w, &h);
         SDL_GetWindowSize(window, &ww, &hh);
         if (w <= 0 || h <= 0 || ww <= 0 || hh <= 0)
             return;
         SDL_GetMouseState(&x, &y);
+        if (hud.pad.enabled) {
+            x = ww * hud.pad.cursor.x;
+            y = hh * hud.pad.cursor.y;
+        }
         world.render(game, w, h, tm, mode == Mode::Menu);
         hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted, scores[key()]);
         if (entryWipe > 0) {
@@ -1273,6 +1406,9 @@ struct App {
         require(log.parts == delivered && log.convoys == 1 && scores[key()] > 0 &&
                     abs(scores[key()] - game.run.clock) < .01f,
                 "Profile reload failed");
+        require(world.ending >= 0, "Missing final transmission");
+        keydown(SDLK_RETURN);
+        require(mode == Mode::Finish && world.ending < 0, "Skipping started a new campaign");
         keydown(SDLK_r);
         for (int j = 0; j < 10; j++)
             advanceReset(.1f, true);
@@ -1286,7 +1422,11 @@ struct App {
             SDL_DestroyWindow(window);
     }
 };
+#ifdef __ANDROID__
+extern "C" int slipstream_main(int argc, char **argv) {
+#else
 int main(int argc, char **argv) {
+#endif
     int result = 0;
 #ifdef _WIN32
     SDL_SetMainReady();
@@ -1296,12 +1436,16 @@ int main(int argc, char **argv) {
         App a;
         uint32_t seed = a.seeds();
         int diff = 1;
-        bool story = false;
+        bool story = false, reveal = false;
         std::string record;
         for (int i = 1; i < argc; i++) {
             std::string arg = argv[i];
-            if (arg == "--from-rookfall")
+            if (arg == "--from-rookfall" || arg == "--story")
                 story = true;
+            else if (arg == "--black-sun")
+                reveal = story = true;
+            else if (arg == "--preview")
+                a.preview = true;
             else if (arg == "--seed" && i + 1 < argc)
                 seed = std::stoul(argv[++i], nullptr, 16);
             else if (arg == "--difficulty" && i + 1 < argc)
@@ -1318,7 +1462,13 @@ int main(int argc, char **argv) {
             a.act(a.hud.hasSave ? ContinueRun : Play);
             a.entryWipe = .45f;
         }
-        if (record == "story") {
+        if (reveal)
+            a.blackSun();
+        if (record == "crossing")
+            a.verifyCrossing();
+        else if (record == "black-sun")
+            a.verifyBlackSun();
+        else if (record == "story") {
             for (int j = 0; j < 35; j++) {
                 a.advance(1.f / 60);
                 a.frame();

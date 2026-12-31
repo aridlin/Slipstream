@@ -1,0 +1,144 @@
+void verifyCrossing() {
+    if (!testing)
+        throw std::runtime_error("Run the crossing test offscreen");
+    auto require = [](bool pass, const char *label) {
+        if (!pass)
+            throw std::runtime_error(label);
+    };
+    {
+        Settings previous, restored;
+        previous.keys[Settings::Jump] = SDLK_BACKQUOTE;
+        previous.keys[Settings::Board] = SDLK_SPACE;
+        std::stringstream config;
+        previous.write(config);
+        restored.read(config);
+        require(restored.keys[Settings::Board] == SDLK_SPACE &&
+                    restored.keys[Settings::Jump] == Settings::defaults[Settings::Board],
+                "Backtick migration failed");
+        restored.capture = Settings::Jump;
+        restored.assign(SDLK_BACKQUOTE);
+        require(restored.reserved, "Console key allowed as a flight binding");
+    }
+    auto cmd = [&](std::string value) {
+        if (!hud.console.open)
+            keydown(SDLK_BACKQUOTE);
+        for (char key : value)
+            keydown(key);
+        keydown(SDLK_RETURN);
+    };
+    cmd("help");
+    require(hud.console.help && hud.console.open, "Console did not open");
+    frame("work/console.png");
+    cmd("floor 30");
+    require(mode == Mode::Running && game.run.stage == 30 && hud.console.practice && !hud.console.open,
+            "Jump failed");
+    auto before = game.time;
+    keydown(SDLK_BACKQUOTE);
+    advance(.04f);
+    require(before == game.time, "Console advanced play");
+    cmd("aurelia");
+    require(world.room == 0, "Room command failed");
+    keydown(SDLK_SPACE);
+    keydown(SDLK_SPACE);
+    advance(.38f);
+    frame();
+    hud.pad.enabled = true;
+    auto poke = [&](int type, int id, float x, float y) {
+        SDL_Event finger{};
+        finger.type = type;
+        finger.tfinger.fingerId = id;
+        finger.tfinger.x = x / hud.width;
+        finger.tfinger.y = y / 810;
+        touchEvent(finger);
+    };
+    for (float width : {1050.f, 1080.f, 1296.f, 1440.f, 1890.f})
+        hud.pad.buttons(width, [&](int role, float x, float y, float radius, const std::string &) {
+            for (vec2 delta : {vec2(0), vec2(-.73f, 0), vec2(.73f, 0), vec2(0, -.73f), vec2(0, .73f)})
+                require(hud.pad.roleAt(vec2(x, y) + delta * radius, width) == role,
+                        "Touch face overlaps another control");
+        });
+    const auto w = hud.width;
+    using S = Settings;
+    auto button = [&](S::Bind role, int type, int id) {
+        bool hit = false;
+        hud.pad.buttons(w, [&](int action, float x, float y, float, const std::string &) {
+            if (action == role) {
+                hit = true;
+                poke(type, id, x, y);
+            }
+        });
+        require(hit, "Required touch action missing");
+    };
+    poke(SDL_FINGERDOWN, 1, 145, 460);
+    button(S::Jump, SDL_FINGERDOWN, 2);
+    button(S::Fire, SDL_FINGERDOWN, 3);
+    button(S::Grab, SDL_FINGERDOWN, 4);
+    require(!hud.console.open, "Four fingers must not interrupt a flight");
+    sampleBindings();
+    require(input.f > .8f && input.jump && input.hold && input.fire && input.grab, "Touch controls failed");
+    frame("work/touch.png");
+    auto yaw = game.yaw;
+    poke(SDL_FINGERMOTION, 3, w - 150, 465);
+    require(game.yaw != yaw, "Could not aim while firing");
+    for (int id = 1; id <= 4; id++)
+        poke(SDL_FINGERUP, id, 1, 1);
+    require(!hud.pad.down(TouchPad::Move) && !hud.pad.down(Settings::Grab), "Stuck touch");
+    button(S::Grab, SDL_FINGERDOWN, 8);
+    keydown(SDLK_BACKQUOTE);
+    poke(SDL_FINGERUP, 8, 1, 1);
+    keydown(SDLK_ESCAPE);
+    sampleBindings();
+    require(!input.grab && !hud.pad.down(S::Grab), "Opening console left grip held");
+    button(S::TimeSlip, SDL_FINGERDOWN, 11);
+    button(S::Dash, SDL_FINGERDOWN, 12);
+    require(input.dash && hud.pad.down(S::TimeSlip), "Echo burst buttons conflicted");
+    SDL_Event lost{};
+    lost.type = SDL_WINDOWEVENT;
+    lost.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+    touchEvent(lost);
+    require(!input.dash && !hud.pad.down(S::TimeSlip), "Stuck action on focus loss");
+    button(S::Pause, SDL_FINGERDOWN, 9);
+    poke(SDL_FINGERUP, 9, 1, 1);
+    require(mode == Mode::Paused, "Pause tap failed");
+    for (int id = 1; id <= 4; id++)
+        poke(SDL_FINGERDOWN, id, w * .5f, 452);
+    require(hud.console.open && mode == Mode::Paused, "Pause console gesture failed");
+    for (int id = 1; id <= 4; id++)
+        poke(SDL_FINGERUP, id, w * .5f, 452);
+    cmd("heal");
+    require(!hud.console.open && mode == Mode::Paused && game.run.hearts == game.run.capacity,
+            "Paused heal failed");
+    cmd("ending");
+    require(mode == Mode::Finish && world.ending == 0, "Extraction didn't start");
+    for (int j = 0; j < 519; ++j) {
+        if (j % 30 == 0 || j == 495)
+            frame("work/return-" + std::to_string(j) + ".png");
+        advance(1.f / 30);
+    }
+    require(world.ending < 0 && mode == Mode::Finish, "Results lost");
+    frame("work/extraction.png");
+    cmd("exit");
+    require(!hud.console.practice && mode == Mode::Menu && !log.convoys, "Practice affected progress");
+    frame();
+    // Start the gesture on the actual play button. A stray first tap
+    // must not launch a new campaign or overwrite a save.
+    poke(SDL_FINGERDOWN, 1, 196, 631);
+    require(hud.hot == Play && mode == Mode::Menu, "Menu committed on finger down");
+    for (int id = 2; id <= 4; id++)
+        poke(SDL_FINGERDOWN, id, 100 + 50 * id, 502);
+    for (int id = 1; id <= 4; id++)
+        poke(SDL_FINGERUP, id, 196, 631);
+    require(hud.console.open && mode == Mode::Menu, "Menu gesture triggered action");
+    cmd("help");
+    frame("work/touch-console.png");
+    require(!hud.console.keys.empty(), "Keyboard missing");
+    auto k = hud.console.keys.front();
+    poke(SDL_FINGERDOWN, 4, 3 * k.x + 15, 3 * k.y + 15);
+    poke(SDL_FINGERUP, 4, 3 * k.x + 15, 3 * k.y + 15);
+    require(hud.console.edit == "1" && glGetError() == GL_NO_ERROR, "Console key failed or GL error");
+    keydown(SDLK_ESCAPE);
+    poke(SDL_FINGERDOWN, 5, 196, 631);
+    poke(SDL_FINGERUP, 5, 196, 631);
+    require(mode == Mode::Running && !hud.pad.pressing, "Single tap failed to start");
+    std::cout << "Shared console, simultaneous controls, room, extraction and sandbox exit passed\n";
+}

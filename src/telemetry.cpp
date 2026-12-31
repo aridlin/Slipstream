@@ -9,6 +9,29 @@
 #include "telemetry.hpp"
 #include "flight.hpp"
 #include "savefile.hpp"
+#ifdef __ANDROID__
+// Slipstream's Android port runs offline. There is no outbox or upload thread.
+struct Telemetry::State {};
+Telemetry::Telemetry() = default;
+Telemetry::~Telemetry() = default;
+std::string Telemetry::identity() {
+    return {};
+}
+bool Telemetry::validId(const std::string &) {
+    return false;
+}
+void Telemetry::configure(bool, const std::string &, const std::string &) {}
+bool Telemetry::enabled() const {
+    return false;
+}
+void Telemetry::start(const Game &, bool) {}
+void Telemetry::step(const Game &) {}
+void Telemetry::delivered(const Game &) {}
+void Telemetry::shop(float) {}
+void Telemetry::purchase() {}
+void Telemetry::next(const Game &) {}
+void Telemetry::leave() {}
+#else
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -569,3 +592,4 @@ void Telemetry::leave() {
     if (enabled())
         state->end(Leave);
 }
+#endif

@@ -1,10 +1,11 @@
 #include "rescue.hpp"
+#include "room.hpp"
 #include "items.hpp"
 #include <initializer_list>
 
 // The locker, supply pallet and signal tower are built in carrier space.
 // Meshes are uploaded once. Hinges, lift tables, the signal lamp and the
-// crew animate in local space as the aircraft banks.
+// traveller animate in local space as the aircraft banks.
 namespace {
 constexpr vec3 Xr{1, 0, 0}, Yr{0, 1, 0}, Zr{0, 0, 1};
 constexpr vec3 dark{0, 3, 0}, steel{.28f, 4, .27f}, webbing{.64f, 3, .29f}, red{.95f, 4, .28f},
@@ -467,81 +468,6 @@ struct Cargo {
                 box(vec3(side * .421f, i * .095f, 0), {.024f, .026f, .262f}, i ? white : dark);
         }
     }
-    void crew(vec3 p, float side) {
-        // Orange immersion suit, over-ear headset and dark wraparound visor.
-        form(p, Yr,
-             {{.806f, .179f, .139f, steel},
-              {.954f, .177f, .138f, webbing},
-              {1.04f, .168f, .129f, orange},
-              {1.08f, .184f, .147f, steel},
-              {1.33f, .211f, .141f, canvas},
-              {1.43f, .236f, .138f, orange},
-              {1.474f, .157f, .11f, orange},
-              {1.527f, .082f, .094f, dark}},
-             false, 14);
-        for (float s : {-1.f, 1.f}) {
-            vec3 ankle = p + vec3(s * .176f, .104f, s * .061f);
-            form(
-                ankle - Yr * .127f + Zr * .045f, Yr,
-                {{0, 0, 0, dark}, {0, .152f, .257f, dark}, {.016f, .123f, .192f, steel}, {.016f, 0, 0, dark}},
-                false, 14);
-            post(ankle - Zr * .06f, ankle + Zr * .164f, .088f, dark);
-            box(ankle + vec3(0, .068f, .113f), {.1f, .031f, .036f}, ivory);
-            post(ankle + vec3(0, -.045f, -.06f), ankle + vec3(0, -.045f, .149f), .067f, steel);
-            vec3 axis = p + Xr * (s * .096f) + Yr * .942f - ankle;
-            form(ankle, axis,
-                 {{0, .072f, .071f, dark},
-                  {.19f, .079f, .084f, steel},
-                  {.23f, .08f, .086f, white},
-                  {.36f, .081f, .082f, canvas},
-                  {.43f, .084f, .09f, dark},
-                  {.484f, .089f, .095f, white},
-                  {.63f, .107f, .108f, orange},
-                  {.68f, .109f, .106f, steel},
-                  {.832f, .1f, .109f, red}});
-            vec3 a = p + vec3(s * .137f, 1.441f, .102f), b = p + vec3(s * .078f, 1.032f, .145f);
-            quad(a - Xr * .024f, a + Xr * .024f, b + Xr * .024f, b - Xr * .024f, dark);
-            box(glm::mix(a, b, .51f) + Zr * .01f, {.062f, .052f, .025f}, ivory);
-        }
-        box(p + vec3(0, 1.16f, .138f), {.167f, .162f, .035f}, red);
-        cross(p + vec3(0, 1.16f, .159f), .131f, white);
-        for (float s : {-1.f, 1.f}) {
-            post(p + vec3(.183f * s, 1.414f, 0), p + vec3(.232f * s, 1.392f, 0), .098f, ivory);
-            box(p + vec3(.123f * s, 1.378f, .13f), {.076f, .079f, .037f}, white);
-            box(p + vec3(.111f * s, .955f, .112f), {.079f, .051f, .029f}, steel);
-        }
-        vec3 h = p + Yr * 1.652f;
-        form(h, Yr,
-             {{-.165f, .081f, .097f, dark},
-              {-.117f, .124f, .13f, red},
-              {-.068f, .145f, .143f, ivory},
-              {.073f, .149f, .157f, white},
-              {.126f, .126f, .133f, ivory},
-              {.158f, .082f, .091f, ivory},
-              {.177f, 0, 0, white}});
-        form(h + Zr * .104f, Yr,
-             {{-.083f, .085f, .046f, dark},
-              {-.046f, .125f, .076f, steel},
-              {.031f, .132f, .078f, dark},
-              {.053f, .109f, .067f, steel},
-              {.064f, 0, 0, dark}});
-        for (float s : {-1.f, 1.f}) {
-            post(h + Xr * .103f * s, h + Xr * .172f * s, .083f, dark);
-            post(h + Xr * .159f * s, h + Xr * .186f * s, .054f, orange);
-        }
-        vec3 x = h + vec3(-.069f, -.028f, .194f);
-        quad(x, x + vec3(.024f, 0, .002f), x + vec3(.083f, .064f, .003f), x + vec3(.064f, .064f, .003f),
-             ivory);
-        post(h + Xr * (side * .141f), h + vec3(side * .044f, -.113f, .19f), .008f, steel);
-        post(h + vec3(side * .043f, -.113f, .19f), h + vec3(side * .006f, -.114f, .19f), .019f, webbing);
-        vec3 u = p + vec3(.192f * side, 1.389f, 0), v = u + vec3(.097f * side, -.26f, 0),
-             w = v + vec3(-.071f * side, -.194f, .157f);
-        post(u, v, .084f, orange);
-        post(glm::mix(u, v, .27f), glm::mix(u, v, .44f), .092f, ivory);
-        post(v, w, .071f, canvas);
-        post(w, w - Yr * .139f, .06f, dark);
-        post(glm::mix(v, w, .71f), glm::mix(v, w, .84f), .073f, ivory);
-    }
     void glint() {
         // Long, fine print highlights sweep across the lamp's guard as the
         // reflector turns through the line of sight.
@@ -553,31 +479,10 @@ struct Cargo {
         }
         form({}, Zr, {{0, .154f, .154f, white}, {.006f, .125f, .125f, white}, {.006f, 0, 0, white}});
     }
-    void wave() {
-        vec3 elbow{.271f, .114f, 0}, wrist{.355f, .42f, .068f};
-        post({}, elbow, .085f, orange);
-        post(elbow * .32f, elbow * .48f, .093f, ivory);
-        post(elbow, wrist, .069f, canvas);
-        post(glm::mix(elbow, wrist, .61f), glm::mix(elbow, wrist, .77f), .072f, white);
-        post(glm::mix(elbow, wrist, .84f), wrist, .073f, dark);
-        form(wrist, Yr,
-             {{-.023f, .047f, .039f, dark},
-              {.066f, .061f, .03f, ivory},
-              {.103f, .061f, .026f, orange},
-              {.109f, 0, 0, steel}});
-        for (int k = 0; k < 4; k++) {
-            vec3 a = wrist + vec3((k - 1.5f) * .025f, .09f, 0);
-            vec3 b = wrist + vec3((k - 1.5f) * .044f, .19f - .01f * abs(k - 1), .012f);
-            post(a, b, .013f, white);
-            post(glm::mix(a, b, .71f), glm::mix(a, b, .84f), .014f, dark);
-        }
-        post(wrist + Yr * .051f, wrist + vec3(-.082f, .112f, .013f), .019f, ivory);
-    }
 };
 constexpr vec3 tower{-1.57f, .118f, -2.36f};
-constexpr vec3 hands[] = {{-3.18f, .084f, -2.09f}, {-.164f, .12f, -1.633f}};
 struct Bay {
-    Mesh locker, medical, chutes, base, signal, arm, fanfare, shine;
+    Mesh locker, medical, chutes, base, signal, fanfare, shine;
     Mesh marks[3], cases[3], number[3], lid, tray, turntable, pallet;
     Bay() {
         Cargo c;
@@ -606,15 +511,12 @@ struct Bay {
         c.beacon(tower);
         c.chest({-2.85f, .113f, -4.01f}, true);
         c.chest({-.841f, .113f, -4.4f}, false);
-        c.crew(hands[0], -1);
-        c.crew(hands[1], 1);
+
         c.seal(base);
         c.lamp();
         c.seal(signal);
         c.glint();
         c.seal(shine);
-        c.wave();
-        c.seal(arm);
         for (int i = 0; i < 57; i++) {
             float a = i * 2.399963f;
             vec3 p{-.94f + 2.62f * sinf(a), fmodf(1.1971f * i, 4.87f), -1.11f - fmodf(.3154f * i, 4.99f)};
@@ -701,12 +603,12 @@ void drawRescue(Renderer &r, const Craft &carrier, float t, const Game &g) {
     r.draw(b.locker, space);
     if (g.run.stage != stages)
         return drawSupplies(r, b, space, g);
-    r.draw(b.marks[0], space);
+    r.draw(b.marks[2], space);
     if (glm::distance(r.eye, carrier.pose.p) > 64.f)
         return;
     r.draw(b.base, space);
     vec3 center = tower + Yr * 2.37f;
-    mat4 rotor = Y(t * 2.48f);
+    mat4 rotor = Y(t * 2.48f - max(0.f, r.ending - 8.f) * 8.f);
     auto signal = space * T(center) * rotor;
     r.draw(b.signal, signal);
     vec3 toward = carrier.pose.local(r.eye) - center;
@@ -717,12 +619,12 @@ void drawRescue(Renderer &r, const Craft &carrier, float t, const Game &g) {
         mat4 lens = signal * T(Zr * std::copysign(.576f, alignment));
         r.draw(b.shine, glm::scale(lens, vec3(power)));
     }
-    for (int i = 0; i < 2; i++) {
-        float side = i ? 1.f : -1.f;
-        auto anchor = hands[i] + vec3(-side * .197f, 1.396f, 0);
-        auto wave = glm::scale(T(anchor), vec3(-side, 1, 1)) * Z(.16f + .285f * sinf(t * 5.61f + i * 1.35f));
-        r.draw(b.arm, space * wave);
+    if (g.shop) {
+        float age = g.shopTime;
+        // The rotor runs backwards as the traveller sets her destination.
+        for (float h : {0.f, 4.87f})
+            r.draw(b.fanfare, space * T({.123f * cosf(t * 2), h - fmodf(t * 1.18f, 4.87f), 0}));
+        if (r.ending >= 0)
+            drawAurelia(r, space * T({-.69f, .105f, -.21f}) * Y(.28f), age);
     }
-    for (float h : {0.f, 4.87f})
-        r.draw(b.fanfare, space * T({.123f * cosf(t * 2), h - fmodf(t * 1.18f, 4.87f), 0}));
 }

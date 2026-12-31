@@ -3,6 +3,8 @@
 #include "settings.hpp"
 #include "wiring.hpp"
 #include "atm.hpp"
+#include "terminal.hpp"
+#include "touch.hpp"
 enum class Mode { Menu, Running, Paused, Shop, Supplies, Finish, Lost };
 struct Hit {
     float x, y, w, h;
@@ -35,6 +37,8 @@ enum Action {
     OpenSettings
 };
 struct HUD {
+    Terminal console;
+    TouchPad pad;
     bool hasSave = false;
     int savedStage = 1;
     ATM atm;

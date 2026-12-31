@@ -10,6 +10,11 @@
 
 namespace {
 using S = Settings;
+#if defined(__ANDROID__) || defined(SLIP_TEST_ES)
+constexpr bool mobile = true;
+#else
+constexpr bool mobile = false;
+#endif
 constexpr float leftPad = 30, span = 528, keySpan = 736;
 float sizeOf(S::View view) {
     return view == S::Controls ? keySpan : span;
@@ -22,7 +27,7 @@ constexpr Hit spectrum{0, 615, span, 34};
 constexpr Hit field{324, 289, 204, 48};
 constexpr Hit option{0, 675, 249, 55};
 Hit done(S::View view) {
-    if (view == S::Data)
+    if (view == S::Data || (mobile && view == S::Display))
         return {0, 675, span, 55};
     return {265, 675, sizeOf(view) - 265, 55};
 }
@@ -66,6 +71,7 @@ bool assignable(SDL_Keycode k) {
     case SDLK_F1:
     case SDLK_F2:
     case SDLK_F11:
+    case SDLK_BACKQUOTE:
     case SDLK_SLASH:
     case SDLK_KP_DIVIDE:
     case SDLK_m:
@@ -172,7 +178,8 @@ void Settings::cancel() {
 void Settings::confirm() {
     if (resetting) {
         if (view == Controls) {
-            keys = defaults;
+            if (!mobile)
+                keys = defaults;
             sensitivity = 1;
         } else if (view == Audio) {
             master = music = effects = 1;
@@ -280,8 +287,17 @@ void Settings::read(std::istream &in) {
                 }
         }
         k = normalizeKey(k);
-        if (!assignable(k) || std::count(restored.begin(), restored.end(), k) != 1)
+        if ((!assignable(k) && k != SDLK_BACKQUOTE) || std::count(restored.begin(), restored.end(), k) != 1)
             return;
+    }
+    // Older profiles could bind the console key. Recover just that action,
+    // preserving the rest of the map and all options following it.
+    if (auto old = std::find(restored.begin(), restored.end(), SDLK_BACKQUOTE); old != restored.end()) {
+        auto spare = [&](SDL_Keycode key) {
+            return std::find(restored.begin(), restored.end(), key) == restored.end();
+        };
+        auto preferred = defaults[old - restored.begin()];
+        *old = spare(preferred) ? preferred : *std::find_if(defaults.begin(), defaults.end(), spare);
     }
     keys = restored;
     std::string choice, id;
@@ -314,7 +330,7 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
                 view = View(i);
                 return;
             }
-        if (view != Data && option.has(x, y)) {
+        if (view != Data && (!mobile || view != Display) && option.has(x, y)) {
             if (view == Display)
                 fullscreen = !fullscreen;
             else
@@ -341,7 +357,7 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
             }
         } else if (view == Controls) {
             for (int i = 0; i < Count; ++i)
-                if (action(i).has(x, y))
+                if (!mobile && action(i).has(x, y))
                     capture = i;
             if (slider(Sensitivity).has(x, y))
                 dragging = Sensitivity;
@@ -354,7 +370,7 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
                 if (slider(d).has(x, y))
                     dragging = d;
         } else {
-            if (field.has(x, y))
+            if (!mobile && field.has(x, y))
                 editing = true;
             for (int i = 0; i < Sky::ModeCount; ++i)
                 if (skyChoice(i).has(x, y))
@@ -415,6 +431,8 @@ void Settings::draw(HUD &ui, Renderer &r) {
     std::string alt = view == Display ? (fullscreen ? "FULLSCREEN  ON" : "FULLSCREEN  OFF")
                       : view == Audio ? "RESET AUDIO"
                                       : "RESET CONTROLS";
+    if (mobile && view == Controls)
+        alt = "RESET LOOK";
     if (pending())
         alt = "CANCEL   [ESC]";
     auto end = done(view);
@@ -423,7 +441,12 @@ void Settings::draw(HUD &ui, Renderer &r) {
                          : conflict >= 0 ? "SWAP KEYS   [ENTER]"
                          : capture >= 0  ? "PRESS KEY OR MOUSE BUTTON"
                                          : "DONE   [ESC]";
-    if (view != Data) {
+    if (mobile) {
+        if (pending())
+            alt = "CANCEL";
+        accept = resetting ? "RESTORE DEFAULTS" : "DONE";
+    }
+    if (view != Data && (!mobile || view != Display)) {
         frame(option, over(option) ? p.disabled : p.paper, p.ink);
         ui.center(x + option.w / 2, option.y + 35, alt, 19, p.ink);
     }
@@ -447,6 +470,30 @@ void Settings::draw(HUD &ui, Renderer &r) {
         else
             ui.center(x + w - 36, y - 48, value, 24, p.ink);
     };
+    if (view == Controls && mobile) {
+        constexpr const char *gestures[][2] = {
+            {"LEFT STICK", "Move. Drag anywhere clear to look around."},
+            {"JUMP", "Tap to jump. Hold in the air to glide."},
+            {"GRIP", "Hold to catch. Release to drop."},
+            {"FIRE", "Drag to aim. Hold to keep firing."},
+            {"RPG", "Tap to launch. Tap again for an airburst."},
+            {"USE", "Ride a drone or rewire a power box."},
+            {"YB", "Hold in the air to slow time."},
+            {"JOBS", "Show contract rewards and details."},
+        };
+        float top = 187;
+        for (auto &row : gestures) {
+            ui.text(x, top, row[0], 20, p.ink);
+            ui.text(x + 170, top, row[1], 19, p.ink);
+            ui.rect(x, top + 14, w, 1, p.disabled);
+            top += 49;
+        }
+        if (resetting)
+            ui.text(x, 595, "RESTORE LOOK SENSITIVITY?", 18, p.ink);
+        ui.text(x, 633, "LOOK SENSITIVITY", 19, p.ink);
+        bar(Sensitivity);
+        return;
+    }
     if (view == Controls) {
         std::string message = "CLICK AN ACTION TO CHANGE ITS KEY OR MOUSE BUTTON.";
         if (resetting)
@@ -520,7 +567,8 @@ void Settings::draw(HUD &ui, Renderer &r) {
                 Hit b = toggle(d);
                 bool off = d == Master ? muted : musicOff;
                 std::string state = off ? "UNMUTE" : "MUTE";
-                state += d == Master ? "   [M]" : "   [B]";
+                if (!mobile)
+                    state += d == Master ? "   [M]" : "   [B]";
                 frame(b, off ? p.ink : over(b) && !resetting ? p.disabled : p.paper, p.ink);
                 ui.center(x + b.x + b.w / 2, b.y + 26, state, 17, off ? p.paper : p.ink);
             }
@@ -537,7 +585,8 @@ void Settings::draw(HUD &ui, Renderer &r) {
         return;
     }
     ui.text(x, 183, "ACCESSIBILITY   /   SKY", 19, p.ink);
-    ui.text(x + span - 118, 183, "[F2]  CYCLE", 17, p.ink);
+    if (!mobile)
+        ui.text(x + span - 118, 183, "[F2]  CYCLE", 17, p.ink);
 
     // Keep active choices unambiguous in every hue, including black and white.
     constexpr const char *names[] = {"HORIZON", "SMOOTH", "HALFTONE"};

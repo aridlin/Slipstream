@@ -65,7 +65,7 @@ def image_libs():
 
 def opus_libs():
     make('ogg','INSTALL_DOCS=OFF')
-    make('opus','OPUS_BUILD_TESTING=OFF','OPUS_BUILD_PROGRAMS=OFF','OPUS_BUILD_SHARED_LIBRARY=OFF')
+    make('opus',f'CMAKE_C_FLAGS=-ffunction-sections -fdata-sections -ffile-prefix-map={src}=vendor','OPUS_BUILD_TESTING=OFF','OPUS_BUILD_PROGRAMS=OFF','OPUS_BUILD_SHARED_LIBRARY=OFF')
     d=build/'opusfile'
     d.mkdir(exist_ok=True)
     inc=prefix/'include'

@@ -42,7 +42,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     const auto &t = r.theme();
     const auto &c = g.run;
     const auto ink = t.ink, paper = t.paper, mark = legibleAccent(t);
-    const auto key = [&](auto id) { return settings.label(id); };
+    const auto key = [&](auto id) { return pad.enabled ? pad.label(id) : settings.label(id); };
     const auto grip = key(Settings::Grab), jump = key(Settings::Jump);
     const float cx = width / 2;
     auto ribbon = [&](float x, float y, std::string str, bool highlight = false) {
@@ -124,7 +124,8 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     rect(30, y, w, contracts ? 168 : 122, ink, .95f);
     text(43, y + 21, "CONTRACTS  " + std::to_string(__builtin_popcount(unsigned(c.completed))) + "/3", 15,
          paper);
-    auto hint = "[" + key(Settings::Contracts) + "] " + (contracts ? "LESS" : "MORE");
+    auto hint = pad.enabled ? std::string(contracts ? "JOBS  -" : "JOBS  +")
+                            : "[" + key(Settings::Contracts) + "] " + (contracts ? "LESS" : "MORE");
     float hintSize = min(14.f, (w - 162.f) / (.6f * hint.size()));
     text(30 + w - 12 - hint.size() * .6f * hintSize, y + 21, hint, hintSize, mark);
     rect(43, y + 30, w - 26, 1, paper, .38f);
@@ -230,6 +231,8 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     std::string action = key(Settings::Rocket) + (g.rocket.active ? " BURST"
                                                   : !c.loaded     ? " RPG SCRAP"
                                                                   : " RPG");
+    if (pad.enabled)
+        action = g.rocket.active ? "AIRBURST" : c.loaded ? "RPG" : "RPG SCRAP";
     text(launcherX + 107, row + 6, action, min(17.f, 153.f / action.size()), paper);
     std::string status = g.summon > 0 ? "DRAWING" : g.reloadFX > 0 ? "RELOADED" : c.loaded ? "READY" : "";
     if (!status.empty())
@@ -273,7 +276,10 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         gripHUD(g, r);
     } else if (g.clinging && g.ride >= 0) {
         auto desc = g.foes[g.ride].kind == Hornet ? key(Settings::Fire) + "  RIP APART     " : "";
-        ribbon(cx, 576, desc + jump + "  LAUNCH     RELEASE  DROP", true);
+        if (pad.enabled)
+            ribbon(cx, 576, std::string(desc.empty() ? "" : "RIP   /   ") + "JUMP TO LAUNCH   /   LET GO TO DROP", true);
+        else
+            ribbon(cx, 576, desc + jump + "  LAUNCH     RELEASE  DROP", true);
     } else if (g.floor < 0 && g.ride < 0 && g.mantle < 0) {
         bool reachable = false;
         for (auto &p : g.parts)
@@ -296,7 +302,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         bool board = false;
         for (auto &e : g.foes) {
             if (g.grabbable(e)) {
-                ribbon(cx, 558, grip + "  GRAB " + e.name(), true);
+                ribbon(cx, 558, grip + (pad.enabled ? "   /   " : "  GRAB ") + e.name(), true);
                 return;
             }
             board |= g.inReach(e);

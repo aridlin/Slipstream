@@ -1,6 +1,10 @@
 #pragma once
 
-#ifndef _WIN32
+#if defined(__ANDROID__) || defined(SLIP_TEST_ES)
+#define SLIP_GLES
+#include <GLES3/gl3.h>
+inline void loadOpenGL() {}
+#elif !defined(_WIN32)
 #include <epoxy/gl.h>
 inline void loadOpenGL() {}
 #else
@@ -26,18 +30,21 @@ inline void loadOpenGL() {}
 
 // Resolve every entry (including OpenGL 1.1) from the current SDL context.
 // Use the SDL declarations for the ABI, never untyped calls or opengl32 imports.
-#define SLIP_GL_ENTRIES(X) \
-    X(glActiveTexture) X(glAttachShader) X(glBindBuffer) X(glBindTexture) X(glBindVertexArray) \
-    X(glBlendFunc) X(glBufferData) X(glClear) X(glClearColor) X(glCompileShader) X(glCreateProgram) \
-    X(glCreateShader) X(glDeleteShader) X(glDepthFunc) X(glDepthMask) X(glDisable) \
-    X(glDisableVertexAttribArray) X(glDrawArrays) X(glDrawElements) X(glDrawElementsInstanced) \
-    X(glEnable) X(glEnableVertexAttribArray) X(glFinish) X(glGenBuffers) X(glGenTextures) \
-    X(glGenVertexArrays) X(glGenerateMipmap) X(glGetError) X(glGetProgramInfoLog) X(glGetProgramiv) \
-    X(glGetShaderInfoLog) X(glGetShaderiv) X(glGetString) X(glGetUniformLocation) X(glLinkProgram) \
-    X(glPixelStorei) X(glReadPixels) X(glScissor) X(glShaderSource) X(glTexImage2D) X(glTexImage3D) \
-    X(glTexParameterf) X(glTexParameteri) X(glUniform1f) X(glUniform1i) X(glUniform2f) X(glUniform3f) \
-    X(glUniform3fv) X(glUniformMatrix4fv) X(glUseProgram) X(glVertexAttrib3f) X(glVertexAttribIPointer) \
-    X(glVertexAttribPointer) X(glViewport)
+#define SLIP_GL_ENTRIES(X)                                                                                   \
+    X(glActiveTexture)                                                                                       \
+    X(glAttachShader) X(glBindBuffer) X(glBindTexture) X(glBindVertexArray) X(glBlendFunc) X(glBufferData)   \
+        X(glClear) X(glClearColor) X(glCompileShader) X(glCreateProgram) X(glCreateShader) X(glDeleteShader) \
+            X(glDepthFunc) X(glDepthMask) X(glDisable) X(glDisableVertexAttribArray) X(glDrawArrays)         \
+                X(glDrawElements) X(glDrawElementsInstanced) X(glEnable) X(glEnableVertexAttribArray)        \
+                    X(glFinish) X(glGenBuffers) X(glGenTextures) X(glGenVertexArrays) X(glGenerateMipmap)    \
+                        X(glGetError) X(glGetProgramInfoLog) X(glGetProgramiv) X(glGetShaderInfoLog)         \
+                            X(glGetShaderiv) X(glGetString) X(glGetUniformLocation) X(glLinkProgram)         \
+                                X(glPixelStorei) X(glReadPixels) X(glScissor) X(glShaderSource)              \
+                                    X(glTexImage2D) X(glTexImage3D) X(glTexParameterf) X(glTexParameteri)    \
+                                        X(glUniform1f) X(glUniform1i) X(glUniform2f) X(glUniform3f)          \
+                                            X(glUniform3fv) X(glUniformMatrix4fv) X(glUseProgram)            \
+                                                X(glVertexAttrib3f) X(glVertexAttribIPointer)                \
+                                                    X(glVertexAttribPointer) X(glViewport)
 
 namespace slipGL {
 #define SLIP_DECLARE(name) inline decltype(&::name) p_##name = nullptr;
@@ -116,3 +123,21 @@ inline void loadOpenGL() {
 #define glVertexAttribPointer ::slipGL::p_glVertexAttribPointer
 #define glViewport ::slipGL::p_glViewport
 #endif
+
+inline void setShaderSource(GLuint shaderID, const char *source) {
+#ifdef SLIP_GLES
+    // Desktop GLSL 330 and ES 300 share these vertex layouts and samplers.
+    // Keep high precision for camera transforms and the distant horizon.
+    const char *body = source;
+    if (*body == '#')
+        while (*body && *body++ != '\n') {
+        }
+    const char *parts[] = {"#version 300 es\nprecision highp float;\nprecision highp int;\n"
+                           "precision highp sampler2D;\nprecision highp sampler3D;\n"
+                           "precision highp sampler2DArray;\n",
+                           body};
+    glShaderSource(shaderID, 2, parts, nullptr);
+#else
+    glShaderSource(shaderID, 1, &source, nullptr);
+#endif
+}

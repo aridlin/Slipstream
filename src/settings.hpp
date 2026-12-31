@@ -12,7 +12,17 @@ unsigned accentText(const Theme &theme);
 unsigned legibleAccent(const Theme &theme);
 
 struct Settings {
-    enum View { Display, Controls, Audio, Data, Views } view = Display;
+    enum View {
+        Display,
+        Controls,
+        Audio,
+        Data,
+#ifdef __ANDROID__
+        Views = Data
+#else
+        Views
+#endif
+    } view = Display;
     enum Drag { Idle, Shade, Hue, Sensitivity, Master, Music, Effects } dragging = Idle;
     enum Bind {
         Forward,

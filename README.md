@@ -2,7 +2,7 @@
 
 **Windows and Linux x86-64 • 0.4.0**
 
-You’re Sova. You deserted your Ukrainian special forces unit with its last supply of Ytterbium. Now you have a time machine, a westbound convoy and thirty flights to reach the border. Your orders are coming through the radio twice. The second voice is yours.
+You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
 ![A jump between a running jet and a flying wing](docs/flight.png)
 
@@ -126,12 +126,13 @@ The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic 
 - The [military transport by tevy](https://tevy.dev/models/military-transport) uses [modified CC0 geometry](assets/TRANSPORT.txt) with a new cargo interior, opened ramp and moving flight surfaces.
 - [Drone by NateGazzard](https://poly.pizza/m/DNbUoMtG3H), [Predator Drone by sftwr314r8](https://poly.pizza/m/3Eio09miiAF) and [Missile by Poly by Google](https://poly.pizza/m/dPVCvXP-S58) are adapted under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [Model credits and changes](assets/THREATS.txt).
 - [Sonic (different version)](https://sketchfab.com/3d-models/sonic-different-version-85f5a208bbe14224bac21e7e54ee7aa3) by [DayTimeShows](https://sketchfab.com/DayTimeShows), credited under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) in the supplied model. [Attribution and adaptations](assets/RUNNER.txt).
+- Aurelia uses the project’s original Relia model and face textures. Blender supplies Sova’s motion for the departure sequence.
 - The original six-rotor air taxi takes inspiration from [Joby’s aircraft](https://www.jobyaviation.com/technology/). The shop renders its inventory icons from the same geometry as the counter merchandise. The renderer generates normal and roughness maps for the aircraft, metal hardware and suit weave.
 - The Dither Press broken-stripes atlas from Signal Geometry drives the four-ink shading and monochrome sky. [Barlow Condensed](assets/Barlow-LICENSE) and [IBM Plex Mono](assets/Plex-LICENSE) use the SIL Open Font License.
 
 ## Separate Rookfall edition
 
-See [the Linux crossover](STORY-BUILD.md) for the title menu unlock and ending preview.
+See [The Black Sun Era](STORY-BUILD.md) for Linux, Windows and Android, the Floor 30 transition, console commands and the Blender animation workflow.
 
 ## Build and test
 

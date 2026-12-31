@@ -2,11 +2,13 @@
 """Package the stand-alone Windows game with its guide, credits and licence notices."""
 from pathlib import Path
 import re
+import sys
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from win_deps import folder, root, triplet
 
-exe = root / 'outputs/Slipstream.exe'
+out = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / 'outputs'
+exe = out / 'Slipstream.exe'
 target = exe.with_name('Slipstream-Windows-x86_64.zip')
 temporary = target.with_suffix('.tmp')
 guide = (root / 'README.md').read_text(encoding='utf-8').split('## Separate Rookfall edition')[0]

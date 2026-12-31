@@ -23,6 +23,8 @@ $(WIN)/obj/%.o: src/%.cpp tooling/windows.mk $(WIN)/dependencies.stamp work/bank
 	@mkdir -p $(@D)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
 $(WIN)/obj/main.o: assets/Slipstream.png
+$(WIN)/obj/suit.o: assets/sova.motion
+$(WIN)/obj/room.o: assets/aurelia.xz assets/rookfall.png
 $(WIN)/obj/runner.o: assets/runner.bin
 $(WIN)/obj/render.o: assets/press.png
 $(WIN)/obj/ui.o: assets/mono.ttf assets/display.ttf

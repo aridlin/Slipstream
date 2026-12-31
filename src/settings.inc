@@ -8,6 +8,9 @@ void syncSwitches() {
 }
 void applySwitches() {
     auto &s = hud.settings;
+#ifdef __ANDROID__
+    s.fullscreen = full = true;
+#endif
     if (full != s.fullscreen) {
         if (testing || SDL_SetWindowFullscreen(window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) == 0)
             full = s.fullscreen;
@@ -103,6 +106,18 @@ void sampleBindings() {
     input.fire = input.fire || s.held(Settings::Fire);
     input.grab = input.grab || s.held(Settings::Grab);
     input.board = input.board || s.held(Settings::Board);
+    auto &pad = hud.pad;
+    if (pad.enabled) {
+        if (pad.down(TouchPad::Move)) {
+            input.x = pad.thumb.x;
+            input.f = -pad.thumb.y;
+        }
+        input.hold |= pad.down(Settings::Jump);
+        input.dive |= pad.down(Settings::Dive);
+        input.grab |= pad.down(Settings::Grab);
+        input.fire |= pad.down(Settings::Fire);
+        input.board |= pad.down(Settings::Board);
+    }
 }
 void cycleTheme(bool reverse) {
     const size_t count = std::size(themes);

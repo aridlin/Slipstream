@@ -16,6 +16,8 @@ class Sound {
     void turbine(float jetProximity01, float throttle01);
     void enemies(const Game &game);
     void step();
+    void floorCreak();
+    void quietRoom();
     void land(float force01);
     void dash();
     void grab();

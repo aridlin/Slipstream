@@ -13,6 +13,7 @@
 #include "threats.hpp"
 #include <cstring>
 #include <png.h>
+#include "room.hpp"
 #include <random>
 #include <stdexcept>
 MESH_DATA(aircraft, "airframes.xz");
@@ -24,7 +25,7 @@ GLuint shader(const char *v, const char *f) {
     int ok;
     for (int k = 0; k < 2; k++) {
         GLuint s = glCreateShader(k ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
-        glShaderSource(s, 1, k ? &f : &v, nullptr);
+        setShaderSource(s, k ? f : v);
         glCompileShader(s);
         glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
         if (!ok) {
@@ -245,6 +246,20 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         eye = hold.world({0, 1.58f, 1.7f});
         camera = mat4(hold.rot) * X(-.052f);
         fov = 63;
+        if (g.run.stage == stages) {
+            float dolly = ease(ending / 8.5f);
+            float focus = ease((ending - 8.5f) / 2.4f);
+            vec3 local = vec3(.08f - .22f * dolly, 1.3f + .08f * dolly, 2.4f - .75f * dolly);
+            vec3 gaze =
+                glm::mix(vec3(-.69f, 1.20f + .26f * dolly, -.21f), vec3(-1.57f, 2.49f, -2.36f), focus);
+            if (ending < 0) {
+                local = {0, 1.24f, 1.95f};
+                gaze = {.19f, 1.08f, -.2f};
+            }
+            eye = hold.world(local);
+            camera = mat4(hold.rot) * mat4(glm::transpose(mat3(glm::lookAt(local, gaze, vec3(0, 1, 0)))));
+            fov = (ending < 0 ? 55.f : 51.f - 15.f * dolly) + max(0.f, 1.55f - ratio) * 18.f;
+        }
     } else {
         feet = g.p;
         float motion = sky.smooth() ? .36f : 1.f;
@@ -323,6 +338,12 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     glDepthMask(GL_TRUE);
     glClearColor(.94f, .94f, .94f, 1);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (room >= 0 || ending >= 11.4f) {
+        glDepthFunc(GL_LEQUAL);
+        drawRoom(*this, room >= 0 ? room : 6.45f * ease((15.9f - ending) / 4.3f));
+        glDisable(GL_DEPTH_TEST);
+        return;
+    }
     sky.draw(vp, eye, menu ? t * 11 : -eye.z, menu, w, h, plate);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
@@ -521,14 +542,14 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     glDisable(GL_DEPTH_TEST);
 }
 void Renderer::screenshot(std::string path) {
-    std::vector<unsigned char> rgb(w * h * 3);
+    std::vector<unsigned char> rgb(w * h * 4);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgb.data());
     png_image img{};
     img.version = PNG_IMAGE_VERSION;
     img.width = w;
     img.height = h;
-    img.format = PNG_FORMAT_RGB;
-    if (!png_image_write_to_file(&img, path.c_str(), false, rgb.data(), -3 * w, nullptr))
+    img.format = PNG_FORMAT_RGBA;
+    if (!png_image_write_to_file(&img, path.c_str(), false, rgb.data(), -4 * w, nullptr))
         throw std::runtime_error("Cannot write capture");
 }
