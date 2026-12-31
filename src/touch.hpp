@@ -19,6 +19,15 @@ struct TouchPad {
     vec2 thumb{}, cursor{};
     SDL_FingerID pointer = 0;
     bool pressing = false;
+    bool secondRocketTap = false;
+    // Both presses can arrive before a physics tick. Only spend the
+    // buffered tap during the launcher draw the first press started.
+    void sampleRocket(Input &input, const Game &g) {
+        if (!secondRocketTap || input.rocket)
+            return;
+        secondRocketTap = false;
+        input.rocket = g.run.airburst && g.summon > 0;
+    }
     int pressedAction = 0;
     // Keep an event-ordered count. SDL's global touch count may already
     // reflect later events in the same poll batch.
@@ -40,6 +49,7 @@ struct TouchPad {
     }
     void clear() {
         fingers = {};
+        secondRocketTap = false;
         thumb = {};
         pressing = false;
         count = pressedAction = 0;
@@ -53,7 +63,7 @@ struct TouchPad {
     static std::string label(Settings::Bind id) {
         static constexpr const char *names[] = {
             "STICK", "STICK", "STICK", "STICK", "JUMP", "DASH", "SLIDE", "GRIP", "USE", "FIRE", "RPG",
-            "EMP", "DRAG", "DRAG", "DRAG", "DRAG", "CAMERA", "RESET", "PAUSE", "JOBS", "YB"};
+            "EMP", "DRAG", "DRAG", "DRAG", "DRAG", "VIEW", "RESET", "PAUSE", "JOBS", "YB", "LEFT", "RIGHT"};
         static_assert(std::size(names) == Settings::Count);
         return names[id];
     }
@@ -71,18 +81,30 @@ struct TouchPad {
         face(S::Grab, -263, 610, 67);
         face(S::Fire, -97, 461, 66);
         face(S::Dash, -250, 461, 59);
-        face(S::Rocket, -97, 326, 56);
-        face(S::Pulse, -237, 326, 53);
+        face(S::Rocket, -97, 346, 56);
+        face(S::Pulse, -237, 346, 53);
+        face(S::Swap, -237, 247, 44);
+        face(S::RightGun, -97, 247, 44);
         face(S::Board, 313, 464, 55);
         face(S::Dive, 312, 619, 55);
         face(S::TimeSlip, 205, 357, 54);
         face(S::Contracts, 78, 357, 49);
+        button(S::Camera, width - 421, 132, 43, label(S::Camera));
         button(S::Pause, width - 318, 132, 43, label(S::Pause));
     }
-    int roleAt(vec2 pos, float w) const {
+    static bool visible(int role, const Game &g) {
+        if (role == Settings::Swap)
+            return g.run.stage >= 3 || g.run.gun != Riveter;
+        if (role == Settings::RightGun)
+            return g.run.second != 0;
+        return true;
+    }
+    int roleAt(vec2 pos, float w, const Game *g = nullptr) const {
         int result = pos.x < 275.f * scale(w) && pos.y > 408 ? Move : Look;
         float best = 1.f;
         buttons(w, [&](int role, float x, float y, float radius, const std::string &) {
+            if (g && !visible(role, *g))
+                return;
             float score = glm::distance(pos, vec2(x, y)) / (radius + 9);
             if (score < best) {
                 best = score;

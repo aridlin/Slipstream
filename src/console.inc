@@ -83,7 +83,7 @@ void executeCommand() {
         terminalToggle();
         return;
     }
-    int stage = cmd == "gunship" ? 12 : cmd == "ending" ? stages : cmd == "next" ? min(stages, game.run.stage + 1) : 0;
+    int stage = cmd=="floormart"?3:cmd=="missile"?5:cmd=="boss"?stages:cmd == "gunship" ? 12 : cmd == "ending" ? stages : cmd == "next" ? min(stages, game.run.stage + 1) : 0;
     if (cmd.starts_with("floor ") || cmd.starts_with("flight ")) {
         auto n = cmd.substr(cmd.find(' ') + 1);
         if (!n.empty() && n.size() <= 2 && n.find_first_not_of("0123456789") == std::string::npos)
@@ -102,6 +102,24 @@ void executeCommand() {
     rewind.reset();
     game.stage(r, game.difficulty);
     setMode(Mode::Running);
+    if(cmd=="floormart"){
+        game.run.cash=55;
+        game.run.restock();
+        game.shop=true;
+        setMode(Mode::Shop);
+    }
+    if(cmd=="missile"){
+        r.begin(1,{});
+        r.stage=5;
+        game.stage(r,0);
+        game.run.scrap=3;
+    }
+    if(cmd=="boss"){
+        game.run.capacity=game.run.hearts=6;
+        game.run.unlock(RailLance);
+        game.syncHands();
+        game.started=true;
+    }
     if (cmd == "gunship") {
         game.trigger = 99;
         game.spawn(Gunship, 1, 3, true);

@@ -15,6 +15,7 @@
 #include <png.h>
 #include "room.hpp"
 #include <random>
+#include <glm/gtc/quaternion.hpp>
 #include <stdexcept>
 MESH_DATA(aircraft, "airframes.xz");
 MESH_DATA(rigged, "rig.xz");
@@ -322,7 +323,26 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                                   (g.weapon == 1 ? .019f * g.recoil() : .028f * ease(g.shotFX / .16f)))) *
             Z(motion * (-.082f * g.slidePose + .62f * g.roll + .028f * g.lean + bank + .024f * transfer +
                         .007f * walk * sinf(phase)));
-        if (chase && !g.inCabin() && avatar == Avatar::Sonic && form > 0 && g.pitch > -1.11f) {
+        if (chase && !g.inCabin() && avatar != Avatar::Sonic) {
+            // Look over Sova's right shoulder. Keep the centre clear of his
+            // helmet, move the boom in near hulls, then fall back to the
+            // original eye if there is no space behind him.
+            const vec3 origin = g.p + vec3(0, g.eyeHeight(), 0);
+            const vec3 sight = g.sight();
+            const vec3 lift = mat3(Y(g.yaw) * X(g.pitch)) * vec3(.51f, .29f, 0);
+            const float distance = 3.14f + .29f * ease(g.wingPose) + .21f * g.rush;
+            for (float arm : {1.f, .82f, .65f, .51f}) {
+                const vec3 back = (lift - distance * sight) * arm;
+                if (!chaseClear(g, origin, back))
+                    continue;
+                following = true;
+                eye = origin + back;
+                vec3 aim = origin + 12.f * sight;
+                camera = mat4(glm::transpose(mat3(glm::lookAt(eye, aim, vec3(0, 1, 0))))) *
+                         Z(motion * (.42f * g.roll + .023f * g.lean));
+                break;
+            }
+        } else if (chase && !g.inCabin() && avatar == Avatar::Sonic && form > 0 && g.pitch > -1.11f) {
             const vec3 origin = g.p + vec3(0, 1.59f, 0);
             const vec3 back = -g.sight() * (3.85f + .24f * ease(g.dashFX / .35f));
             if (chaseClear(g, origin, back)) {
@@ -331,8 +351,23 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                 camera = Y(g.yaw) * X(g.pitch) * Z(.38f * g.roll);
             }
         }
+        // Lean in only while prying. Keep the player's aim untouched so
+        // releasing the control restores exactly the view they left.
+        if (float pull = g.panelFocus(); pull > 0) {
+            const auto &dart = g.foes[g.ride];
+            mat3 body(Y(dart.yaw) * X(dart.pitch) * Z(dart.bank));
+            const vec3 side = g.clinging ? vec3(-.25f, -.99f, 1.15f) : vec3(.23f, 1.11f, -.23f);
+            const vec3 over = g.clinging ? vec3(-1.81f, -1.65f, 1.74f) : vec3(1.81f, 2.12f, .52f);
+            vec3 close = dart.pos + body * (following ? over : side);
+            vec3 target = g.missilePanel() + body[1] * (g.clinging ? -.143f : .143f);
+            if (following)
+                target = glm::mix(target, g.p + vec3(0, .66f, 0), .31f);
+            const mat3 focus = glm::transpose(mat3(glm::lookAt(close, target, body[1])));
+            eye = glm::mix(eye, close, pull);
+            camera = glm::mat4_cast(glm::slerp(glm::quat_cast(camera), glm::quat_cast(focus), pull));
+        }
         fov = 72 + motion * (sat(g.speed / 18) * 6 + g.rush * 8 + g.slidePose * 5 +
-                             (g.gliding  ? 2.f
+                             (g.gliding  ? 2.f + 3.f * ease(g.wingPose)
                               : g.diving ? 4.f
                                          : 0.f));
     }
@@ -492,7 +527,19 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
             const auto &e = g.foes[k];
             if (!e.hp)
                 continue;
-            drawThreat(*this, e, t, k == g.ride);
+            drawThreat(*this, e, t, k == g.ride, g);
+            if(e.kind==Relay && e.locked){
+                ribbon(e.pos,e.shot,.084f,2);
+                ribbon(e.pos,e.shot,.036f,3);
+            }
+            if((e.kind==Cathedral || e.kind==Mortar) && e.locked){
+                float u=sat(1.f-e.volley/(e.kind==Cathedral && g.bossPhase==3?.76f:1.04f));
+                auto shell=[&](float q){return glm::mix(e.shot,e.aim,q)+vec3(0,17*q*(1-q),0);};
+                ribbon(shell(max(0.f,u-.16f)),shell(u),.14f,2);
+                ribbon(shell(max(0.f,u-.04f)),shell(u),.23f,3);
+                auto ring=[&](int i){float a=i*.19634954f;return e.aim+vec3(3.65f*cosf(a),-.72f,3.65f*sinf(a));};
+                for(int j=0;j<32;++j) ribbon(ring(j),ring(j+1),.115f,j/32.f<u?2.f:3.f);
+            }
             if (e.kind == Dart && !e.mounted()) {
                 auto axis = mat3(Y(e.yaw) * X(e.pitch) * Z(e.bank));
                 for (int j = 0; j < 20; j++) {
@@ -508,23 +555,92 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         drawPanel(*this, g);
         drawSalvage(*this, g);
         drawBlast(*this, g);
-        if (g.spinning && g.shotFX > .035f) {
-            auto tip = eye + mat3(camera)*vec3(-.25f,-.161f,-1.11f);
-            ribbon(tip,g.tracer,.017f,2);
-            ribbon(tip,g.tracer,.007f,3);
-        } else if (g.shotFX > .075f) {
-            float len = g.weapon == 2 ? .812f : g.weapon == 3 ? .98f : .899f;
-            vec3 muzzle = eye + mat3(camera) * vec3(-.281f, -.161f, -len);
+        const int rightGun = g.weapon ? g.run.rightGun() : 0;
+        const int leftGun = (!rightGun || g.run.leftGun()) ? g.weapon : 0;
+        auto muzzle = [&](int kind, float side) {
+            float len = kind == Shotgun ? .812f : kind == RailLance ? .98f : .899f;
+            if (g.spinning)
+                len = 1.11f;
             if (following)
-                muzzle = g.p + mat3(Y(g.yaw)) * chaseGun + g.sight() * (len - .5f);
-            float v = 1 - (g.shotFX - .075f) / .085f;
-            vec3 tail = glm::mix(muzzle, g.tracer, v * .91f);
-            ribbon(tail, g.tracer, g.weapon == 3 ? .07f : .016f, 2);
-            ribbon(tail, g.tracer, g.weapon == 3 ? .039f : .008f, 3);
-            if (g.weapon == 2)
+                return g.p + mat3(Y(g.yaw)) * chaseWeapon(g, avatar == Avatar::Sonic, side)
+                       + g.sight() * (len - .5f);
+            return eye + mat3(camera) * vec3(side * .285f, -.161f, -len);
+        };
+        auto trace = [&](int kind, float side, float shot, vec3 hit) {
+            if (!kind || shot <= .075f || (kind == Harpoon && g.harpoonFX) ||
+                (kind == ArcCaster && g.arcFX))
+                return;
+            float v = 1 - (shot - .075f) / .085f;
+            vec3 tail = glm::mix(muzzle(kind, side), hit, v * .91f);
+            ribbon(tail, hit, kind == RailLance ? .07f : .016f, 2);
+            ribbon(tail, hit, kind == RailLance ? .039f : .008f, 3);
+            if (kind == Shotgun)
                 for (int j = 0; j < 6; j++)
-                    ribbon(tail, g.tracer + mat3(camera) * vec3(sinf(j * 3.1f) * 1.6f, cosf(j * 2.35f), 0),
+                    ribbon(tail, hit + mat3(camera) * vec3(sinf(j * 3.1f) * 1.6f, cosf(j * 2.35f), 0),
                            .021f, 2);
+        };
+        if (g.spinning && g.shotFX > .035f) {
+            auto tip = muzzle(0, -1.f);
+            ribbon(tip, g.tracer, .017f, 2);
+            ribbon(tip, g.tracer, .007f, 3);
+        } else {
+            if (leftGun)
+                trace(leftGun, -1, g.shotFX, g.tracer);
+            if (rightGun)
+                trace(rightGun, 1, leftGun ? g.altShotFX : g.shotFX, leftGun ? g.altTracer : g.tracer);
+        }
+        // Every contact in the chain briefly becomes the next emitter.
+        // Endpoints are the simulation's snapshots, including destroyed targets.
+        if (g.arcFX > 0) {
+            vec3 from = muzzle(ArcCaster, rightGun == ArcCaster ? 1.f : -1.f);
+            const float age = .16f - g.arcFX;
+            for (int k = 0; k < g.arcCount && age >= k * .018f; ++k) {
+                const vec3 to = g.arcs[k];
+                float falloff = ease(g.arcFX / .082f);
+                vec3 prev = from;
+                for (int i = 1; i <= 16; ++i) {
+                    const float u = i / 16.f;
+                    const float wobble = sinf(u * 3.141593f) * min(.42f, .036f * glm::distance(from, to));
+                    const float phase = i * 19.948f + 2.83f * k + floorf(t * 41.f);
+                    vec3 next = glm::mix(from, to, u) +
+                                mat3(camera) * vec3(sinf(phase), cosf(phase * 2.7f), 0) * wobble;
+                    ribbon(prev, next, .054f * falloff, 2);
+                    ribbon(prev, next, .021f * falloff, 3);
+                    if (i % 5 == 0)
+                        ribbon(next, next + mat3(camera) * vec3(.54f * cosf(phase), .41f, 0), .017f * falloff, 3);
+                    prev = next;
+                }
+                from = to;
+            }
+        }
+        if (g.harpoonFX > 0) {
+            const vec3 start = muzzle(Harpoon, rightGun == Harpoon ? 1.f : -1.f);
+            const float age = 1.f - g.harpoonFX / .27f;
+            const float tension = 1.f - ease((age - .56f) / .44f);
+            vec3 end = glm::mix(start, g.harpoonPoint, tension);
+            vec3 prev = start;
+            for (int i = 1; i <= 22; ++i) {
+                float u = i / 22.f;
+                vec3 next = glm::mix(start, end, u);
+                next.y -= u * (1 - u) * (.15f + 2.f * (1 - tension)) * tension;
+                ribbon(prev, next, .035f * tension, 0);
+                ribbon(prev, next, .019f * tension, (i + int(age * 21)) % 4 ? 2 : 3);
+                prev = next;
+            }
+        }
+        if (g.flakFX > 0) {
+            // A ragged, rapidly expanding shell of fragments silhouettes the
+            // interception volume without filling in the player's sight line.
+            float age = 1.f - g.flakFX / .26f;
+            for (int i = 0; i < 62; ++i) {
+                float phi = 2.399963f * i;
+                float y = (i + .5f) / 31.f - 1.f, radius = sqrtf(1.f - y * y);
+                vec3 dir(radius * cosf(phi), y, radius * sinf(phi));
+                float reach = Game::flakRadius * sqrtf(age) * (.86f + .14f * sinf(phi * 3.74f));
+                vec3 tip = g.flakPoint + dir * reach - vec3(0, .66f * age * age, 0);
+                ribbon(tip - dir * (.086f + .28f * (1 - age)), tip, .077f * (1 - age),
+                       i % 4 == 0 ? 2 : i % 3 == 0 ? 3 : 0);
+            }
         }
         for (const auto &b : g.sparks)
             if (b.age < 1.f && b.scale < 1.6f) {

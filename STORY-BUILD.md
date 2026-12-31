@@ -21,6 +21,9 @@ Pass `--preview-ending` to the Rookfall desktop executable. Move with WASD, arro
 | `aurelia` | Start at Sova’s desk and continue into the theft |
 | `theft` | Start at the Ytterbium locker |
 | `flight 30` or `floor 30` | Play Last Light in practice |
+| `floormart` | Browse guns and try ordering with a practice wallet |
+| `missile` | Board the first missile and hold B to pull its airburst module |
+| `boss` | Fight Cathedral with a rail lance |
 | `gunship` | Practise boarding and stealing a minigun |
 | `ending` | Preview the extraction and the final results screen |
 | `exit` | Return to the menu and leave practice |

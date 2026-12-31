@@ -140,6 +140,7 @@ void rockets() {
     weak.detonate();
     assert(small.wreck >= 0 && weak.floor == 0);
     auto air = stage(1);
+    air.run.airburst = true;
     air.pitch = .15f;
     air.run.scrap = 4;
     launch(air);
@@ -598,7 +599,9 @@ int main() {
                 if (id < 0)
                     continue;
                 assert(id < Count);
-                assert(r.buy(j) && !r.buy(j));
+                bool available=r.canOrder(id);
+                assert(r.buy(j)==available);
+                if(available && !r.pendingGun) assert(!r.buy(j));
             }
             assert(r.buy(3) && r.buy(3) && !r.buy(3));
         }

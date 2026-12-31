@@ -347,6 +347,7 @@ float roof(int heli, float x, float z) {
     return hi;
 }
 void Game::land(int id, float y) {
+    fallGrace = recoveryFX = 0;
     if (floor < 0) {
         kicked = false;
         slam = sat(-velocity.y / 14.f);
@@ -416,7 +417,7 @@ void Game::edgeTick(Input i) {
     if (!pulling) {
         releaseGrace = max(0.f, releaseGrace - timestep);
         repairGrace = max(0.f, repairGrace - timestep);
-        int requested = (i.grab ? 2 : 0) | (i.fire && !weapon ? 1 : 0);
+        int requested = grabHands(i);
         if (requested)
             hands = requested;
         gripAge += timestep * (hands == 3 ? .6f : 1.f);
@@ -571,11 +572,11 @@ void Game::contacts(vec3 from, Input input) {
                 }
             }
         }
-        if ((input.grab || (!weapon && input.fire)) && !on && !fin) {
+        if (grabHands(input) && !on && !fin) {
             Hold h = findHold(i, b, f);
             if (h.ready) {
                 attach(i, b, h.top, h.edge);
-                hands = (input.grab ? 2 : 0) | (input.fire && !weapon ? 1 : 0);
+                hands = grabHands(input);
                 if (h.rung) {
                     rung = h.rung;
                     lastButtons = hands;
@@ -693,6 +694,10 @@ void Game::poseTick() {
     if (slidePose < .001f)
         slidePose = 0;
     lean = std::lerp(lean, clamp(-roll / .095f, -1.f, 1.f), .107f);
+    // Inflate in the airstream and dump pressure quickly for contact. The
+    // pose belongs to the fixed step so replays and rewinds follow the rig.
+    const bool spread = gliding && floor < 0 && mantle < 0 && ride < 0 && !dead;
+    wingPose = moveTo(wingPose, spread ? 1.f : 0.f, timestep * (spread ? 4.7f : 8.5f));
     airborne = moveTo(airborne, floor < 0 ? 1.f : 0.f, timestep * 8.6f);
     rush = std::lerp(rush, ease(dashFX / .33f), .18f);
     tuck = std::lerp(tuck, (floor < 0 && mantle < 0) ? sat(velocity.y / 9.f) : 0.f, .097f);
@@ -719,6 +724,8 @@ void Game::tick(Input i) {
     slideTime = (floor >= 0 && i.dive) ? max(0.f, slideTime - dt) : 0.f;
     if (!i.dive)
         slideLatch = false;
+    if (ride >= 0 || mantle >= 0)
+        fallGrace = recoveryFX = 0;
     if (ride >= 0)
         return;
     if (i.jump || i.dash || abs(i.x) + abs(i.f) > .05f)
@@ -795,7 +802,7 @@ void Game::tick(Input i) {
         p += adv;
         carry = adv / dt - wind;
         hang = .105f;
-        if (i.grab && !i.jump && !panelLatch && nearBox()) {
+        if (canClimb() && i.grab && !i.jump && !panelLatch && nearBox()) {
             attach(boxCraft, d.pose.local(p), panelFloor(*this), panelLip(*this));
             holdPanel(*this);
             started = true;
@@ -856,6 +863,8 @@ void Game::tick(Input i) {
             extra = false;
         vec3 ray = len > .01f ? glm::normalize(intent) : forward;
         float power = grounded ? 22.f : 31.f;
+        if (!grounded && rocketCarry > 0)
+            power = max(power, glm::length(vec2(velocity.x, velocity.z)));
         velocity = ray * power + vec3(0, grounded ? 0.f : max(velocity.y, 1.35f), 0);
         dashLeft = grounded ? .35f : .185f;
         dashFX = .35f;
@@ -938,11 +947,21 @@ void Game::tick(Input i) {
     // the whole player inside the hold, not just a point past the stripe.
     const auto &end = fleet.back();
     auto here = end.pose.local(p);
-    if (end.style == 5 && end.wreck < 0 && mantle < 0 && insideHold(here)) {
+    if (end.style == 5 && end.wreck < 0 && mantle < 0 && insideHold(here) && !lockout()) {
         won = true;
         last = int(fleet.size()) - 1;
         return;
     }
-    if (p.y < fleet[last].pose.p.y - 10.f || here.z < (end.style == 5 ? nose - 2.f : -18.f))
+    // Give a missed transfer one last playable beat. This is measured in
+    // simulation time, so Time Slip also buys a moment to line up a rescue.
+    const float depth = fleet[last].pose.p.y - p.y;
+    if (depth <= 10.f || floor >= 0 || mantle >= 0)
+        fallGrace = 0;
+    else {
+        fallGrace = fallGrace > 0 ? max(0.f, fallGrace - dt) : fallWindow;
+        if (!fallGrace || depth > 22.f)
+            dead = true;
+    }
+    if (here.z < (end.style == 5 ? nose - 2.f : -18.f))
         dead = true;
 }

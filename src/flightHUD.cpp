@@ -58,9 +58,9 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         return vec2(cx + cx * q.x / q.w, 405 - 405 * q.y / q.w);
     };
 
-    if (g.weapon)
+    if (g.weapon || c.stage>=3)
         vitals(g, t);
-    const float topRow = g.weapon ? 132.f : 83.f;
+    const float topRow = (g.weapon || c.stage>=3) ? 132.f : 83.f;
     const float lifeX = width - 255;
     const auto slow = key(Settings::TimeSlip);
     const bool airborne = g.floor < 0 && g.mantle < 0 && g.ride < 0;
@@ -97,16 +97,21 @@ void HUD::flightHUD(Game &g, Renderer &r) {
 
     if (c.kit != Run::Empty) {
         const auto &gear = Run::kits[c.kit];
-        const float y = topRow + 74;
-        rect(lifeX, y, 225, contracts ? 55 : 30, ink);
-        rect(lifeX, y, 4, 30, mark);
-        text(lifeX + 13, y + 20, "KIT", 14, mark);
-        text(lifeX + 53, y + 20, gear.title, 16, paper);
+        // The touch hand controls occupy the strip beneath Time Slip.
+        // Leave the kit to their left even while both hands are stowed.
+        const float y = pad.enabled ? 206.f : topRow + 74;
+        const float right = width - (pad.enabled ? 294 * TouchPad::scale(width) : 30.f);
+        const float x = right - 225;
+        rect(x, y, 225, contracts ? 55 : 30, ink);
+        rect(x, y, 4, 30, mark);
+        text(x + 13, y + 20, "KIT", 14, mark);
+        text(x + 53, y + 20, gear.title, 16, paper);
         if (contracts) {
             std::string effect(gear.desc);
-            float span = min(width * .43f, 18.f + float(effect.size()) * 9.f);
-            rect(width - 30 - span, y + 30, span, 25, ink);
-            text(width - 21 - span, y + 47, effect, min(15.f, (span - 18) / (.61f * effect.size())), paper);
+            const float available = pad.enabled ? max(225.f, right - 484) : width * .43f;
+            float span = min(available, 18.f + float(effect.size()) * 9.f);
+            rect(right - span, y + 30, span, 25, ink);
+            text(right + 9 - span, y + 47, effect, min(15.f, (span - 18) / (.61f * effect.size())), paper);
         }
     }
 
@@ -119,7 +124,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     const bool wing = panel && g.fleet[deck].style == 3;
     const bool sideDone = c.completed & Run::Power;
     const auto number = "#" + std::to_string(deck + 1);
-    const float y = (g.weapon && g.floor >= 0 && g.fleet[g.floor].weak()) ? 120.f : 84.f;
+    const float y = ((g.weapon || c.stage>=3) && g.floor >= 0 && g.fleet[g.floor].weak()) ? 120.f : 84.f;
     float w = contracts ? 446.f : 287.f;
     rect(30, y, w, contracts ? 168 : 122, ink, .95f);
     text(43, y + 21, "CONTRACTS  " + std::to_string(__builtin_popcount(unsigned(c.completed))) + "/3", 15,
@@ -190,6 +195,36 @@ void HUD::flightHUD(Game &g, Renderer &r) {
             help = rewire ? "Power restored." : "Contract paid.";
         text(43, y + 150, help, min(15.f, 695.f / help.size()), paper);
     }
+    if (settings.style && g.style.chain && !g.dead) {
+        // Keep the ribbon under the contracts card, clear of the reticle,
+        // performance graph and the right-hand mobile action strip.
+        const auto &s = g.style;
+        constexpr const char *grades[] = {"D", "C", "B", "A", "S", "S+"};
+        const int rank = s.rank();
+        const float pulse = ease(s.pulse / .29f);
+        const float top = y + (contracts ? 175 : 129);
+        const float inset = pad.enabled && contracts ? 267 * TouchPad::scale(width) : 30;
+        const float x = inset + 7 * pulse;
+        auto tag = [&](float left, float span, float high, unsigned color) {
+            quad({x + left + 10, top}, {x + left + span, top},
+                 {x + left + span - 10, top + high}, {x + left, top + high}, color);
+        };
+        tag(0, 282, 57, ink);
+        tag(3, 54, 53, mark);
+        text(x + (rank == 5 ? 13 : 20), top + 39, grades[rank], (rank == 5 ? 26 : 34) + 2 * pulse, ink, true);
+        text(x + 65, top + 21, "STYLE  x" + std::to_string(s.chain), 15, mark);
+        const auto score = std::to_string(s.points);
+        text(x + 257 - score.size() * 9.6f, top + 21, score, 16, paper);
+        text(x + 61, top + 43, s.label, 17, paper);
+        const float life = sat(s.remaining / Game::Style::window);
+        for (int j = 0; j < 12; ++j) {
+            float a = x + 61 + j * 16;
+            float active = sat(life * 12 - j);
+            line({a, top + 50}, {a + 13, top + 50}, 3, t.shadow);
+            if (active > .01f)
+                line({a, top + 50}, {a + 13 * active, top + 50}, 3, mark);
+        }
+    }
     // The marker is centered over the matching node of the route strip.
     if (panel && width > 1030 && g.fleet.size() > 1) {
         float x = cx - 156 + 312.f * deck / (g.fleet.size() - 1);
@@ -224,17 +259,46 @@ void HUD::flightHUD(Game &g, Renderer &r) {
             }
         }
     }
-    const float row = g.weapon ? 706 : 756;
+    const float row = g.weapon || c.stage>=3 ? 706 : 756;
     const float launcherX = width - 342;
     rect(launcherX, row - 20, 312, 40, ink);
     launcher(*this, {launcherX + 11, row + 6}, c.loaded || g.summon > 0, t);
-    std::string action = key(Settings::Rocket) + (g.rocket.active ? " BURST"
-                                                  : !c.loaded     ? " RPG SCRAP"
-                                                                  : " RPG");
-    if (pad.enabled)
-        action = g.rocket.active ? "AIRBURST" : c.loaded ? "RPG" : "RPG SCRAP";
-    text(launcherX + 107, row + 6, action, min(17.f, 153.f / action.size()), paper);
-    std::string status = g.summon > 0 ? "DRAWING" : g.reloadFX > 0 ? "RELOADED" : c.loaded ? "READY" : "";
+    bool live=c.airburst && (g.summon>0 || g.rocket.active);
+    const auto rocketKey=key(Settings::Rocket);
+    if(c.airburst) {
+        vec2 a(launcherX+78,row-4);
+        for(float k:{9.f,5.f,2.f})
+            quad(a+vec2(-k,0),a+vec2(0,-k),a+vec2(k,0),a+vec2(0,k),k==5?ink:mark);
+    }
+    std::string action=pad.enabled?std::string{}:rocketKey+" ";
+    action+=live?"BURST":c.loaded || g.rocket.active?"RPG":"SCRAP";
+    text(launcherX + 104, row + 6, action, min(17.f, 151.f / action.size()), paper);
+    std::string status = g.airburstQueued?"PRIMED":g.rocket.active?(live?"AUTO":"IMPACT"):
+        g.summon>0?"DRAWING":g.reloadFX>0?"RELOADED":c.loaded?(c.airburst?"AIRBURST":"READY"):"";
+    if(g.onMissile() && !c.airburst){
+        const std::string command = pad.enabled ? std::string("USE") : key(Settings::Board);
+        ribbon(cx,481,"HOLD "+command+(g.panelOpen()?"   /   PULL MODULE":"   /   PRY OPEN PANEL"),true);
+        rect(cx-139,496,278,12,ink);
+        rect(cx-136,499,272*sat(g.panelProgress),6,mark);
+        rect(cx-136+272*Game::panelLatchPoint,497,3,10,paper);
+    } else if (g.moduleFX>0) {
+        ribbon(cx,480,"AIRBURST FITTED    /    "+rocketKey+" TWICE TO BOOST",true);
+    } else if (g.recoveryFX>0) {
+        ribbon(cx,481,"BLAST LIFT",true);
+    } else if (g.floor<0 && g.ride<0 && g.mantle<0 && g.velocity.y<-6 &&
+               g.p.y < g.fleet[g.last].pose.p.y-3 && !g.dead) {
+        if(c.airburst && (live || c.loaded)) ribbon(cx,481,rocketKey+(live?"   DETONATE":"  "+rocketKey+"    /    BLAST LIFT"),true);
+        else if(c.rotary && (c.scrap||c.belt)) ribbon(cx,481,"AIM DOWN   /   "+key(Settings::Board)+"   MINIGUN LIFT",true);
+    }
+    if (g.lockout() && g.flagship) for(const auto &boss:g.foes) if(boss.kind==Cathedral && boss.hp>0){
+        float w=min(382.f,width*.35f);
+        rect(cx-w/2,80,w,39,ink);
+        std::string label=g.bossShielded()?"CATHEDRAL   /   BREAK RELAYS":g.bossPhase==3?"CATHEDRAL   /   LAST PASS":"CATHEDRAL   /   HIT CORE";
+        center(cx,102,label,min(16.f,w/18.f),paper);
+        rect(cx-w/2+4,108,(w-8)*boss.hp/boss.plating(),7,mark);
+        break;
+    }
+    if(g.finaleFX>0) ribbon(cx,154,"CATHEDRAL DOWN   /   BAY OPEN",true);
     if (!status.empty())
         center(launcherX + 254, row + 6, status, 16, mark);
     else {
@@ -271,8 +335,10 @@ void HUD::flightHUD(Game &g, Renderer &r) {
                 // tapered pointer to the actual cabinet, even while banking.
                 float h = (abs(at.x - cx) < 93 && abs(at.y - 405) < 65) ? 100.f : 58.f;
                 float labelY = max(at.y - h, 101.f);
-                if (at.x < w + 101 && labelY < y + 192)
-                    labelY = y + (contracts ? 198 : 150);
+                const bool styleVisible = settings.style && g.style.chain && !g.dead;
+                const float avoid = y + (contracts ? 198 : 150) + (styleVisible ? 64 : 0);
+                if (at.x < w + 101 && labelY < avoid)
+                    labelY = avoid;
                 float dir = labelY < at.y ? 1.f : -1.f;
                 line({at.x, labelY}, at, 4, ink);
                 quad(at + vec2(-10, -13 * dir), at + vec2(10, -13 * dir), at, at, ink);

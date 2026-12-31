@@ -89,6 +89,32 @@ void verifyCrossing() {
         frame("work/gunship-boost.png");
         cmd("exit");
     }
+    cmd("floormart");
+    require(mode==Mode::Shop && game.run.floormart(),"Market command");
+    frame("work/floormart.png");
+    keydown(SDLK_1);
+    require(game.run.pendingGun==Shotgun && !game.run.second,"Delayed order");
+    frame("work/floormart-reserved.png");
+    cmd("boss");
+    for(int i=0;i<380;++i) game.step({});
+    require(game.bossShielded() && game.lockout(),"Boss did not approach");
+    game.pitch=.095f;
+    frame("work/cathedral.png");
+    cmd("missile");
+    Input catchRocket;
+    catchRocket.jump=true;
+    game.step(catchRocket);
+    for(int j=0;j<1450 && game.foes[0].remaining()>.56f;++j) game.step({});
+    catchRocket.board=true;
+    game.step(catchRocket);
+    catchRocket.jump=false;
+    for(int j=0;j<270 && game.panelProgress<.73f;++j) game.step(catchRocket);
+    require(game.panelOpen(),"Missile hatch");
+    frame("work/missile-hatch.png");
+    for(int j=0;j<65;++j) game.step(catchRocket);
+    require(game.run.airburst,"Missile module lost");
+    frame("work/module.png");
+    cmd("exit");
     cmd("help");
     require(hud.console.help && hud.console.open, "Console did not open");
     frame("work/console.png");
@@ -132,6 +158,64 @@ void verifyCrossing() {
         });
         require(hit, "Required touch action missing");
     };
+    {
+        const auto snapshot = game;
+        const auto savedInput = input;
+        const bool chase = world.chase;
+        auto tap = [&](S::Bind role) {
+            button(role, SDL_FINGERDOWN, 16);
+            button(role, SDL_FINGERUP, 16);
+        };
+        tap(S::Camera);
+        require(world.chase != chase, "Touch camera");
+        tap(S::Camera);
+        game.run.stage = 3;
+        game.run.unlock(Harpoon);
+        game.run.handsOut = 3;
+        game.syncHands();
+        button(S::Fire, SDL_FINGERDOWN, 16);
+        input = {};
+        sampleBindings();
+        require(input.fire && input.altFire, "Touch dual fire");
+        button(S::Fire, SDL_FINGERUP, 16);
+        input = {};
+        tap(S::Swap);
+        require(!game.run.leftGun() && game.run.rightGun(), "Touch left stow");
+        tap(S::RightGun);
+        require(!game.run.leftGun() && !game.run.rightGun(), "Touch right stow");
+        tap(S::Swap);
+        require(game.run.leftGun() && !game.run.rightGun(), "Touch left draw");
+        game.ride = 0;
+        game.foes[0].kind = Dart;
+        game.rideLength = 2;
+        game.rideTime = .3f;
+        game.run.airburst = false;
+        button(S::Board, SDL_FINGERDOWN, 16);
+        for (int tick = 0; tick < int(1.3f / timestep); ++tick) {
+            input = {};
+            sampleBindings();
+            game.extractModule(input);
+        }
+        button(S::Board, SDL_FINGERUP, 16);
+        require(game.run.airburst, "Touch USE did not hold through panel removal");
+        game = snapshot;
+        game.floor = game.mantle = game.ride = -1;
+        game.run.airburst = game.run.loaded = true;
+        game.velocity.y = -10;
+        game.fallGrace = Game::fallWindow;
+        input = {};
+        tap(S::Rocket);
+        tap(S::Rocket);
+        for (int tick = 0; tick < 10; ++tick) {
+            sampleBindings();
+            require(input.rocket == (tick < 2), "Two RPG taps coalesced or repeated");
+            game.missileTick(input);
+            input = {};
+        }
+        require(game.recoveryFX > 0 && game.velocity.y > 0, "Touch airburst missed its rescue window");
+        game = snapshot;
+        input = savedInput;
+    }
     poke(SDL_FINGERDOWN, 1, 145, 460);
     button(S::Jump, SDL_FINGERDOWN, 2);
     button(S::Fire, SDL_FINGERDOWN, 3);

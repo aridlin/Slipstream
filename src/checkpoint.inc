@@ -194,6 +194,50 @@ void verifyCheckpoint() {
         state.run.kit = Run::BloodPrice;
         require(!state.valid(), "Immediate reward saved as a trial");
     }
+    // A paid order must survive an exit, automatic pickup, another sale
+    // and a second order. The beacon should retain its earlier inventory.
+    {
+        checkpoint::State sale;
+        auto &r=sale.run;
+        r.begin(7321,{});
+        r.stage=3;
+        r.airburst=true;
+        r.cash=80;
+        r.restock();
+        sale.active=sale.aboard=true;
+        sale.revision=19;
+        int price=r.cost(Scatter);
+        require(r.buy(0) && r.pendingGun==Shotgun && !r.second && r.pickupStage==7 &&
+                r.cash==80-price && sale.valid(),"Order did not reserve a slot");
+        auto reload=[&](int version=checkpoint::State::format){
+            checkpoint::State result;
+            auto raw=sale.encode(version);
+            require(savefile::write(checkpointFile,raw,false) && result.read(checkpointFile) &&
+                    result.active && result.encode(version)==raw,"Order failed to round trip");
+            sale=result;
+        };
+        reload();
+        require(r.pendingGun==Shotgun && r.airburst,"Lost module or order");
+        r.stage=5;
+        r.pickup();
+        require(!r.second && r.pendingGun,"Early delivery");
+        r.stage=7;
+        r.deliver(10,12,0);
+        require(r.gun==Shotgun && r.second==Riveter && !r.pendingGun && !r.canOrder(Coil),"Pickup failed");
+        r.handsOut=3;
+        reload();
+        require(r.leftGun()==Shotgun && r.rightGun()==Riveter,"Hands lost at checkpoint");
+        int cash=r.cash;
+        require(r.sell(2) && !r.sell(1) && r.cash==cash+2 && r.buy(0) && r.pendingGun==ArcCaster,
+                "Same-stop resale and reorder failed");
+        reload();
+        require(r.gun==Shotgun && !r.second && r.pickupStage==11,"Replacement order lost");
+        r.stage=11;
+        r.deliver(12,13,0);
+        require(r.gun==ArcCaster && r.second==Shotgun && r.sell(1) && r.gun==Shotgun,"Wrong hand sold");
+        reload(6);
+        require(r.second==Riveter && !r.airburst && r.gun==Shotgun,"Version 6 loadout migration failed");
+    }
     // Fixture produced by the version 2 writer. Continue it, then save in the
     // new format without changing the displayed currency or grosz balance.
     std::ofstream(savefile::path(checkpointFile), std::ios::binary)

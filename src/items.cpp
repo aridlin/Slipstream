@@ -1,4 +1,5 @@
 #include "items.hpp"
+#include "arsenal.hpp"
 #include "itemgeometry.hpp"
 
 namespace {
@@ -362,7 +363,10 @@ struct StockModel : Sculpture {
             return Z(-.28f) * X(.15f) * Y(-.21f);
         case Scatter:
         case Rail:
-            v = shopWeapon(id == Scatter ? 2 : 3);
+        case Coil:
+        case LineGun:
+        case AirDefence:
+            v = shopWeapon(Run::model(id));
             return Z(.49f) * X(.33f) * Y(-.46f);
         case JumpJets:
             jets();
@@ -434,6 +438,15 @@ void drawMerchandise(Renderer &r, int upgrade, mat4 stand, float size) {
         return;
     auto &part = product(upgrade);
     r.draw(part.mesh, stand * T({0, size * part.foot, 0}) * glm::scale(mat4(1), vec3(size)));
+}
+
+void drawMarketGun(Renderer &r,int weapon,mat4 stand,float size) {
+    for(int i=0;i<Count;++i)
+        if(weapon>0 && Run::model(i)==weapon) {
+            auto &item=product(i);
+            r.draw(item.mesh,stand * glm::scale(mat4(1),vec3(size)));
+            return;
+        }
 }
 
 void drawItemIcon(Renderer &r, int upgrade, float cx, float cy, float size) {

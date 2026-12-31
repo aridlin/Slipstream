@@ -28,19 +28,19 @@ constexpr Hit paceChoice{0,610,249,45}, graphChoice{265,610,263,45};
 constexpr Hit field{324, 289, 204, 48};
 constexpr Hit option{0, 675, 249, 55};
 Hit done(S::View view) {
-    if (view == S::Data || (mobile && view == S::Display))
+    if (view == S::Experimental || view == S::Data || (mobile && view == S::Display))
         return {0, 675, span, 55};
     return {265, 675, sizeOf(view) - 265, 55};
 }
 Hit tab(int i) {
-    constexpr float edges[]{184, 271, 369, 449, 533};
+    constexpr float edges[]{164, 235, 313, 369, 480, 533};
     return {edges[i], 81, edges[i + 1] - edges[i] - 5, 44};
 }
 Hit dataChoice(int row, int i) {
     return {365 + 86.f * i, 170 + 255.f * row, 77, 46};
 }
 Hit action(int i) {
-    return {(i / 11) * 377.f, 199 + (i % 11) * 36.f, 359, 34};
+    return {(i / 12) * 377.f, 199 + (i % 12) * 33.f, 359, 31};
 }
 Hit slider(S::Drag d) {
     if (d == S::Sensitivity)
@@ -54,7 +54,7 @@ constexpr const char *names[] = {
     "FORWARD",      "BACK",        "STRAFE LEFT",      "STRAFE RIGHT", "JUMP / GLIDE", "BURST",
     "SLIDE / DIVE", "GRAB / HANG", "INTERACT / BOARD", "FIRE",         "RPG",          "EMP",
     "LOOK LEFT",    "LOOK RIGHT",  "LOOK UP",          "LOOK DOWN",    "CHASE CAMERA", "RESTART (HOLD)",
-    "PAUSE",        "CONTRACTS",   "YB TIME SLIP"};
+    "PAUSE",        "CONTRACTS",   "YB TIME SLIP", "LEFT GUN", "RIGHT GUN"};
 static_assert(std::size(names) == S::Count);
 
 SDL_Keycode normalizeKey(SDL_Keycode k) {
@@ -77,7 +77,6 @@ bool assignable(SDL_Keycode k) {
     case SDLK_SLASH:
     case SDLK_KP_DIVIDE:
     case SDLK_m:
-    case SDLK_b:
     case SDLK_t:
         return false;
     default:
@@ -253,7 +252,7 @@ void Settings::write(std::ostream &out) const {
     for (auto k : keys)
         out << ' ' << k;
     out << "\nBALANCE " << sharing << ' ' << (sharing && !playerId.empty() ? playerId : "-") << '\n';
-    out<<"RENDER "<<limitIndex<<' '<<graph<<'\n';
+    out<<"RENDER "<<limitIndex<<' '<<graph<<'\n'<<"EXPERIMENTAL "<<style<<'\n';
 }
 void Settings::read(std::istream &in) {
     sharing = false;
@@ -279,11 +278,15 @@ void Settings::read(std::istream &in) {
     Map restored{};
     for (auto &k : restored) {
         if (!(bindings >> k)) {
-            if (&k != &restored[TimeSlip] || !bindings.eof())
+            if (&k < &restored[TimeSlip] || !bindings.eof())
                 return;
-            for (auto next : {SDLK_x, SDLK_z, SDLK_g, SDLK_h,    SDLK_c,   SDLK_v,     SDLK_l, SDLK_k,
-                              SDLK_i, SDLK_o, SDLK_u, SDLK_y,    SDLK_4,   SDLK_5,     SDLK_6, SDLK_7,
-                              SDLK_8, SDLK_9, SDLK_0, SDLK_HOME, SDLK_END, SDLK_PAGEUP})
+            bindings.clear();
+            // Migrate only the old defaults. Keep deliberate remaps.
+            if (&k == &restored[Swap]) {
+                if (restored[Board]==SDLK_e) restored[Board]=SDLK_b;
+                if (restored[Pulse]==SDLK_q && std::find(restored.begin(),restored.end(),SDLK_g)==restored.end()) restored[Pulse]=SDLK_g;
+            }
+            for (auto next : {defaults[&k-restored.data()], SDL_Keycode(SDLK_z), SDL_Keycode(SDLK_c), SDL_Keycode(SDLK_h), SDL_Keycode(SDLK_l), SDL_Keycode(SDLK_k), SDL_Keycode(SDLK_i), SDL_Keycode(SDLK_o), SDL_Keycode(SDLK_u), SDL_Keycode(SDLK_y), SDL_Keycode(SDLK_4), SDL_Keycode(SDLK_5), SDL_Keycode(SDLK_6), SDL_Keycode(SDLK_7), SDL_Keycode(SDLK_8), SDL_Keycode(SDLK_9), SDL_Keycode(SDLK_0), SDL_Keycode(SDLK_HOME), SDL_Keycode(SDLK_END), SDL_Keycode(SDLK_PAGEUP)})
                 if (assignable(next) && std::find(restored.begin(), restored.end(), next) == restored.end()) {
                     k = next;
                     break;
@@ -316,6 +319,7 @@ void Settings::read(std::istream &in) {
     if(in>>token>>limit>>overlay && token=="RENDER" && limit>=0 && limit<int(std::size(limits))){
         limitIndex=limit;
         graph=overlay;
+        if(in>>token>>overlay && token=="EXPERIMENTAL") style=overlay;
     }
 }
 
@@ -340,7 +344,7 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
                 view = View(i);
                 return;
             }
-        if (view != Data && (!mobile || view != Display) && option.has(x, y)) {
+        if (view != Experimental && view != Data && (!mobile || view != Display) && option.has(x, y)) {
             if (view == Display)
                 fullscreen = !fullscreen;
             else
@@ -349,6 +353,10 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
         }
         if (done(view).has(x, y)) {
             open = false;
+            return;
+        }
+        if(view == Experimental){
+            if(Hit{0,224,span,64}.has(x,y)) style=!style;
             return;
         }
         if (view == Data) {
@@ -431,13 +439,13 @@ void Settings::draw(HUD &ui, Renderer &r) {
     ui.rect(x - leftPad + 8, 59, panel, 708, p.ink);
     frame({-leftPad, 51, panel, 708}, p.paper, p.ink, 3);
     ui.text(x, 123, "SETTINGS", 49, p.ink, true, -.05f);
-    constexpr const char *titles[] = {"DISPLAY", "CONTROLS", "AUDIO", "DATA"};
+    constexpr const char *titles[] = {"DISPLAY", "CONTROLS", "AUDIO", "EXPERIMENTAL", "DATA"};
     for (int i = 0; i < Views; i++) {
         Hit b = tab(i);
         bool active = view == i;
         if (active || (!pending() && over(b)))
             ui.rect(x + b.x, b.y, b.w, b.h, active ? p.ink : p.disabled);
-        ui.center(x + b.x + b.w * .5f, b.y + 28, titles[i], 16, active ? p.paper : p.ink);
+        ui.center(x + b.x + b.w * .5f, b.y + 28, titles[i], 13, active ? p.paper : p.ink);
     }
     ui.rect(x, 146, w, 2, p.ink);
     std::string alt = view == Display ? (fullscreen ? "FULLSCREEN  ON" : "FULLSCREEN  OFF")
@@ -458,7 +466,7 @@ void Settings::draw(HUD &ui, Renderer &r) {
             alt = "CANCEL";
         accept = resetting ? "RESTORE DEFAULTS" : "DONE";
     }
-    if (view != Data && (!mobile || view != Display)) {
+    if (view != Experimental && view != Data && (!mobile || view != Display)) {
         frame(option, over(option) ? p.disabled : p.paper, p.ink);
         ui.center(x + option.w / 2, option.y + 35, alt, 19, p.ink);
     }
@@ -487,9 +495,11 @@ void Settings::draw(HUD &ui, Renderer &r) {
             {"LEFT STICK", "Move. Drag anywhere clear to look around."},
             {"JUMP", "Tap to jump. Hold in the air to glide."},
             {"GRIP", "Hold to catch. Release to drop."},
-            {"FIRE", "Drag to aim. Hold to keep firing."},
-            {"RPG", "Tap to launch. Tap again for an airburst."},
-            {"USE", "Ride a drone or rewire a power box."},
+            {"FIRE", "Drag to aim. Hold to fire both drawn guns."},
+            {"USE", "Board, repair. Hold on a missile for burst."},
+            {"RPG", "With burst, double tap to recover a fall."},
+            {"LEFT / RIGHT", "Draw or stow. Free a hand to climb."},
+            {"VIEW", "Switch first and third person."},
             {"YB", "Hold in the air to slow time."},
             {"JOBS", "Show contract rewards and details."},
         };
@@ -498,7 +508,7 @@ void Settings::draw(HUD &ui, Renderer &r) {
             ui.text(x, top, row[0], 20, p.ink);
             ui.text(x + 170, top, row[1], 19, p.ink);
             ui.rect(x, top + 14, w, 1, p.disabled);
-            top += 49;
+            top += 39;
         }
         if (resetting)
             ui.text(x, 595, "RESTORE LOOK SENSITIVITY?", 18, p.ink);
@@ -538,6 +548,16 @@ void Settings::draw(HUD &ui, Renderer &r) {
         }
         ui.text(x, 633, "MOUSE SENSITIVITY", 19, p.ink);
         bar(Sensitivity);
+        return;
+    }
+    if(view==Experimental) {
+        ui.text(x,202,"EXPERIMENTAL",40,p.ink,true);
+        Hit row{0,224,span,64};
+        frame(row,over(row)?p.disabled:p.paper,p.ink);
+        ui.text(x+18,267,"STYLE METER",33,p.ink,true);
+        ui.center(x+466,265,style?"ON":"OFF",20,p.ink);
+        ui.text(x,332,"Chain tricks and takedowns for a style rank.",18,p.ink);
+        ui.text(x,365,"Style has no effect on contract pay.",17,p.ink);
         return;
     }
     if (view == Data) {

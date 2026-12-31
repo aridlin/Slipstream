@@ -25,7 +25,7 @@ struct State {
     Run anchor{};
 
     // Explicit fields avoid depending on struct padding or compiler ABI.
-    static constexpr int format = 6;
+    static constexpr int format = 7;
     template <class Archive> void fields(int version, Archive archive) {
         auto &r = run;
         archive(r.root, difficulty, attempt, r.stage, aboard, elapsed, time, shopTime, perfects, r.clock,
@@ -38,6 +38,10 @@ struct State {
             archive(r.kit);
         if (version >= 6)
             archive(r.rotary, r.belt);
+        if (version >= 7)
+            archive(r.airburst, r.second, r.handsOut, r.pendingGun, r.pickupStage);
+        else if(r.gun != Riveter)
+            r.second = Riveter;
     }
     bool valid() const {
         if (!account.valid())
@@ -65,7 +69,10 @@ struct State {
             return false;
         if (!between(r.capacity, 3, 6) || !between(r.hearts, 1, r.capacity) ||
             (r.kit != 0 && (aboard || !between(r.kit, Run::FirstTrial, Run::KitCount - 1))) ||
-            !between(r.belt, 0, 143) || (!r.rotary && r.belt) || !between(r.shields, 0, stages) || !between(r.saves, 0, 1) || !between(r.gun, 1, 3) ||
+            !between(r.belt, 0, 143) || (!r.rotary && r.belt) || !between(r.shields, 0, stages) || !between(r.saves, 0, 1) || !between(r.gun, Riveter, Flak) || !between(r.second,0,Flak) || r.gun == r.second ||
+            !between(r.handsOut,0,r.second?3:1) ||
+            (r.pendingGun ? (r.second || !between(r.pendingGun,Shotgun,Flak) || r.owns(r.pendingGun) ||
+            r.pickupStage<r.stage || r.pickupStage>29 || (r.pickupStage % 4 !=3 && r.pickupStage!=29)) : r.pickupStage!=0) ||
             !between(r.upgrades, 0, (1 << Count) - 1) || !between(r.scrap, 0, r.loaded ? 1000000 : 2) ||
             !between(r.kills, 0, 1000000) || !between(r.drones, 0, r.kills) ||
             !between(r.initialDrones, 0, r.drones) || !between(r.rides, 0, 1000000) ||

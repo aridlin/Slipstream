@@ -14,7 +14,7 @@ On Linux, extract the archive and run `./Slipstream`. The native C++20 executabl
 
 Pick **Sport** for 9 transfers per stage, **Rush** for 13 or **Redline** for 17. The timer starts on your first move. Aim for the double arrows on the nose and jump to one side of the next jet’s vertical fin. Hold Space as you fall to glide. Hold Ctrl at running speed to slide. Jump during the slide to carry the speed across the gap. If you hold Ctrl through a dive landing you go straight into a slide. Use Shift late in the jump to close a wide gap. Your speedometer measures speed relative to the formation.
 
-A missed landing puts your hands in play. Aim at the glove marker and hold the **right mouse button**. Release to drop, use A and D to traverse, or tap Space to climb. You can reach 2.16 metres horizontally, or 2.85 with the Grapnel. The grip meter runs out after six seconds.
+A missed landing puts your hands in play. Aim at the glove marker and hold the **right mouse button**. Release to drop, use A and D to traverse, or tap Space to climb. You can reach 2.16 metres horizontally with one free hand, or 2.85 with the Grapnel. Empty hands extend either reach by 48%. Put at least one gun away to climb. The grip meter runs out after six seconds.
 
 Orange rails mark the high sling loads. While unarmed, alternate the mouse buttons up the rungs or keep your grip and tap Space for each reach. With a gun in your left hand you can shoot while hanging by your right. The controls draw on [White Knuckle](https://www.cgmagonline.com/articles/previews/white-knuckle-hands-on/) and [grip and release techniques](https://steamcommunity.com/sharedfiles/filedetails/?id=3476924717).
 
@@ -29,7 +29,18 @@ Three clean fast transfers store an extra burst. Cross the middle of a flying wi
 
 ![The open cargo ramp on approach](docs/approach.png)
 
-**Enter the open cargo hold** to finish a stage. You can run, jump or dash through the opening. The roof counts as an exterior surface. Odd-numbered crossings lead to Lev’s airborne salvage stall. Buy equipment, reroll the stock or save for later. The thirtieth transport is your way out.
+**Enter the open cargo hold** to finish a stage. You can run, jump or dash through the opening. The roof counts as an exterior surface. Odd-numbered crossings lead to Lev’s salvage stall or Pat’s Floormart. Buy equipment, reroll the stock or save for later. The thirtieth transport is your way out.
+
+### Floormart
+
+Pat opens after flights 3, 7, 11, 15, 19, 23 and 27. A final pickup counter opens after 29. Your first order reserves a slot and charges your wallet. Pat puts the gun in your left hand on the next visit. That leaves the other gun stowed on the right. You can sell either gun when both slots are full and order again on that same visit. You keep one gun for the next flight. Lev’s limited selection is available immediately if a slot is free.
+
+- The shotgun scatters pellets and kicks you backward. Fire down and behind you to carry a jump farther.
+- The harpoon pulls you toward a hit and salvages the wreck on a kill.
+- The arc caster stuns chains of up to three enemies. Flak makes a short-lived interception cloud.
+- The rail lance punches through lined-up targets. The stock riveter has sustained fire and light recoil.
+
+Use **Q** for your left holster and **E** for your right. With both guns out, the mouse buttons fire independently. With one gun drawn, left fires it and right grabs with your free hand. The RPG and scavenged minigun remain separate abilities.
 
 ### Supply holds
 
@@ -71,18 +82,22 @@ When you take a hit, the crescent around your crosshair points towards the attac
 
 - Drones can break a light frame under you. Flying wings, tiltrotors, air taxis and helicopter cargo are vulnerable.
 - A missile keeps turning back after a miss. It costs two hearts and can destroy any occupied crossing platform. The extraction aircraft stays intact. If the deck breaks, there’s a short window to jump clear.
-- Jump above a close-passing Kite or missile and hold **E** to ride it to the next deck. Press **Space** to launch early. Boarding charges a spare burst.
-- **F** calls the RPG through a portal. Aim as it snaps into your left hand. Press F again for an airburst. A close hit destroys even a fresh gunship. For a **rocket jump**, aim at your boots, press **F**, then tap **Space** as the launcher snaps into your hand. Jumping just before the shot gives the most height. Angle the shot to push yourself the other way. You keep your running or sliding speed and can air burst at the top. The blast can destroy your aircraft. The launcher automatically consumes **three scrap** for the next round.
+- Jump above a close-passing Kite or missile and hold **B** to ride it to the next deck. Press **Space** to launch early. Boarding charges a spare burst.
+- **F** calls the RPG through a portal. Aim as it snaps into your left hand. For airburst, jump onto a missile and hold **B** through the latch and module extraction before it drops you. Once fitted, the RPG detonates automatically within 8.3 metres of a target. Press **F** again to trigger it yourself. A fast double tap during a fall queues a recovery blast even while the launcher is coming through the portal. A close hit destroys even a fresh gunship. For a **rocket jump**, aim at your boots, press **F**, then tap **Space** as the launcher snaps into your hand. Jumping just before the shot gives the most height. Angle the shot to push yourself the other way. You keep your running or sliding speed and can air burst at the top. The blast can destroy your aircraft. The launcher automatically consumes **three scrap** for the next round.
 - Jump toward a falling part and hold **right mouse** to grab it. A small drone yields one scrap and a larger wreck yields two. Gunships yield three. Catch a live FPV and press **left mouse** to tear it apart for three scrap. You can also hang beneath passing Kites and missiles. Scrap is separate from the shop wallet.
-- Your standard riveter is automatic. The scattergun can clear multiple close targets and the rail lance pierces a line. Each new purchase replaces the equipped weapon.
+- Falling more than ten metres below the last deck gives you another 0.46 seconds to recover, with a hard cutoff at 22 metres. Use Time Slip to aim or fire the minigun down to arrest your fall.
 
 **From flight 7**, the Scythe cuts across the deck. Slide under its striped wing or jump above it. The Harrier holds a line before its cannon fires. Cross the line after it locks. The Winch tows you sideways. Burst to break the cable or ride the pull across a gap.
+
+Relay drones drain your Time Slip reserve. Move out of a Mortar’s projected impact ring before the shell lands. On flight 30 destroy Cathedral’s two shield relays, then hit its core. Expect reinforcements, faster salvos and a close final pass. The hold opens once Cathedral goes down.
+
+Press backtick and enter `missile`, `boss`, `gunship` or `floormart` for practice. Use `exit` to return to the menu. Practice keeps your campaign save untouched.
 
 ### Stealing the minigun
 
 1. Sprint towards the side door of a gunship, rocket jump and hold **right mouse** while looking at the hatch. The gunship commits to its pass when you launch.
-2. Hold **E** to rip the gun free. The pilot draws a pistol. Shoot him with **left mouse** and the helicopter starts falling. You can also steal the gun and leave him alive.
-3. Jump or dash out. Hold **E** to fire the minigun. Aim down to nearly hover, or backwards to cross a long gap. Each scrap powers one second of fire. A partial belt survives short bursts and beacon saves. Boarding a nearby ride takes priority.
+2. Hold **B** to rip the gun free. The pilot draws a pistol. Shoot him with **left mouse** and the helicopter starts falling. You can also steal the gun and leave him alive.
+3. Jump or dash out. Hold **B** to fire the minigun. Aim down to nearly hover, or backwards to cross a long gap. Each scrap powers one second of fire. A partial belt survives short bursts and beacon saves. Boarding a nearby ride takes priority.
 4. Type `gunship` in the console for an isolated practice pass. Use `exit` to return.
 
 ![A Brood approaching the formation](docs/pursuit.png)
@@ -92,6 +107,8 @@ When you take a hit, the crescent around your crosshair points towards the attac
 Open **Settings** from the main menu or pause screen, or press **F1**. The default **Horizon** sky pairs smooth clouds with a dithered sun and distant ridges. **Smooth** removes sky patterns, reduces the hit reaction and removes the rewind streaks and field-of-view effect. **Halftone** restores the printed clouds. Press **F2** to cycle through the three skies in flight. Pick a custom accent with the colour field or enter a six-digit hex value. Controls supports key or mouse remapping for 21 actions and separate look sensitivity. Audio has master, effects and music levels.
 
 **Settings → Display** lets you cap flight at 30, 60 (default), 90, 120 or 144 FPS, or follow the display. Still menus are capped at 30. Press **F3** or use Graph in Display to see 120 frames of history. The white trace shows presentation intervals. The readout shows average FPS, mean frame time and the slowest of the last 60 frames. Desktop OpenGL also shows GPU draw time in the accent colour when timer queries are available. The horizontal guides mark 60 and 30 FPS. The simulation always steps at 144 Hz.
+
+**Settings → Experimental → Style meter** shows a rank for chaining different tricks, transfers and kills. An impact or 3.8 seconds without a trick ends the chain. Style has no effect on pay.
 
 **Settings → Data** offers optional stage summaries and a separate choice to link runs with a random local identifier. Both start off. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
 
@@ -109,11 +126,14 @@ Choose **Theme** on the main menu or pause screen, or press **T** at any time to
 | X | Hold for Time Slip, combine with Shift for Echo Burst after beacon 5 |
 | Right mouse | Grip an edge, drone or piece of salvage |
 | Left mouse | Fire, pull up or strip a captured FPV |
-| Q | EMP within 16 metres |
-| F | Launch or detonate RPG |
+| Q, E | Draw or stow the left and right guns |
+| V | Switch between first person and chase camera in any suit |
+| G | EMP within 16 metres |
+| F | Launch RPG, press again with the airburst module |
 | Tab | Expand or fold contract details |
-| E | Use the repair panel or board a passing wing or missile in midair |
+| B | Use the repair panel or board a passing wing or missile in midair |
 | A at a stop | Open the BKO ATM |
+| 4, 5 at Floormart | Sell the left or right gun when carrying two |
 | 1–3, R, Enter in the shop | Buy an item, reroll, depart |
 | 1–3, Enter at a supply stop | Pick a case or take the recommended one and depart |
 | Esc | Pause, inspect equipment or resume |
@@ -123,7 +143,7 @@ Choose **Theme** on the main menu or pause screen, or press **T** at any time to
 | J | Start a new run over the current save |
 | F1, F2 | Settings, cycle sky modes |
 | T | Cycle the colour theme |
-| B, M, F11 | Toggle music, all audio, fullscreen |
+| B in menus, M, F11 | Toggle music, all audio, fullscreen |
 
 ## The beacon
 

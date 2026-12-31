@@ -2,10 +2,10 @@
 // A preview can see the next sling before takeoff but cannot cause a grab.
 Game::Hold Game::findHold(int id, vec3 b, vec3 f, bool anticipate) const {
     const auto &d = fleet[id];
-    if (d.wreck >= 0 || grace > 0 || id == floor)
+    if (!canClimb() || d.wreck >= 0 || grace > 0 || id == floor)
         return {};
     vec3 facing = glm::transpose(d.pose.rot) * vec3(-sinf(yaw), 0, -cosf(yaw));
-    const float radius = run.has(LongReach) ? 2.85f : 2.16f;
+    const float radius = (run.has(LongReach) ? 2.85f : 2.16f) * (weapon ? 1.f : 1.48f);
     if (d.climb && b.z >= 3.55f && b.z < 28 && facing.z < -.16f) {
         float x = clamp(b.x, -2.36f, 2.36f);
         for (int k = 0; k <= d.climb; ++k) {
@@ -100,7 +100,7 @@ void Game::resetClimb() {
 
 void Game::climbTick(Input i) {
     auto &d = fleet[mantle];
-    const int buttons = (i.grab ? 2 : 0) | (i.fire && !weapon ? 1 : 0);
+    const int buttons = grabHands(i);
     const int other = 3 - stepHand;
     // Buffer the next deliberate reach while the shoulders are rising.
     // Holding both controls still only transfers once.

@@ -87,9 +87,12 @@ void runKey(SDL_Keycode k) {
     case Settings::Contracts:
         hud.contracts = !hud.contracts;
         break;
+    case Settings::Swap:
+    case Settings::RightGun:
+        if (game.toggleHand(hud.settings.match(k)==Settings::Swap ? 1 : 2)) notes |= Snap;
+        break;
     case Settings::Camera:
-        if (selected == Avatar::Sonic)
-            world.chase = !world.chase;
+        world.chase = !world.chase;
         break;
     case Settings::Pause:
         setMode(Mode::Paused);
@@ -107,6 +110,10 @@ void sampleBindings() {
     input.dive = s.held(Settings::Dive);
     input.fire = input.fire || s.held(Settings::Fire);
     input.grab = input.grab || s.held(Settings::Grab);
+    if(!game.canClimb()) {
+        input.altFire |= input.grab;
+        input.grab = false;
+    }
     input.board = input.board || s.held(Settings::Board);
     auto &pad = hud.pad;
     if (pad.enabled) {
@@ -116,9 +123,12 @@ void sampleBindings() {
         }
         input.hold |= pad.down(Settings::Jump);
         input.dive |= pad.down(Settings::Dive);
-        input.grab |= pad.down(Settings::Grab);
+        input.grab |= pad.down(Settings::Grab) && game.canClimb();
         input.fire |= pad.down(Settings::Fire);
+        if (pad.down(Settings::Fire) && game.run.leftGun() && game.run.rightGun())
+            input.altFire = true;
         input.board |= pad.down(Settings::Board);
+        pad.sampleRocket(input, game);
     }
 }
 void cycleTheme(bool reverse) {
@@ -247,9 +257,9 @@ bool settingsEvent(const SDL_Event &e) {
     return true;
 }
 void verifySettings() {
-    auto require = [](bool ok) {
+    auto require = [](bool ok, int line=__builtin_LINE()) {
         if (!ok || glGetError() != GL_NO_ERROR)
-            throw std::runtime_error("Settings check failed");
+            throw std::runtime_error("Settings check failed at "+std::to_string(line));
     };
     auto &s = hud.settings;
     keydown(SDLK_F1);
@@ -285,30 +295,30 @@ void verifySettings() {
     require(full);
     keydown(SDLK_F11);
     require(!full);
-    press(460, 103);
+    press(387, 103);
     require(s.view == Settings::Controls);
-    press(298, 466);
+    press(298, 444);
     require(s.capture == Settings::Grab);
     keydown(SDLK_F1);
     require(s.reserved && s.open);
-    keydown(SDLK_g);
-    require(!s.pending() && s.label(Settings::Grab) == "G");
-    press(298, 466);
-    press(320, 540);
-    require(s.conflict == Settings::Fire && s.label(Settings::Grab) == "G");
+    keydown(SDLK_h);
+    require(!s.pending() && s.label(Settings::Grab) == "H");
+    press(298, 444);
+    press(320, 509);
+    require(s.conflict == Settings::Fire && s.label(Settings::Grab) == "H");
     frame("work/binding-conflict.png");
     keydown(SDLK_ESCAPE);
     require(s.open && !s.pending() && s.label(Settings::Fire) == "LMB");
-    press(298, 466);
-    press(320, 540);
+    press(298, 444);
+    press(320, 509);
     keydown(SDLK_RETURN);
-    require(s.label(Settings::Fire) == "G" && s.label(Settings::Grab) == "LMB");
+    require(s.label(Settings::Fire) == "H" && s.label(Settings::Grab) == "LMB");
     runKey(-SDL_BUTTON_LEFT);
-    runKey(SDLK_g);
+    runKey(SDLK_h);
     require(input.grab && input.fire);
     input = {};
-    press(298, 466);
-    press(297, 466, SDL_BUTTON_X1);
+    press(298, 444);
+    press(297, 444, SDL_BUTTON_X1);
     press(548, 625);
     require(s.label(Settings::Grab) == "MOUSE 4" && s.mouseScale() > .003f);
     frame("work/controls.png");
@@ -331,6 +341,12 @@ void verifySettings() {
     keydown(SDLK_RETURN);
     require(s.master == 1 && s.music == 1 && s.effects == 1 && !hud.quiet);
     keydown(SDLK_TAB);
+    if(s.view==Settings::Experimental) {
+        press(300,250);
+        require(s.style);
+        frame("work/experimental.png");
+        keydown(SDLK_TAB);
+    }
     require(s.view == Settings::Data && !s.sharing && s.playerId.empty());
     press(590, 448);
     require(!s.sharing && s.playerId.empty());
@@ -351,7 +367,7 @@ void verifySettings() {
     press(490, 193);
     loadTheme();
     require(!s.sharing && s.playerId.empty() && !telemetry.enabled());
-    press(460, 103);
+    press(387, 103);
     press(160, 700);
     press(579, 700);
     require(s.keys == Settings::defaults && s.sensitivity == 1);

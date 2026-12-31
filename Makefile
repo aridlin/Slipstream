@@ -8,7 +8,7 @@ outputs/Slipstream: $(OBJECTS)
 	@mkdir -p outputs
 	$(CXX) $(OBJECTS) $(LDLIBS) -o $@.new
 	mv -f $@.new $@
-work/obj/%.o: src/%.cpp $(wildcard src/*.hpp) src/salvage.inc
+work/obj/%.o: src/%.cpp $(wildcard src/*.hpp) src/salvage.inc src/style.inc
 	@mkdir -p work/obj
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 work/banks/samples.inc: tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm)
@@ -17,8 +17,10 @@ work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/t
 work/obj/render.o: assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/room.o: assets/aurelia.xz assets/rookfall.png
 work/obj/runner.o: assets/runner.bin
-work/obj/combat.o: src/pursuit.inc src/boarding.inc
+work/obj/combat.o: src/pursuit.inc src/boarding.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc
 work/obj/flight.o: src/panel.inc src/climbing.inc
+work/obj/suit.o: src/wingsuit.inc src/newguns.inc
+work/obj/threats.o: src/heavymodels.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/obj/main.o: src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
@@ -27,7 +29,7 @@ work/obj/threats.o: src/arrival.inc src/blast.inc src/gunship.inc src/itemgeomet
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
 work/obj/ui.o: assets/mono.ttf assets/display.ttf
-work/combat: tests/combat.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
@@ -49,12 +51,15 @@ work/campaign: tests/campaign.cpp work/obj/flight.o work/obj/combat.o work/obj/a
 work/pilot: tests/pilot.cpp work/obj/flight.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 .PHONY: test
-test: outputs/Slipstream work/check work/pilot work/score work/sfx work/campaign work/combat work/jobcheck work/telemetry work/traversal work/supplies
+test: outputs/Slipstream work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies
 	work/supplies
 	work/traversal
 	work/telemetry
 	work/jobcheck
 	work/combat
+	work/recovery
+	work/panel
+	work/boss
 	work/campaign 1 0 work/stage
 	work/campaign 1 1
 	work/campaign 1 2

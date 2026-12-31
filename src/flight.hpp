@@ -77,7 +77,7 @@ struct Input {
     float x = 0, f = 0;
     bool jump = false, hold = false, dash = false, dive = false;
     bool fire = false, pulse = false, board = false;
-    bool grab = false, rocket = false;
+    bool grab = false, rocket = false, altFire = false;
 };
 enum Event {
     Foot = 1,
@@ -104,7 +104,7 @@ enum Event {
     Slide = 2097152,
     Flyby = 4194304
 };
-enum Threat { Hornet, Kite, Dart, Splitter, Gunship, Harrier, Winch, Scythe };
+enum Threat { Hornet, Kite, Dart, Splitter, Gunship, Harrier, Winch, Scythe, Relay, Mortar, Cathedral };
 struct Enemy {
     int kind = 0, hp = 0, deck = -1;
     float age = 0, duration = 3, bank = 0, yaw = 0, hit = 0, side = 1, pitch = 0;
@@ -118,13 +118,14 @@ struct Enemy {
     float fall = 0, pistol = 0, detachTime = 0, approachLock = 0;
     bool mounted() const { return kind == Dart && arrival > .33f; }
     int plating() const {
-        return kind == Harrier ? 4 : kind == Winch ? 6 : kind == Scythe ? 3 : kind == Gunship ? 16 : kind == Kite ? 8 : kind == Dart ? 5 : kind == Splitter ? 5 : 2;
+        return kind == Cathedral ? 32 : kind == Relay ? 5 : kind == Mortar ? 7 : kind == Harrier ? 4 : kind == Winch ? 6 : kind == Scythe ? 3 : kind == Gunship ? 16 : kind == Kite ? 8 : kind == Dart ? 5 : kind == Splitter ? 5 : 2;
     }
     bool mountable() const { return kind == Kite || kind == Dart; }
     float remaining() const { return duration - age; }
     const char *name() const { return nameOf(kind); }
     static const char *nameOf(int kind) {
-        return kind == Harrier ? "HARRIER" : kind == Winch ? "WINCH" : kind == Scythe ? "SCYTHE" :
+        return kind == Cathedral ? "CATHEDRAL" : kind == Mortar ? "MORTAR" : kind == Relay ? "RELAY" :
+               kind == Harrier ? "HARRIER" : kind == Winch ? "WINCH" : kind == Scythe ? "SCYTHE" :
                kind == Gunship    ? "GUNSHIP"
                : kind == Kite     ? "KITE"
                : kind == Dart     ? "MISSILE"
@@ -155,6 +156,7 @@ struct Debris {
 };
 struct Game {
 #include "salvage.inc"
+#include "style.inc"
     std::vector<Craft> fleet;
     bool pulling = false, atBox = false;
     float gripAge = 0, releaseGrace = 0, repairGrace = 0;
@@ -203,11 +205,44 @@ struct Game {
     Enemy *spawn(int type, float side, float seconds, bool incoming = false);
     void rideOn(int index);
     void rideTick(Input i);
+    static constexpr float panelLatchPoint = .55f;
+    float panelProgress = 0, moduleFX = 0, panelPose = 0;
+    bool onMissile() const { return ride >= 0 && foes[ride].kind == Dart; }
+    float panelFocus() const { return onMissile() ? ease(panelPose) : 0.f; }
+    bool panelOpen() const { return onMissile() && panelProgress >= panelLatchPoint; }
+    vec3 missilePanel() const;
+    void extractModule(Input i);
     void strike(Enemy &e);
     HurtCue hitCue;
     void hitRunner(const Enemy &attacker);
     void gunshipTick(Enemy &e);
     void specialistTick(Enemy &e);
+    bool primaryHit(Enemy &e, int amount);
+    bool canClimb() const { return !run.leftGun() || !run.rightGun(); }
+    int grabHands(const Input &i) const {
+        if(!canClimb()) return 0;
+        return (i.grab ? (run.rightGun() ? 1 : 2) : 0) | (i.fire && !weapon ? 1 : 0);
+    }
+    void syncHands(){ weapon=run.leftGun()?run.leftGun():run.rightGun(); }
+    bool toggleHand(int bit) {
+        if ((bit==2 && !run.second) || (bit==1 && run.stage<3 && run.gun==Riveter) ||
+            mantle>=0 || ride>=0 || summon>0 || spinning) return false;
+        run.handsOut ^= bit;
+        syncHands();
+        return true;
+    }
+    bool bossShielded() const {
+        for (auto &e : foes)
+            if (e.hp > 0 && e.kind == Relay && e.boarded)
+                return true;
+        return false;
+    }
+    void heavyTick(Enemy &);
+    void deployBoss();
+    bool flagship = false, bossDown = false;
+    float finaleFX = 0;
+    int bossPhase = 0;
+    bool lockout() const { return run.stage == stages && !bossDown; }
     bool inCabin() const { return ride >= 0 && foes[ride].kind == Gunship; }
     void cabinTick(Enemy &, Input);
     void crashTick(Enemy &);
@@ -233,6 +268,7 @@ struct Game {
         yb = max(0.f, yb - active / duration);
         return dt - .65f * active;
     }
+    float wingPose = 0;
     float slideTime = 0, slidePose = 0, slideCooldown = 0;
     bool slideLatch = false;
     bool sliding() const { return floor >= 0 && slideTime > 0; }
@@ -247,7 +283,7 @@ struct Game {
         return i >= 0 && fleet[i].style != 5 && (fleet[i].weak() || e.kind == Dart);
     }
     vec3 sight() const { return mat3(Y(yaw) * X(pitch)) * vec3(0, 0, -1); }
-    float radius() const { return run.has(LongReach) ? 8.f : 4.f; }
+    float radius() const { return (run.has(LongReach) ? 8.f : 4.f) * (weapon ? 1.f : 1.48f); }
     float time = 0, elapsed = 0, dist = 0;
     vec3 p{}, velocity{}, carry{};
     int floor = 0, last = 0, mantle = -1, chain = 0, flags = 0, attempt = 1, grabs = 0, dashes = 0;

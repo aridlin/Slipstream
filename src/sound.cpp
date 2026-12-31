@@ -124,6 +124,18 @@ struct ThreatVoice {
             layer.play(fpv, .34f * gain, pan + .13f, .61f + .3f * turn, index + 5);
             break;
         }
+        case Relay:
+            main.play(fpv,.46f*gain,pan,1.25f+.14f*sinf(13*e.age),index);
+            layer.play(kite,.19f*gain,pan,1.51f,index+2);
+            break;
+        case Mortar:
+            main.play(heli,.36f*gain,pan,.83f,index);
+            layer.play(jet,.36f*gain,pan,e.locked?1.12f:.64f,index+1);
+            break;
+        case Cathedral:
+            main.play(jet,.76f*gain,pan,.53f+.05f*sinf(e.age*2),index);
+            layer.play(heli,.45f*gain,pan,.67f,index+1);
+            break;
         case Winch:
             main.play(heli,.41f*gain,pan,e.locked?1.8f:1.28f,index);
             layer.play(fpv,.24f*gain,pan,.51f,index+3);

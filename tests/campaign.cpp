@@ -44,7 +44,11 @@ void drive(Game &g, Tape &tape, float heading, Input input = {}) {
             if (range < nearest && abs(yaw - heading) < .38f) {
                 nearest = range;
                 pitch = clamp(atan2f(delta.y, glm::length(vec2(delta.x, delta.z))), -1.47f, 1.37f);
-                input.fire = range < (g.weapon == 2 ? 25.f : 72.f);
+                // Keep the wings clear during transfers. Firing a shotgun
+                // or pulling a harpoon in mid-jump would change the arc.
+                const bool movesRunner = g.weapon == Shotgun || g.weapon == Harpoon;
+                input.fire = range < (g.weapon == Shotgun ? 25.f : 72.f) &&
+                             (!movesRunner || (g.floor >= 0 && g.landingAge > .16f && g.speed > 13));
             }
         }
     }
@@ -239,7 +243,7 @@ bool deliver(Game &g, Leg &leg, bool replay) {
     auto &run = g.run;
     run.deliver(g.elapsed, g.goal(), g.perfects);
     if (run.stage == stages)
-        return run.book.convoys == 1;
+        return g.flagship && g.bossDown && run.book.convoys == 1;
     if (run.stage % 2 == 0) {
         int slot = run.suggestSupply();
         auto id = run.supplyChoices()[slot];
@@ -251,8 +255,10 @@ bool deliver(Game &g, Leg &leg, bool replay) {
     } else {
         if (!replay) {
             // A single purchase per visit. Never bypass restock or price checks.
-            for (auto wanted : {Scatter, Capacitor, Bloodhound, Overclock, Shield, Rescue, Insulator, Booster,
-                                LongReach, JumpJets, Sails, Repair, Rail}) {
+            // The input tape has no sale, order, or weapon-switch actions.
+            // Fly with the issued riveter and spend only on support gear.
+            for (auto wanted : {Overclock, Shield, Rescue, Capacitor, Bloodhound, Insulator, Booster,
+                                LongReach, JumpJets, Sails, Repair}) {
                 auto it = std::find(run.offers.begin(), run.offers.end(), wanted);
                 if (it != run.offers.end() && run.cost(wanted) <= run.cash) {
                     leg.shopSlot = int(it - run.offers.begin());
@@ -261,7 +267,7 @@ bool deliver(Game &g, Leg &leg, bool replay) {
                 }
             }
         }
-        if (leg.shopSlot < 0 && run.stage > 5) {
+        if (leg.shopSlot < 0) {
             ++run.stage;
             return true;
         }

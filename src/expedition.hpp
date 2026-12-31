@@ -25,6 +25,7 @@ enum Upgrade {
     Repair,
     Booster,
     Insulator,
+    Coil, LineGun, AirDefence,
     Count
 };
 struct Stock {
@@ -32,7 +33,7 @@ struct Stock {
     const char *desc;
     int price;
 };
-inline constexpr Stock stock[Count] = {{"Scattergun", "Close spread hits a whole swarm", 7},
+inline constexpr Stock stock[Count] = {{"Shotgun", "Blast a swarm or kick yourself back", 7},
                                        {"Rail lance", "Pierces a line of targets", 9},
                                        {"Kick jets", "Tap SPACE for a second jump", 8},
                                        {"Quick charge", "EMP recovers twice as fast", 5},
@@ -44,9 +45,15 @@ inline constexpr Stock stock[Count] = {{"Scattergun", "Close spread hits a whole
                                        {"Rescue line", "Recover from one fatal fall", 9},
                                        {"Field kit", "Restore two missing hearts", 3},
                                        {"Slip drive", "Start each stage with a spare burst", 5},
-                                       {"Arc mesh", "A burst can deflect an impact", 7}};
+                                       {"Arc mesh", "A burst can deflect an impact", 7},
+                                       {"Arc caster", "Chain a stun through three targets", 10},
+                                       {"Harpoon", "Reel yourself in. Kills collect scrap", 11},
+                                       {"Flak", "Burst nearby missiles out of the sky", 9}};
+// Numeric IDs 1–3 are retained for older checkpoints and replays.
+enum Primary { Riveter = 1, Shotgun, RailLance, ArcCaster, Harpoon, Flak };
 inline const char *gunName(int w) {
-    return w == 2 ? "SCATTER" : w == 3 ? "RAIL" : "RIVETER";
+    constexpr const char *names[] = {"UNARMED", "RIVETER", "SHOTGUN", "RAIL", "ARC CASTER", "HARPOON", "FLAK"};
+    return w >= Riveter && w <= Flak ? names[w] : names[0];
 }
 inline const char *stageName(int n) {
     constexpr const char *names[] = {
@@ -64,6 +71,22 @@ struct Run {
     int stage = 1, scrap = 0, earned = 0, deposited = 0, hearts = 3, capacity = 3, gun = 1, kills = 0,
         rides = 0;
     int lives = 2;
+    int second = 0, handsOut = 1;
+    bool owns(int w) const { return w >= Riveter && w <= Flak && (w == gun || w == second); }
+    int leftGun() const { return (handsOut&1) && (stage>=3 || gun!=Riveter) ? gun : 0; }
+    int rightGun() const { return (handsOut&2) ? second : 0; }
+    bool equip(int w) {
+        if (!owns(w)) return false;
+        if (w != gun) std::swap(gun,second);
+        handsOut=1;
+        return true;
+    }
+    void unlock(int w) {
+        if(w<Riveter || w>Flak || equip(w)) return;
+        if(!second) second=gun;
+        gun=w;
+        handsOut=1;
+    }
     int leg() const { return (stage - 1) % interval + 1; }
     int sector() const { return (stage - 1) / interval + 1; }
     bool beacon() const { return leg() == interval && stage < stages; }
@@ -84,7 +107,7 @@ struct Run {
             return 0;
         return perks & (1 << bko::Crew) ? 1 : 2;
     }
-    bool loaded = true, rotary = false;
+    bool loaded = true, rotary = false, airburst = false;
     // Unused ticks stay on the belt when the trigger is released.
     int belt = 0;
     bool salvage(int n) {
@@ -323,21 +346,75 @@ struct Run {
         if (book.parts >= beaconParts)
             saves = 1;
     }
+    bool floormart() const { return stage % 4 == 3 || stage==29; }
+    int pendingGun=0, pickupStage=0;
+    int tradeValue(int w) const {
+        if(w==Riveter) return 2;
+        for(int i=0;i<Count;++i) if(model(i)==w) return stock[i].price/2;
+        return 0;
+    }
+    bool sell(int hand) {
+        if(!floormart() || !second || (hand!=1 && hand!=2)) return false;
+        int value=tradeValue(hand==1 ? gun : second);
+        if(cash+value>1000) return false;
+        cash+=value;
+        if(hand==1) gun=second;
+        second=0;
+        handsOut=1;
+        restock();
+        return true;
+    }
+    bool canOrder(int id) const {
+        return model(id)<0 || (!second && !pendingGun && (!floormart() || stage<29) && !owns(model(id)));
+    }
+    void pickup(){
+        if(pendingGun && floormart() && stage>=pickupStage && !second){
+            unlock(pendingGun);
+            pendingGun=0;
+            pickupStage=0;
+        }
+    }
+    static int model(int id) {
+        switch (id) {
+        case Scatter: return Shotgun;
+        case Rail: return RailLance;
+        case Coil: return ArcCaster;
+        case LineGun: return Harpoon;
+        case AirDefence: return Flak;
+        default: return -1;
+        }
+    }
+    int marketGun(int slot) const { return model(offers[slot]); }
     void restock() {
         std::mt19937 gen(root ^ (stage * 0x38cfe513u) ^ (reshuffles * 0xfba31217u));
         std::array<int, Count> pool{};
         int n = 0;
-        for (int i = 0; i < Count; i++) {
+        // Pat keeps the next unowned guns on the front shelf. Once the rack
+        // is clear, the same shop sells support gear instead of duplicates.
+        if (floormart() && !pendingGun && stage<29) {
+            constexpr int rack[]{Scatter, Coil, LineGun, AirDefence, Rail};
+            for (int j=0;j<5;++j) {
+                int id = rack[(j + reshuffles + (stage-3)/4)%5];
+                if (!owns(model(id))) pool[n++]=id;
+            }
+        }
+        const int priority=n;
+        for (int i = 0; i < Coil; i++) {
+            if ((floormart() || second || pendingGun) && model(i)>0) continue;
             if ((i == Repair && hearts >= capacity) || (i == Rescue && saves) ||
                 (i == Shield && capacity >= 6))
                 continue;
-            if ((i == Scatter && gun == 2) || (i == Rail && gun == 3) || (i > Rail && has(i)))
+            if ((i == Scatter && owns(Shotgun)) || (i == Rail && owns(RailLance)) || (i > Rail && has(i)))
                 continue;
             pool[n++] = i;
         }
         offers.fill(-1);
-        for (int k = 0; k < 3 && n > 0; k++) {
-            int i = gen() % n;
+        for (int k = 0; k < 3 && (k < priority || n > priority); k++) {
+            if(k<priority){
+                offers[k]=pool[k];
+                continue;
+            }
+            int i = priority + gen() % (n - priority);
             if (k == 0 && stage <= 2 && gun == 1 && !reshuffles)
                 i = stage == 1 ? 0 : 1;
             offers[k] = pool[i];
@@ -357,16 +434,27 @@ struct Run {
         if (slot < 0 || slot >= 3 || offers[slot] < 0)
             return false;
         int id = offers[slot];
-        if (!canPay(cost(id)))
+        if (!canPay(cost(id)) || !canOrder(id))
             return false;
         cash -= cost(id);
         offers[slot] = -1;
+        if (floormart() && model(id)>0) {
+            pendingGun=model(id);
+            pickupStage=std::min(stage+4,29);
+            restock();
+            return true;
+        }
         switch (id) {
         case Scatter:
-            gun = 2;
+            unlock(Shotgun);
             break;
         case Rail:
-            gun = 3;
+            unlock(RailLance);
+            break;
+        case Coil:
+        case LineGun:
+        case AirDefence:
+            unlock(model(id));
             break;
         case Rescue:
             saves++;
@@ -398,6 +486,7 @@ struct Run {
         if (stage == stages)
             book.convoys++;
         reshuffles = 0;
+        pickup();
         restock();
     }
     uint32_t nextSeed() const { return root + 0x9e3779b9u * uint32_t(stage - 1); }

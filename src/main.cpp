@@ -361,6 +361,13 @@ struct App {
             hud.quiet = !hud.quiet;
             saveTheme();
             break;
+        case SellLeft:
+        case SellRight:
+            if(mode==Mode::Shop && game.run.sell(id==SellLeft?1:2)) {
+                notes |= Purchase;
+                saveCheckpoint();
+            }
+            break;
         case BuyA:
         case BuyB:
         case BuyC:
@@ -592,7 +599,7 @@ struct App {
             act(NextTheme);
             return;
         }
-        if (k == SDLK_b) {
+        if (k == SDLK_b && mode != Mode::Running) {
             act(ToggleMusic);
             return;
         }
@@ -630,6 +637,7 @@ struct App {
                     act(BuyA + int(k - SDLK_1));
                 if (k == SDLK_r)
                     act(Shuffle);
+                else if (k==SDLK_4 || k==SDLK_5) act(k==SDLK_4 ? SellLeft : SellRight);
             } else if (k == SDLK_1)
                 act(Heal);
             else if (k == SDLK_2)
@@ -770,7 +778,7 @@ struct App {
         notes |= game.flags;
         sound.battle(game);
         input.pulse = input.fire = input.board = false;
-        input.jump = input.dash = input.rocket = input.grab = false;
+        input.jump = input.dash = input.rocket = input.grab = input.altFire = false;
         if (game.flags & Foot)
             sound.step();
         if (game.flags & Touch)
@@ -1085,7 +1093,7 @@ struct App {
         }
         check(g.atBox && g.mantle == id && !g.pulling, "Missing service rail");
         frame("work/panel.png");
-        keydown(SDLK_e);
+        keydown(SDLK_b);
         float time = g.time;
         advance(.5f);
         auto &w = hud.wires;
@@ -1120,6 +1128,7 @@ struct App {
         frame("work/slide.png");
         begin(seed, diff);
         g.pitch = .12f;
+        g.run.airburst = true;
         keydown(SDLK_f);
         physics();
         check(g.summon > 0 && !g.rocket.active && g.run.loaded, "Skipped launcher catch");

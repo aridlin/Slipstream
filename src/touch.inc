@@ -109,12 +109,18 @@ bool touchEvent(SDL_Event &e) {
         if (down ? point.role != TouchPad::Free : point.role == TouchPad::Free || point.id != finger.fingerId)
             continue;
         if (down) {
-            int role = pad.roleAt(pos, w);
+            int role = pad.roleAt(pos, w, &game);
             if (pad.down(role))
                 return true;
             point = {finger.fingerId, role, pos};
             if (role >= 0) {
                 const auto &s = hud.settings;
+                if (role == Settings::Rocket && input.rocket && game.run.airburst)
+                    pad.secondRocketTap = true;
+                if (role == Settings::Grab && !game.canClimb())
+                    return true;
+                if (role == Settings::Fire && game.run.leftGun() && game.run.rightGun())
+                    input.altFire = true;
                 runKey(s.keys[role]);
                 if (hud.wires.open)
                     pad.clear();
@@ -131,7 +137,7 @@ bool touchEvent(SDL_Event &e) {
             vec2 d = (pos - TouchPad::stick(w)) / (85.f * TouchPad::scale(w));
             pad.thumb = glm::length(d) < .12f ? vec2(0) : d / max(1.f, glm::length(d));
         } else if (point.role == TouchPad::Look || point.role == Settings::Fire ||
-                   point.role == Settings::Grab) {
+                   point.role == Settings::Grab || point.role == Settings::Rocket) {
             vec2 d = (pos - point.at) * hud.settings.mouseScale() * 1.5f;
             game.yaw -= d.x;
             game.pitch = clamp(game.pitch - d.y, -1.47f, 1.37f);

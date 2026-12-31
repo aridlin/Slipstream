@@ -35,7 +35,7 @@ enum Action {
     NextTheme,
     OpenBank,
     ContinueRun,
-    OpenSettings
+    OpenSettings, SellLeft, SellRight
 };
 struct HUD {
     Terminal console;

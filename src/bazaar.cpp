@@ -1,9 +1,363 @@
 #include "bazaar.hpp"
+#include "arsenal.hpp"
 #include "itemgeometry.hpp"
 #include "items.hpp"
 
 namespace {
 using namespace market;
+// A pop-up department store that folds into the freight rails. The same
+// lettering and logo also appear on Pat's badge and the checkout shutters.
+struct FloorMart : Sculpture {
+    Mesh shell, stock, pat, helmet, arm, reader;
+    static constexpr float spacing = .88f;
+    static float slot(int i) { return -1.725f + spacing * (i - 1); }
+
+    // Oblique, round-shouldered lettering in the station's enamel.
+    void sign(vec3 c, const char *name, float height, Ink paint) {
+        auto word = std::string(name);
+        float start = -.45f * word.size() + .11f;
+        for (char letter : word) {
+            auto h = [&](float x, float y) {
+                return c + height * vec3(start + x + .113f * (y - .5f), y - .5f, 0);
+            };
+            auto stroke = [&](float x, float y, float u, float v) {
+                vec2 d = glm::normalize(vec2(v - y, x - u + .113f * (y - v))) * .102f;
+                vec3 normal(d.x * height, d.y * height, 0);
+                vec3 a = h(x, y), b = h(u, v);
+                panel(a - normal, a + normal, b + normal, b - normal, paint);
+            };
+            auto arc = [&](float x, float y, float r, float a, float b) {
+                auto p = [&](float t, float radius) { return h(x + cosf(t) * radius, y + sinf(t) * radius); };
+                for (int i = 0; i < 10; ++i) {
+                    float l = tau * (a + (b - a) * i / 10), m = tau * (a + (b - a) * (i + 1) / 10);
+                    panel(p(l, r - .105f), p(m, r - .105f), p(m, r + .105f), p(l, r + .105f), paint);
+                }
+            };
+            if (letter == 'O') {
+                for (float x : {.06f, .62f})
+                    stroke(x, .26f, x, .74f);
+                arc(.34f, .72f, .28f, 0, .5f);
+                arc(.34f, .28f, .28f, .5f, 1);
+            } else if (letter == 'A') {
+                stroke(.041f, -.08f, .30f, 1.08f);
+                stroke(.64f, -.08f, .38f, 1.08f);
+                stroke(.14f, .29f, .54f, .29f);
+            } else if (letter == 'T') {
+                stroke(-.05f, 1, .73f, 1);
+                stroke(.34f, -.099f, .34f, 1);
+            } else {
+                stroke(.06f, -.1f, .06f, 1.1f);
+                if (letter == 'M') {
+                    stroke(.62f, -.1f, .62f, 1.1f);
+                    stroke(.06f, 1.05f, .34f, .41f);
+                    stroke(.62f, 1.05f, .34f, .41f);
+                    stroke(.244f, .47f, .436f, .47f);
+                } else if (letter == 'L') {
+                    stroke(.06f, 0, .675f, 0);
+                } else if (letter == 'F') {
+                    stroke(.06f, 1, .69f, 1);
+                    stroke(.06f, .51f, .57f, .51f);
+                } else {
+                    stroke(.06f, 1, .386f, 1);
+                    arc(.36f, .74f, .26f, -.25f, .25f);
+                    stroke(.06f, .48f, .386f, .48f);
+                    if (letter == 'R')
+                        stroke(.39f, .48f, .65f, -.071f);
+                }
+            }
+            start += .9f;
+        }
+    }
+
+    // Winged shopping trolley, including the two trailing axle lights.
+    void mark(vec3 c, float s, Ink k) {
+        auto v = [&](float x, float y) { return c + s * vec3(x, y, 0); };
+        panel(v(-.53f, .36f), v(.65f, .36f), v(.39f, -.21f), v(-.29f, -.21f), k);
+        panel(v(-.47f, .37f), v(-.69f, .56f), v(-.87f, .56f), v(-.57f, .31f), k);
+        for (float x : {-.21f, .31f})
+            rod(v(x, -.417f) - vec3(0, 0, .01f * s), v(x, -.417f), s * .12f, s * .12f, k, 12);
+        for (float d : {-1.f, 1.f})
+            for (int i = 0; i < 3; i++) {
+                float y = .29f - i * .183f, x = .67f - i * .07f, end = x + .74f - i * .163f;
+                panel(v(x * d, y), v(end * d, y + .12f), v((end - .12f) * d, y - .03f),
+                      v((x - .04f) * d, y - .13f), k);
+            }
+    }
+
+    void station() {
+        // Broad enamel lightbox with a suspended rail at either end.
+        vec3 face(-1.61f, 2.95f, -2.31f);
+        box(face, {3.99f, .87f, .32f}, soot);
+        box(face + vec3(0, 0, .16f), {3.88f, .76f, .048f}, 2);
+        box(face + vec3(0, 0, .187f), {3.81f, .69f, .028f}, 3);
+        sign(face + vec3(.366f, 0, .21f), "FLOORMART", .354f, 0);
+        mark(face + vec3(-1.50f, 0, .21f), .276f, 2);
+        for (float side : {-1.f, 1.f}) {
+            float x = face.x + 1.6f * side;
+            rod({x, 3.37f, -2.31f}, {x, 4.21f, -2.31f}, .036f, .036f, soot);
+            box({x, 3.52f, -2.31f}, {.16f, .16f, .2f}, 2);
+            x = 3.63f * side;
+            box({x, 1.91f, -2.86f}, {.18f, 3.82f, .16f}, soot);
+            box({x, 1.92f, -2.77f}, {.11f, 3.82f, .05f}, 2);
+            for (int i = 0; i < 8; i++)
+                box({x, .32f + .4f * i, -2.739f}, {.038f, .19f, .021f}, 0);
+        }
+        // Three recessed product cradles and an enamel service counter.
+        box({0, .566f, -2.26f}, {6.96f, 1.116f, .81f}, Ink(1.95f, .30f));
+        box({0, .53f, -1.84f}, {6.91f, .624f, .04f}, 3);
+        box({0, .977f, -1.827f}, {6.99f, .124f, .076f}, 0);
+        box({0, 1.093f, -2.26f}, {7.045f, .157f, .967f}, Ink(.25f, .44f));
+        box({0, .153f, -1.8f}, {6.96f, .065f, .119f}, 0);
+        box({0, 1.178f, -2.26f}, {7, .023f, .914f}, 3);
+        for (float i : {-3.f, -1.f, 1.f, 3.f})
+            box({slot(1) + i * spacing * .5f, .526f, -1.805f}, {.021f, .609f, .04f}, 1);
+        for (int i = 0; i < 3; i++) {
+            float x = slot(i);
+            box({x, 1.224f, -2.035f}, {.83f, .059f, .37f}, 0);
+            box({x, 1.258f, -2.035f}, {.76f, .019f, .3f}, 2);
+            for (float s : {-1.f, 1.f}) {
+                float u = x + s * .188f;
+                box({u, 1.303f, -2.012f}, {.058f, .086f, .16f}, 0);
+            }
+            mark({x, .608f, -1.807f}, .216f, 2);
+            for (int j = 0; j < 21; j++) {
+                float w = .0075f * (1 + ((j * 7 + 3 * i) % 3));
+                box({x + (j - 10) * .024f, .334f, -1.809f}, {w, .088f, .012f}, 0);
+            }
+        }
+        for (float x : {.1f, 1.68f}) {
+            for (int i = 0; i < 6; i++)
+                box({x, .316f + .081f * i, -1.805f}, {.68f, .036f, .045f}, 0);
+        }
+        // Checkerboard tiles clipped to the hold and non-slip service markings.
+        for (int i = 0; i < 14; i++)
+            for (int j = 0; j < 7; j++) {
+                vec3 c((i - 6.5f) * .51f, .049f, -1.48f + j * .51f);
+                panel(c + vec3(-.25f, 0, -.25f), c + vec3(-.25f, 0, .25f), c + vec3(.25f, 0, .25f),
+                      c + vec3(.25f, 0, -.25f), (i + j) % 2 ? 3 : 0);
+            }
+        for (float side : {-1.f, 1.f}) {
+            float x = side * 2.85f;
+            box({x, .054f, -.08f}, {.172f, .008f, 3.38f}, 2);
+        }
+        flush(shell);
+    }
+
+    void shelves() {
+        // A stepped service portal frames the clerk. The side bays use
+        // interchangeable shelves on slotted steel uprights.
+        box({0, 1.8f, -5.20f}, {7.14f, 3.7f, .13f}, 1);
+        vec3 iris(-2.089f, 1.951f, -4.91f);
+        for (int i = 0; i < 5; i++) {
+            float radius = 1.27f - .068f * i;
+            vec3 c = iris + vec3(0, 0, .026f * i);
+            int k = i == 0 || i == 3 ? 0 : i == 2 ? 2 : 3;
+            rod(c - vec3(0, 0, .021f), c, radius, radius, k, 36);
+            if (i == 2)
+                for (int j = 0; j < 20; j++) {
+                    vec3 d(sinf(tau * j / 20), cosf(tau * j / 20), 0);
+                    vec3 a = c + d * (radius - .036f);
+                    rod(a, a + vec3(0, 0, .01f), .017f, .017f, 0, 6);
+                }
+        }
+        for (int bay = 0; bay < 4; bay++) {
+            int nx = bay == 0 ? 1 : bay == 1 ? 2 : 3;
+            float x0 = bay == 0 ? -3.43f : bay == 1 ? -.61f : bay == 2 ? .59f : 2.08f;
+            float w = bay == 0 ? .58f : bay == 1 ? 1.12f : 1.44f;
+            for (float q : {x0, x0 + w})
+                box({q, 1.68f, -4.77f}, {.071f, 3.36f, .61f}, 0);
+            for (int row = 0; row < 4; row++) {
+                float y = .775f * row + .59f;
+                box({x0 + .5f * w, y, -4.74f}, {w, .096f, .61f}, 0);
+                box({x0 + .5f * w, y, -4.424f}, {w, .046f, .024f}, 3);
+                float unit = w / nx;
+                for (int i = 0; i < nx; i++) {
+                    vec3 loc(x0 + unit * (i + .5f), y + .052f, -4.792f);
+                    int n = (i + bay * 2 + row) % 3;
+                    if (n == 0) {
+                        for (float side : {-1.f, 1.f}) {
+                            vec3 p = loc + vec3(side * .109f, 0, .023f);
+                            loft(p,
+                                 {{0, .088f, .088f},
+                                  {.06f, .096f, .096f},
+                                  {.42f, .096f, .096f},
+                                  {.493f, .049f, .049f},
+                                  {.55f, .054f, .054f},
+                                  {.55f, 0, 0}},
+                                 Ink(2, .52f), 8);
+                            band(p, {.103f, .099f, .099f}, {.28f, .099f, .099f}, 3, 8);
+                            band(p, {.35f, .099f, .099f}, {.395f, .099f, .099f}, 0, 8);
+                        }
+                    } else {
+                        float h = n == 1 ? .543f : .417f;
+                        vec3 p = loc + vec3(0, h * .5f, 0);
+                        box(p, {unit - .081f, h, .44f}, Ink(n == 1 ? .65f : 2.21f, .54f, 5));
+                        box(p + vec3(0, .15f, .224f), {unit - .07f, .082f, .025f}, 0);
+                        box(p + vec3(0, -.045f, .224f), {unit * .53f, .137f, .023f}, 3);
+                        mark(p + vec3(0, -.045f, .242f), .077f, 0);
+                    }
+                }
+            }
+        }
+        // Counter scanner on its hinged mount, two stacks of nested baskets.
+        vec3 scale(-2.973f, 1.19f, -2.16f);
+        box(scale + vec3(0, .057f, 0), {.569f, .11f, .508f}, soot);
+        rod(scale, scale + vec3(0, .605f, 0), .059f, .064f, brass);
+        box(scale + vec3(0, .546f, 0), {.642f, .45f, .114f}, 0);
+        box(scale + vec3(0, .546f, .067f), {.579f, .381f, .034f}, 2);
+        mark(scale + vec3(0, .548f, .095f), .186f, 3);
+        for (float x : {.415f, 1.383f}) {
+            for (int j = 0; j < 3; j++) {
+                vec3 p(x, 1.19f + .077f * j, -2.20f);
+                box(p, {.664f, .034f, .475f}, 0);
+                for (float s : {-1.f, 1.f}) {
+                    box(p + vec3(0, .31f, .29f * s), {.824f, .049f, .052f}, 2);
+                    box(p + vec3(.385f * s, .31f, 0), {.063f, .049f, .574f}, 2);
+                    for (int i = -4; i <= 4; i++)
+                        rod(p + vec3(i * .077f, 0, .228f * s), p + vec3(i * .094f, .31f, .289f * s), .02f,
+                            .02f, 2, 4);
+                }
+            }
+        }
+        flush(stock);
+    }
+
+    // Pat wears the flight-line version of the service uniform. The
+    // neck, ear protectors and boom turn together to follow the check-out.
+    void associate() {
+        loft({},
+             {{.16f, .19f, .15f},
+              {1.08f, .23f, .16f},
+              {1.47f, .24f, .18f},
+              {1.63f, .325f, .165f},
+              {1.724f, .235f, .138f},
+              {1.75f, .099f, .093f}},
+             0, 16);
+        rod({0, 1.68f, 0}, {0, 1.87f, 0}, .097f, .081f, skin);
+        loft({}, {{1.56f, .201f, .198f}, {1.647f, .195f, .164f}, {1.676f, .099f, .116f}}, 3, 16);
+        // Bib, reflective tape, garment facings and fasteners.
+        panel({-.216f, 1.52f, .188f}, {.216f, 1.52f, .188f}, {.274f, 1.01f, .19f}, {-.274f, 1.01f, .19f}, 2);
+        for (float x : {-1.f, 1.f}) {
+            panel({x * .112f, 1.485f, .205f}, {x * .208f, 1.48f, .205f}, {x * .222f, 1.72f, .113f},
+                  {x * .132f, 1.731f, .124f}, 2);
+            panel({x * .141f, 1.49f, .211f}, {x * .163f, 1.49f, .211f}, {x * .179f, 1.73f, .124f},
+                  {x * .158f, 1.73f, .124f}, 3);
+            rod({x * .151f, 1.475f, .201f}, {x * .151f, 1.475f, .22f}, .018f, .018f, 0, 8);
+        }
+        box({0, 1.218f, .196f}, {.47f, .039f, .009f}, 3);
+        box({-.057f, 1.387f, .203f}, {.237f, .13f, .017f}, 0);
+        box({-.057f, 1.387f, .217f}, {.218f, .11f, .013f}, 3);
+        sign({-.057f, 1.387f, .231f}, "PAT", .067f, 0);
+        mark({.154f, 1.387f, .201f}, .06f, 0);
+        flush(pat);
+
+        // Hard shell, swept brim and raised centre rib over dark curls.
+        loft({},
+             {{-.116f, .065f, .081f, .059f},
+              {-.077f, .129f, .115f, .047f},
+              {.026f, .178f, .165f, .035f},
+              {.164f, .198f, .171f, .011f},
+              {.265f, .157f, .148f},
+              {.312f, 0, 0}},
+             skin, 18);
+        for (float s : {-1.f, 1.f}) {
+            oval({.139f * s, .024f, -.062f}, {.101f, .154f, .137f}, 0, 12);
+            rod({.175f * s, .064f, .001f}, {.246f * s, .064f, .001f}, .104f, .114f, 0, 14);
+            rod({.247f * s, .064f, .001f}, {.27f * s, .064f, .001f}, .088f, .07f, 2, 14);
+            rod({.152f * s, .319f, 0}, {.227f * s, .083f, 0}, .019f, .017f, 0);
+        }
+        loft({},
+             {{.158f, .228f, .224f},
+              {.197f, .24f, .23f},
+              {.299f, .218f, .213f},
+              {.372f, .149f, .153f},
+              {.391f, .064f, .088f},
+              {.392f, 0, 0}},
+             Ink(2, .36f), 24);
+        loft({}, {{.157f, .251f, .296f, .061f}, {.18f, .255f, .301f, .061f}, {.194f, .23f, .242f, .021f}}, 2,
+             24);
+        band({}, {.146f, .242f, .294f, .063f}, {.16f, .255f, .302f, .061f}, 0, 24);
+        oval({0, .333f, 0}, {.044f, .078f, .199f}, 2, 16);
+        rod({0, .264f, .219f}, {0, .264f, .248f}, .064f, .06f, 0, 16);
+        mark({0, .264f, .254f}, .043f, 3);
+
+        // Rubber eyecups with big domed lenses, bridge and streak reflections.
+        for (float s : {-1.f, 1.f}) {
+            vec3 c(.107f * s, .052f, .192f);
+            rod(c - vec3(0, 0, .06f), c + vec3(0, 0, .034f), .11f, .112f, 0, 20);
+            rod(c + vec3(0, 0, .036f), c + vec3(0, 0, .055f), .096f, .092f, 2, 20);
+            rod(c + vec3(0, 0, .056f), c + vec3(0, 0, .068f), .078f, .072f, 0, 20);
+            for (int i = 0; i < 2; i++) {
+                vec3 a = c + vec3(-.055f + .025f * i, -.023f - .015f * i, .072f);
+                rod(a, a + vec3(.077f, .074f, 0), i ? .005f : .011f, i ? .005f : .011f, 3, 6);
+            }
+        }
+        box({0, .072f, .22f}, {.05f, .042f, .043f}, 0);
+        for (int i = 0; i < 8; i++) {
+            auto smile = [](float x) {
+                return vec3(.05f * x, -.075f + .022f * x * x, .173f - .018f * x * x);
+            };
+            rod(smile(i * .25f - 1), smile(i * .25f - .748f), .006f, .006f, 0, 6);
+        }
+        rod({.202f, .03f, .008f}, {.209f, -.073f, .155f}, .011f, .011f, 0);
+        rod({.209f, -.073f, .155f}, {.116f, -.083f, .216f}, .011f, .011f, 0);
+        oval({.105f, -.083f, .22f}, {.043f, .025f, .021f}, 0);
+        flush(helmet);
+
+        oval({}, {.108f, .121f, .116f}, 0);
+        rod({0, 0, 0}, {0, -.319f, .053f}, .113f, .091f, 0);
+        rod({0, -.18f, .028f}, {0, -.229f, .037f}, .109f, .106f, 2);
+        oval({0, -.32f, .053f}, {.094f, .098f, .093f}, 0);
+        rod({0, -.324f, .046f}, {0, -.409f, .351f}, .092f, .083f, Ink(2, .38f));
+        rod({0, -.391f, .28f}, {0, -.403f, .338f}, .095f, .089f, 0);
+        oval({0, -.414f, .407f}, {.089f, .081f, .112f}, 3);
+        for (int i = 0; i < 4; i++)
+            oval({i * .033f - .049f, -.443f, .465f}, {.023f, .038f, .049f}, 3, 8);
+        flush(arm);
+
+        // The hand-held barcode reader shares the moving forearm pivot.
+        rod({0, -.473f, .43f}, {0, -.276f, .415f}, .034f, .038f, 0);
+        box({0, -.258f, .431f}, {.169f, .132f, .206f}, 0);
+        box({0, -.258f, .54f}, {.132f, .071f, .023f}, 3);
+        box({0, -.258f, .557f}, {.111f, .032f, .012f}, 2);
+        flush(reader);
+    }
+
+    FloorMart() {
+        station();
+        shelves();
+        associate();
+    }
+
+    void draw(Renderer &r, const mat4 &base, float t, const Game &g) {
+        r.draw(shell, base);
+        r.draw(stock, base);
+        auto pose = base * T({-1.541f, .262f, -2.942f}) * Y(.28f);
+        r.draw(pat, pose);
+        float scan = .5f + .5f * sinf(t * 1.41f);
+        auto gaze = pose * T({0, 1.811f, 0}) * Y(.041f + .18f * scan) * X(.062f + .16f * scan);
+        r.draw(helmet, gaze);
+        for (float side : {-1.f, 1.f}) {
+            mat4 hand = pose * T({side * .291f, 1.599f, 0}) * Z(.133f * side) * Y(-.33f * side);
+            if (side > 0) {
+                hand = hand * X(-.29f + .12f * scan) * Y(.5f * scan - .21f);
+                r.draw(reader, hand);
+            }
+            r.draw(arm, hand);
+        }
+        for (int i = 0; i < 3; i++) {
+            int item = g.shop ? g.run.offers[i] : std::array<int, 3>{Scatter, Coil, LineGun}[i];
+            if (item < 0)
+                continue;
+            mat4 stand = base * T({slot(i), 1.409f, -2.035f}) * Y(.31f) * Z(-.31f);
+            if (int gun = Run::model(item); gun > 0)
+                drawMarketGun(r, gun, stand, .718f);
+            else
+                drawMerchandise(r, item, base * T({slot(i), 1.342f, -2.035f}) * Y(.26f), .38f);
+        }
+    }
+};
+
 struct Bazaar : Sculpture {
     Mesh stall, goods, chandelier, trader, head, eyes, sleeve, glove, thigh, boot, hat;
     // A flat weave lives in its own plane so the same motifs work on floor and counter.
@@ -379,11 +733,6 @@ struct Bazaar : Sculpture {
 } // namespace
 
 void drawBazaar(Renderer &r, const Craft &carrier, float t, const Game &g) {
-    static Bazaar shop;
-    if (glm::length(carrier.pose.p - r.eye) > 64.f) {
-        r.draw(shop.stall, carrier.pose.model());
-        return;
-    }
     // A long run can place the hold kilometres from the world origin.
     // Cancel its translation once, before projecting millimetre details
     // such as the weave, clothing and goggles. Retain the hull's rotation.
@@ -395,6 +744,23 @@ void drawBazaar(Renderer &r, const Craft &carrier, float t, const Game &g) {
         glUniform3fv(glGetUniformLocation(r.prog, "camera"), 1, glm::value_ptr(eye));
         glUniform3fv(glGetUniformLocation(r.prog, "feet"), 1, glm::value_ptr(foot));
     };
+    const bool far = glm::length(origin - r.eye) > 64.f;
+    if (g.run.floormart()) {
+        static FloorMart store;
+        if (far) {
+            r.draw(store.shell, carrier.pose.model());
+            return;
+        }
+        view(r.vp * T(origin), r.eye - origin, feet - origin);
+        store.draw(r, base, t, g);
+        view(r.vp, r.eye, feet);
+        return;
+    }
+    static Bazaar shop;
+    if (far) {
+        r.draw(shop.stall, carrier.pose.model());
+        return;
+    }
     view(r.vp * T(origin), r.eye - origin, feet - origin);
     r.draw(shop.stall, base);
     r.draw(shop.goods, base);

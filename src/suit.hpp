@@ -3,6 +3,7 @@
 inline constexpr glm::vec3 chaseGun{-.49f, .755f, -.31f};
 struct Renderer;
 struct Game;
+glm::vec3 chaseWeapon(const Game &, bool sonic, float side);
 void prologueCamera(Renderer &, glm::mat4 &, float &);
 void prologueDraw(Renderer &);
 void drawSuit(Renderer &r, const Game &g);

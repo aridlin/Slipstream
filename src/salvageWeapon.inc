@@ -17,6 +17,14 @@ void launcherBody(Frame gun, const Game &g, vec3 eye) {
              true);
     band(grip.shifted(0, .071f, 0), .052f, .113f, .01f, .009f, rubber);
     band(gun.shifted(0, -.106f, 0), .016f, .085f, .012f, .008f, web);
+    if(g.run.airburst) {
+        auto socket = gun.shifted(.071f,.086f,-.022f);
+        band(socket,-.097f,.072f,.043f,.042f,black);
+        band(socket,-.08f,.042f,.045f,.044f,flare);
+        band(socket,-.1f,-.096f,.028f,.028f,tape);
+        band(socket,-.103f,-.099f,.017f,.017f,g.airburstQueued?light:rust);
+        for(int i=0;i<3;i++) band(socket,-.05f+.028f*i,-.039f+.028f*i,.049f,.048f,web);
+    }
     // Flared exhaust bell, corrugated heat shield and reinforced breech.
     loft<24>(gun, {{-.564f, .109f, .109f, black},
                    {-.56f, .117f, .117f, tape},

@@ -165,15 +165,17 @@ ThreatMeshes &threats() {
 #include "gunship.inc"
 #include "arrival.inc"
 #include "raidmodels.inc"
+#include "heavymodels.inc"
 } // namespace
 
-void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden) {
+void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden, const Game &g) {
     auto &models = threats();
     const float scale = e.arrival > 0 ? max(.001f, ease((e.arrivalLength - e.arrival) / .23f)) : 1.f;
     const auto base = glm::scale(T(e.pos) * Y(e.yaw) * X(e.pitch) * Z(e.bank), vec3(scale));
     Mesh *mesh = !ridden && e.hit > .038f ? models.alternate : models.normal;
     Mesh *paint = ridden ? models.alternate : models.normal;
-    if(e.kind>=Harrier)drawRaid(r,e,base,t);
+    if(e.kind>=Relay)drawHeavy(r,e,base,t);
+    else if(e.kind>=Harrier)drawRaid(r,e,base,t);
     else if (e.kind == Gunship) {
         if (e.boarded)
             drawGunshipInterior(r, e, base, t);
@@ -186,6 +188,7 @@ void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden) {
     } else if (e.kind == Dart) {
         r.draw(mesh[Rocket], base);
         r.draw(paint[RocketMark], base);
+        if(ridden) drawHatch(r,g,base);
         if (e.mounted())
             return;
         float length = (ridden ? 1.84f : 1.04f) + .22f * sinf(t * 73.f) + .16f * sinf(t * 51.f);

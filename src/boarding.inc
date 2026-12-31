@@ -145,7 +145,7 @@ void Game::rotaryTick(Input i) {
     flags |= Volley;
     shotFX = .071f;
     tracer = eye + dir * range;
-    if (target) {
+    if (target && (target->kind != Cathedral || !bossShielded())) {
         hitFX = target->hit = .082f;
         // A three-round group does the damage of one standard rivet.
         if (rotaryClock % 3 == 1 && --target->hp <= 0)

@@ -132,7 +132,16 @@ void sliding() {
 void previewAndDrop() {
     Input right;
     right.grab = true;
-    Game far = approach(3, 2.4f);
+    Game extended=approach(3,2.4f);
+    assert(extended.nextHold().ready);
+    extended.run.stage=3;
+    extended.syncHands();
+    assert(!extended.nextHold().ready);
+    extended.run.unlock(Shotgun);
+    extended.run.handsOut=3;
+    extended.syncHands();
+    assert(!extended.canClimb() && extended.nextHold().craft<0);
+    Game far = approach(3, 3.6f);
     auto preview = far.nextHold();
     assert(preview.craft == cargo && preview.rung == 3 && !preview.ready);
     far.step(right);
