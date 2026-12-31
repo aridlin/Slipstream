@@ -1,5 +1,7 @@
 #include "suit.hpp"
 #include "render.hpp"
+#include "runner.hpp"
+#include <glm/gtc/quaternion.hpp>
 #include <initializer_list>
 
 // Geometry is built relative to the runner, avoiding precision loss in the
@@ -43,6 +45,7 @@ struct Point {
 struct Suit {
     Mesh mesh;
     std::vector<Vertex> triangles;
+    RunnerPose runner;
     void quad(vec3 a, vec3 b, vec3 c, vec3 d, vec3 mat) {
         vec3 n = unit(glm::cross(b - a, c - a), up);
         for (auto p : {a, b, c, a, c, d})
@@ -572,9 +575,11 @@ struct Suit {
 #include "talons.inc"
 #include "falcon.inc"
     void build(Renderer &r, const Game &g, float gait, float u, float vault) {
-        float form = ease(r.form);
+        bool sonic = r.avatar == Avatar::Sonic && r.form > 0;
+        float form = sonic ? 0.f : ease(r.form);
         const mat3 turn = mat3(Y(g.yaw)), inverse = glm::transpose(turn);
-        vec3 eye = inverse * (r.eye - g.p);
+        const bool third = r.following;
+        vec3 eye = third ? vec3(0, 1.59f, 0) : inverse * (r.eye - g.p);
         float phase = gait * tau / 4.7f;
         float run = ease(g.speed / 12.f);
         float dash = ease(g.dashFX / .34f), slide = g.floor >= 0 ? dash : 0;
@@ -597,7 +602,23 @@ struct Suit {
             hips.y = min(hips.y, .714f + .027f * sinf(g.rideTime * 14.1f));
             hips.z = .149f;
         }
-        harness(hips, chest);
+        runner.firstPerson = !third;
+        if (third) {
+            // Compress into landings and pitch the centre of mass ahead of
+            // the planted shoe. The head follows the gaze independently.
+            const float stride = run * (1 - air);
+            float crouch = .078f * g.slam + .11f * slide + .085f * air + (riding ? .115f : 0);
+            float lean = -.10f - .37f * run - .19f * glide - .21f * dash - .44f * dive;
+            runner.centre = {.029f * stride * sinf(phase),
+                             .647f + breath + .034f * stride * sinf(2 * phase) - crouch,
+                             -.066f * run - .038f * dash};
+            runner.body = mat3(X(lean) * Z(.58f * g.roll) * Y(.19f * stride * sinf(phase))) * 1.5f;
+            runner.head = mat3(X(.43f * g.pitch + .29f * lean) * Z(.79f * g.roll)) * 1.5f;
+        } else if (sonic) {
+            runner.centre = glm::mix(hips, chest, .43f);
+            runner.body = glm::mat3_cast(glm::quat(up, unit(chest - hips))) * 2.14f;
+        } else
+            harness(hips, chest);
         if (form > .01f)
             breastplate(hips, chest, form);
         bool armed = g.weapon > 0 && !grab && !g.won && !g.dead;
@@ -613,6 +634,8 @@ struct Suit {
                 eye + x * (.29f + .009f * run * sinf(phase)) +
                 y * (-.166f + breath - .17f * vault + .011f * run * cosf(phase * 2) + .015f * kick) +
                 f * (.494f - .031f * kick);
+            if (third)
+                origin = chaseGun + y * (.024f * kick) - f * (.04f * kick);
             vec3 bore = unit(eye + f * 16.f - origin + y * (.47f * kick));
             vec3 transverse = unit(glm::cross(bore, y));
             gun = {origin, transverse, glm::cross(transverse, bore), bore};
@@ -659,7 +682,29 @@ struct Suit {
                     ankle.y += clamp(y, -.125f, .125f);
                 }
             }
-            if (form > .01f)
+            auto &side = s < 0 ? runner.left : runner.right;
+            if (sonic) {
+                side.hip = hip;
+                float scale = 1.43f;
+                side.shoe =
+                    glm::mat3_cast(glm::quat(up, unit(support, up))) * mat3(Y(-s * .084f) * X(angle)) * scale;
+                // The imported ankle sits 13 cm above the sole in bind space.
+                side.ankle = ankle + support * (scale * .13f - .098f) + right * (.028f * s);
+                if (third) {
+                    side.hip = runner.centre + runner.body * vec3(s * .0526f, -.1094f, 0);
+                    if (g.floor >= 0) {
+                        side.ankle.z += .116f * (1 - run);
+                        side.ankle.y += .052f * push * run;
+                    }
+                    if (air > 0 && !riding) {
+                        vec3 reach = side.ankle - side.hip;
+                        side.ankle = glm::mix(side.ankle,
+                                              side.hip + unit(reach) * min(.407f, glm::length(reach)), air);
+                    }
+                    side.knee = bend(side.hip, side.ankle, .143f, .176f, forward + right * s * .17f);
+                } else
+                    side.knee = bend(hip, side.ankle, .35f, .43f, forward + right * s * .21f);
+            } else if (form > .01f)
                 talonLeg(hip, ankle, s, angle, support, form);
             else
                 leg(hip, ankle, s, angle, support);
@@ -693,6 +738,25 @@ struct Suit {
             direction = unit(glm::mix(direction, vec3(.143f, .31f, -1.f), pulse));
             normal = unit(glm::mix(normal, vec3(-.154f, 1, .28f), pulse));
             wrist += form * (1 - pulse) * vec3(-s * (.050f + .065f * glide), .076f + .064f * glide, -.07f);
+            if (third) {
+                shoulder = runner.centre + runner.body * vec3(s * .094f, .0646f, 0);
+                vec3 idle(s * .152f, -.264f + breath, -.031f);
+                vec3 drive(s * .152f, -.105f + .069f * pump, .027f - .34f * pump);
+                vec3 flyingArm(s * (.299f + .075f * glide), -.058f + .071f * leader, .12f + .078f * leader);
+                vec3 sweep = glm::mix(glm::mix(idle, drive, run), flyingArm, air);
+                if (riding)
+                    sweep = {s * .341f, -.03f, s * .155f};
+                sweep = glm::mix(sweep, vec3(s * .138f, -.07f, .299f), max(dash, dive));
+                wrist = shoulder + glm::mix(sweep, vec3(-.052f, .025f, -.355f), pulse);
+                direction = unit(wrist - shoulder + up * (.33f * run * (1 - air) * pump));
+                normal = unit(right * s * .8f + up * .35f + forward * .55f);
+                if (abs(glm::dot(normal, direction)) > .94f)
+                    normal = abs(direction.y) > .9f ? forward : up;
+            } else if (sonic) {
+                float deploy = ease(r.form);
+                wrist += (1 - pulse) * vec3(-s * (.077f + .052f * glide),
+                                            .092f + .05f * glide - .21f * (1 - deploy), -.065f);
+            }
             float reach = lock;
             if (grab) {
                 const Pose &m = g.fleet[g.mantle].pose;
@@ -723,8 +787,20 @@ struct Suit {
                 direction = gun.z;
                 normal = gun.x;
             }
-            vec3 elbow = bend(shoulder, wrist, .337f, .301f, right * (s * .62f) - up - forward * .17f);
-            sleeve(shoulder, elbow, wrist, s);
+            vec3 elbow = third
+                             ? bend(shoulder, wrist, .153f, .199f, right * s * .45f - up - forward * .65f)
+                             : bend(shoulder, wrist, .337f, .301f, right * (s * .62f) - up - forward * .17f);
+            if (sonic) {
+                side.shoulder = shoulder;
+                side.elbow = elbow;
+                side.wrist = wrist;
+                side.fingers = unit(direction - normal * (hold ? .24f : .07f));
+                side.gloveScale = hold ? .79f : third ? 1.38f : 1.03f;
+                side.knuckles = normal;
+                if (hold)
+                    side.wrist -= direction * .078f;
+            } else
+                sleeve(shoulder, elbow, wrist, s);
             vec3 x = unit(glm::cross(direction, normal));
             Frame palm{wrist, x * s, glm::cross(x, direction), direction};
             float curl = std::lerp(.38f + .52f * run, .17f - .125f * glide, air);
@@ -734,7 +810,10 @@ struct Suit {
                 curl = .14f;
             }
             curl = std::lerp(curl, .068f, max(pulse, reach));
-            glove(palm, hold ? .93f : curl, hold ? 0 : max(spread, pulse), s, hold);
+            if (sonic)
+                side.curl = hold ? 1.46f : std::lerp(.17f, 1.38f, curl);
+            else
+                glove(palm, hold ? .93f : curl, hold ? 0 : max(spread, pulse), s, hold);
             if (form > .01f) {
                 pinions(elbow, wrist, s, .05f + .91f * glide, form, g.time, false);
                 falconHand(palm, form, hold || grab);
@@ -750,12 +829,17 @@ void drawSuit(Renderer &r, const Game &g) {
     suit.triangles.clear();
     suit.triangles.reserve(45000);
     suit.build(r, g, g.gait, sat(g.grip / max(.02f, g.gripDuration)), sat(g.vaultFX / .26f));
-    suit.mesh.upload(suit.triangles.data(), suit.triangles.size(), true);
-    // Bypass the landing shadow on the runner's own soles.
-    GLint feet = glGetUniformLocation(r.prog, "feet");
-    glUniform3f(feet, 0, 200, 0);
-    r.draw(suit.mesh, T(g.p) * Y(g.yaw));
-    glUniform3fv(feet, 1, glm::value_ptr(g.p));
+    const mat4 model = T(g.p) * Y(g.yaw);
+    if (!suit.triangles.empty()) {
+        // Keep the gun and pulse effects in the same depth buffer as the hands.
+        suit.mesh.upload(suit.triangles.data(), suit.triangles.size(), true);
+        GLint feet = glGetUniformLocation(r.prog, "feet");
+        glUniform3f(feet, 0, 200, 0);
+        r.draw(suit.mesh, model);
+        glUniform3fv(feet, 1, glm::value_ptr(g.p));
+    }
+    if (r.avatar == Avatar::Sonic && r.form > 0)
+        drawRunner(r, suit.runner, model);
 }
 void drawFalcon(Renderer &r, float t, float fov) {
     static Suit suit;

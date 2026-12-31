@@ -12,6 +12,7 @@ work/obj/%.o: src/%.cpp $(wildcard src/*.hpp)
 	@mkdir -p work/obj
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 work/obj/render.o: assets/press.png assets/rig.bin assets/airframes.bin
+work/obj/runner.o: assets/runner.bin
 work/obj/suit.o: src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: assets/transport.bin
 work/obj/threats.o: assets/threats.bin
@@ -37,3 +38,4 @@ test: outputs/Slipstream work/check work/pilot work/score work/campaign work/com
 	work/pilot 1 1 work/run
 	outputs/Slipstream --verify work/run-1-2.txt --seed 1 --difficulty 2
 	outputs/Slipstream --verify campaign
+	outputs/Slipstream --verify runner

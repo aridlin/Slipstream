@@ -68,6 +68,7 @@ The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic 
 - [Instrument credits and sample sources](assets/band/SOURCES.txt) cover VCSL, VSCO 2 Community Edition and Virtuosity Drums. [Field recordings and foley](assets/audio/SOURCES.txt) include real footsteps on metal, turbines, rotor noise, wind, a nailer and fireworks. The samples are CC0.
 - The [military transport by tevy](https://tevy.dev/models/military-transport) uses [modified CC0 geometry](assets/TRANSPORT.txt) with a new cargo interior, opened ramp and moving flight surfaces.
 - [Drone by NateGazzard](https://poly.pizza/m/DNbUoMtG3H), [Predator Drone by sftwr314r8](https://poly.pizza/m/3Eio09miiAF) and [Missile by Poly by Google](https://poly.pizza/m/dPVCvXP-S58) are adapted under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [Model credits and changes](assets/THREATS.txt).
+- [DayTimeShows](https://sketchfab.com/DayTimeShows) created the bonus character model. [Attribution and adaptations](assets/RUNNER.txt).
 - The Dither Press broken-stripes atlas from Signal Geometry drives the four-ink shading and monochrome sky. [Barlow Condensed](assets/Barlow-LICENSE) and [IBM Plex Mono](assets/Plex-LICENSE) use the SIL Open Font License.
 
 ## Build and test

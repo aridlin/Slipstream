@@ -2,6 +2,7 @@
 #include "vehicles.hpp"
 #include "carrier.hpp"
 #include "suit.hpp"
+#include "runner.hpp"
 #include "bazaar.hpp"
 #include "rescue.hpp"
 #include "threats.hpp"
@@ -194,6 +195,23 @@ void Renderer::trail(Craft &d, float t) {
         }
     }
 }
+// The camera follows the weapon sight line, so depth does not affect aim.
+// Check the boom against local hull sections before leaving first person.
+static bool chaseClear(const Game &g, vec3 origin, vec3 back) {
+    for (const auto &d : g.fleet) {
+        if (d.wreck >= 0 || abs(origin.z - d.pose.p.z) > 24)
+            continue;
+        vec3 a = d.pose.local(origin), step = glm::transpose(d.pose.rot) * back / 25.f;
+        for (int i = 1; i <= 25; ++i) {
+            vec3 p = a + step * float(i);
+            Column c = profile(d.hull(), p.x, p.z);
+            for (int k = 0; k < c.n; ++k)
+                if (p.y > c.parts[k].lo - .15f && p.y < c.parts[k].hi + .15f)
+                    return false;
+        }
+    }
+    return true;
+}
 void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     w = width;
     h = height;
@@ -201,6 +219,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     vec3 feet(0, 200, 0);
     mat4 camera(1);
     float fov = 48;
+    following = false;
     if (menu) {
         eye = {};
         if (ratio < 1.38f)
@@ -230,6 +249,15 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         }
         camera = Y(g.yaw) * X(g.pitch + g.slam * .031f - reach + .028f * ease(g.shotFX / .16f)) *
                  Z(g.roll + bank + sinf(g.time * 51) * g.bounce * .047f);
+        if (chase && avatar == Avatar::Sonic && form > 0 && g.pitch > -1.11f) {
+            const vec3 origin = g.p + vec3(0, 1.59f, 0);
+            const vec3 back = -g.sight() * (3.85f + .24f * ease(g.dashFX / .35f));
+            if (chaseClear(g, origin, back)) {
+                following = true;
+                eye = origin + back;
+                camera = Y(g.yaw) * X(g.pitch) * Z(.38f * g.roll);
+            }
+        }
         fov = 72 + sat(g.speed / 18) * 6 + ease(g.dashFX / .35f) * 8 +
               (g.gliding  ? 2.f
                : g.diving ? 4.f
@@ -257,14 +285,15 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         mat4 m = T({6.94f * scale, .08f + sinf(t * .79f) * .3f, -29.f - .7f * cosf(.39f * t)}) *
                  Y(2.51f + .055f * sinf(t * .3f)) * X(-.225f + .025f * cosf(t * .8f)) *
                  Z(.425f + .075f * sinf(t * .49f));
-        m = T({29.f * ease(form), -9.f * ease(form), -15.f * ease(form)}) * m;
+        float clear = avatar == Avatar::Sonic ? ease(form) : 0.f;
+        m = T({29.f * ease(form) + 22.f * clear, -9.f * ease(form), -15.f * ease(form)}) * m;
         jet(g.difficulty == 1   ? 0
             : g.difficulty == 0 ? 1
                                 : 2,
             glm::scale(m, vec3(min(.955f, scale * .98f))), t, .15f + .14f * sinf(.61f * t),
             .1f * cosf(t * .49f), .72f);
-        rotorcraft(T({27.8f + .9f * sinf(.42f * t), 10.2f + .6f * sinf(.85f * t), -56}) * Y(1.97f) *
-                       X(-.13f) * Z(.08f * cosf(t)),
+        rotorcraft(T({27.8f + 32.f * clear + .9f * sinf(.42f * t), 10.2f + .6f * sinf(.85f * t), -56}) *
+                       Y(1.97f) * X(-.13f) * Z(.08f * cosf(t)),
                    t);
         for (int i : {0, 1}) {
             float x = 124.f - fmodf(t * 5.f + 121.f - 9.f * i, 251.f);
@@ -344,6 +373,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         if (g.shotFX > .075f) {
             float len = g.weapon == 2 ? .812f : g.weapon == 3 ? .98f : .899f;
             vec3 muzzle = eye + mat3(camera) * vec3(.281f, -.161f, -len);
+            if (following)
+                muzzle = g.p + mat3(Y(g.yaw)) * chaseGun + g.sight() * (len - .5f);
             float v = 1 - (g.shotFX - .075f) / .085f;
             vec3 tail = glm::mix(muzzle, g.tracer, v * .91f);
             ribbon(tail, g.tracer, g.weapon == 3 ? .07f : .016f, 2);
@@ -396,10 +427,14 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     }
     if (menu && form > 0) {
         glClear(GL_DEPTH_BUFFER_BIT);
-        drawFalcon(*this, t, fov);
+        if (avatar == Avatar::Sonic)
+            drawRunnerTitle(*this, t, fov);
+        else
+            drawFalcon(*this, t, fov);
     }
     if (!menu && !g.shop) {
-        glClear(GL_DEPTH_BUFFER_BIT);
+        if (!following)
+            glClear(GL_DEPTH_BUFFER_BIT);
         drawSuit(*this, g);
     }
     glBindVertexArray(0);

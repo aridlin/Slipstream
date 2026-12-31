@@ -34,7 +34,10 @@ inline constexpr Theme themes[] = {
 inline vec3 channels(unsigned c) {
     return vec3(c >> 16, (c >> 8) & 255, c & 255);
 }
+enum class Avatar { Sova, Peregrine, Sonic };
 struct Renderer {
+    Avatar avatar = Avatar::Sova;
+    bool chase = false, following = false;
     size_t themeIndex = 0;
     float form = 0;
     const Theme &theme() const { return themes[themeIndex]; }

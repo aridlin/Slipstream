@@ -469,10 +469,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     "Missile lock. Get off the deck before it breaks.",
                     "The border is below. Get inside the last transport."};
                 float w = min(748.f, width - 68);
-                rect(cx - w / 2, 591, w, 98, black);
-                center(cx, 619, std::string("SOVA   /   ") + stageName(c.stage), 16, accent);
-                center(cx, 648, message[c.stage - 1], min(16.f, w / 44), white);
-                center(cx, 675,
+                float top = r.following ? 648.f : 591.f;
+                rect(cx - w / 2, top, w, 98, black);
+                center(cx, top + 28, std::string("SOVA   /   ") + stageName(c.stage), 16, accent);
+                center(cx, top + 57, message[c.stage - 1], min(16.f, w / 44), white);
+                center(cx, top + 84,
                        !g.weapon ? "JUMP AT THE ARROWS   /   REACH THE OPEN CARGO BAY"
                                  : "LMB  FIRE     Q  EMP     E  RIDE",
                        15, white);

@@ -1,0 +1,13 @@
+Sonic (different version) by DayTimeShows
+https://sketchfab.com/DayTimeShows
+https://sketchfab.com/3d-models/sonic-different-version-85f5a208bbe14224bac21e7e54ee7aa3
+The GLB credits the model under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+
+Adapted for Slipstream. The conversion reorients the rig, places the soles
+at ground level and repacks the mesh and bind points. It preserves the
+original skin weights, UVs and five PNG textures. The game supplies new
+animation and shading.
+
+Rebuild assets/runner.bin from the original file with Python 3.
+python3 tooling/runner.py /path/to/sonic_different_version.glb

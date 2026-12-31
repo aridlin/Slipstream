@@ -23,7 +23,7 @@ struct App {
     std::string scorePath, logPath, themePath;
     Logbook log;
     int notes = 0;
-    bool falcon = false;
+    Avatar selected = Avatar::Sova;
     float commandTimeout = 0;
     bool muted = false, running = true, full = false, testing = false;
     float tm = 0, wait = 0, acc = 0, frameTime = .01f;
@@ -255,8 +255,10 @@ struct App {
             line.pop_back();
         else if (k >= SDLK_a && k <= SDLK_z && line.size() < 18) {
             line += char(k);
-            if (line == "/soniic") {
-                falcon = !falcon;
+            if (line == "/soniic" || line == "/falcon") {
+                const auto next = line == "/soniic" ? Avatar::Sonic : Avatar::Peregrine;
+                selected = selected == next ? Avatar::Sova : next;
+                world.chase = false;
                 line.clear();
             }
         }
@@ -327,6 +329,8 @@ struct App {
                 input.pulse = true;
             if (k == SDLK_e)
                 input.board = true;
+            if (k == SDLK_v && selected == Avatar::Sonic)
+                world.chase = !world.chase;
             if (k == SDLK_p)
                 setMode(Mode::Paused);
         } else if (k == SDLK_RETURN || k == SDLK_SPACE)
@@ -394,7 +398,13 @@ struct App {
     }
     void advance(float delta) {
         tm += delta;
-        world.form = moveTo(world.form, falcon ? 1.f : 0.f, delta * 2.45f);
+        // Finish the exit before bringing in another character.
+        if (world.form == 0)
+            world.avatar = selected;
+        bool entering = selected != Avatar::Sova && world.avatar == selected;
+        world.form = moveTo(world.form, entering ? 1.f : 0.f, delta * 2.45f);
+        if (world.form == 0)
+            world.avatar = selected;
         if (!hud.command.empty()) {
             commandTimeout -= delta;
             if (commandTimeout <= 0)
@@ -493,9 +503,9 @@ struct App {
         if (game.seed != seed || game.difficulty != difficulty || mode != Mode::Menu)
             throw std::runtime_error("Theme change affected the course");
     }
-    void verifyFalcon() {
-        auto type = [&] {
-            for (char k : std::string("/soniic"))
+    void verifyModels() {
+        auto type = [&](const std::string &text) {
+            for (char k : text)
                 keydown(k);
         };
         const auto seed = game.seed;
@@ -503,31 +513,53 @@ struct App {
         keydown(SDLK_SLASH);
         keydown(SDLK_s);
         keydown(SDLK_ESCAPE);
-        if (!running || falcon || !hud.command.empty())
+        if (!running || selected != Avatar::Sova || !hud.command.empty())
             throw std::runtime_error("Command cancellation failed");
-        type();
+        type("/falcon");
         advance(.55f);
-        if (!falcon || world.form != 1 || game.seed != seed || mode != Mode::Menu)
+        if (world.avatar != Avatar::Peregrine || world.form != 1 || game.seed != seed || mode != Mode::Menu)
             throw std::runtime_error("Title transformation failed");
         frame("work/falcon.png");
         keydown(SDLK_t);
         frame("work/falcon-blue.png");
         act(PrevTheme);
+        type("/soniic");
+        advance(.55f);
+        advance(.55f);
+        if (world.avatar != Avatar::Sonic || world.form != 1 || game.seed != seed || mode != Mode::Menu)
+            throw std::runtime_error("Runner activation failed");
+        frame("work/sonic-title.png");
+        keydown(SDLK_t);
+        frame("work/sonic-blue.png");
+        act(PrevTheme);
+        act(PrevTheme);
+        frame("work/sonic-mono.png");
+        act(NextTheme);
         keydown(SDLK_RETURN);
+        frame("work/sonic-start.png");
+        keydown(SDLK_v);
+        frame("work/sonic-view.png");
+        if (!world.following)
+            throw std::runtime_error("Chase camera failed");
+        keydown(SDLK_v);
         game.pitch = -1.31f;
-        frame("work/talon.png");
+        frame("work/sonic-boots.png");
         game.pitch = -.35f;
         game.gliding = game.started = true;
         game.velocity.y = -3.6f;
         game.floor = -1;
-        frame("work/feathers.png");
+        frame("work/sonic-glide.png");
+        game.weapon = 1;
+        frame("work/sonic-weapon.png");
+        keydown(SDLK_v);
+        frame("work/sonic-armed.png");
         keydown(SDLK_SLASH);
         auto before = game.time;
         advance(.5f);
         if (game.time != before)
             throw std::runtime_error("Game moved during command entry");
-        type();
-        if (falcon || mode != Mode::Running || !hud.command.empty())
+        type("soniic");
+        if (selected != Avatar::Sova || world.chase || mode != Mode::Running || !hud.command.empty())
             throw std::runtime_error("In-flight command failed");
         act(Home);
         advance(.55f);
@@ -535,11 +567,22 @@ struct App {
         if (world.form != 0 || game.seed != seed || glGetError() != GL_NO_ERROR)
             throw std::runtime_error("Suit reset failed");
     }
+    void captureRunner(const std::string &first, const std::string &third) {
+        world.avatar = Avatar::Sonic;
+        world.form = 1;
+        if (!first.empty())
+            frame("work/sonic-" + first + ".png");
+        world.chase = true;
+        frame("work/sonic-" + third + ".png");
+        world.chase = false;
+        world.avatar = Avatar::Sova;
+        world.form = 0;
+    }
     void verify(std::string record) {
         tm = .33f;
         frame("work/menu.png");
         verifyThemes();
-        verifyFalcon();
+        verifyModels();
         keydown(SDLK_RETURN);
         frame("work/start.png");
         float old = game.pitch;
@@ -584,8 +627,10 @@ struct App {
             ++count;
             if (count == 104)
                 frame("work/takeoff.png");
-            if (count == 225)
+            if (count == 225) {
                 frame("work/flight.png");
+                captureRunner("", "flight");
+            }
             if (game.flags & Touch && game.last == int(game.fleet.size()) - 2) {
                 frame("work/aboard.png");
                 float p = game.pitch, y = game.yaw;
@@ -598,6 +643,7 @@ struct App {
             }
             if (count == 407) {
                 frame("work/crossing.png");
+                captureRunner("jump", "run");
                 keydown(SDLK_t);
                 frame("work/crossing-blue.png");
                 act(PrevTheme);
@@ -605,6 +651,7 @@ struct App {
             if (game.mantle >= 0 && !seen && game.lip.y - game.hook.y > 1.15f &&
                 game.grip > .105f * game.gripDuration) {
                 frame("work/catch.png");
+                captureRunner("catch", "edge");
                 seen = true;
             }
             if (game.dashLeft > 0 && !burst) {
@@ -665,7 +712,7 @@ struct App {
     }
     // The test pilot writes six tapes from an empty log. Re-enter each
     // transaction through the very same key handlers used by the window.
-    void campaignTest() {
+    void campaignTest(bool runner) {
         auto require = [](bool pass, const char *note) {
             if (!pass)
                 throw std::runtime_error(note);
@@ -675,6 +722,12 @@ struct App {
         log = {};
         begin(1, 0);
         setMode(Mode::Menu);
+        if (runner) {
+            for (char k : std::string("/soniic"))
+                keydown(k);
+            advance(.5f);
+            require(world.avatar == Avatar::Sonic && world.form == 1, "Runner campaign setup failed");
+        }
         keydown(SDLK_RETURN);
         const bool fullReplay = SDL_getenv("SLIPSTREAM_RENDER_ALL") != nullptr;
         bool seenPulse = false, seenShot = false, seenWave = false;
@@ -682,6 +735,10 @@ struct App {
         auto start = std::chrono::steady_clock::now();
         for (int s = 1; s <= stages; s++) {
             require(mode == Mode::Running && game.run.stage == s, "Stage transition failed");
+            if (runner) {
+                keydown(SDLK_v);
+                require(world.avatar == Avatar::Sonic && world.chase == bool(s % 2), "Camera switch failed");
+            }
             std::ifstream file("work/stage-" + std::to_string(s) + ".txt");
             float expected;
             frame("work/start-" + std::to_string(s) + ".png");
@@ -775,8 +832,8 @@ int main(int argc, char **argv) {
             }
         }
         a.init(seed, diff, !record.empty());
-        if (record == "campaign")
-            a.campaignTest();
+        if (record == "campaign" || record == "runner")
+            a.campaignTest(record == "runner");
         else if (!record.empty())
             a.verify(record);
         else {
