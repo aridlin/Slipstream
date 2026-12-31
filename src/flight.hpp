@@ -1,0 +1,175 @@
+#pragma once
+#include <algorithm>
+#include "expedition.hpp"
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <vector>
+using glm::mat3;
+using glm::mat4;
+using glm::vec2;
+using glm::vec3;
+using std::abs;
+using std::clamp;
+using std::max;
+using std::min;
+inline mat4 T(vec3 p) {
+    return glm::translate(mat4(1), p);
+}
+inline mat4 X(float a) {
+    return glm::rotate(mat4(1), a, vec3(1, 0, 0));
+}
+inline mat4 Y(float a) {
+    return glm::rotate(mat4(1), a, vec3(0, 1, 0));
+}
+inline mat4 Z(float a) {
+    return glm::rotate(mat4(1), a, vec3(0, 0, 1));
+}
+inline float sat(float x) {
+    return clamp(x, 0.f, 1.f);
+}
+inline float ease(float x) {
+    x = sat(x);
+    return x * x * (3 - 2 * x);
+}
+inline float moveTo(float v, float target, float step) {
+    return v + clamp(target - v, -step, step);
+}
+constexpr float cruise = 69.f, timestep = 1.f / 144;
+constexpr vec3 wind{0, 0, -cruise};
+struct Pose {
+    vec3 p{}, v{};
+    mat3 rot{1};
+    float yaw = 0, pitch = 0, roll = 0, flap = 0, turn = 0, throttle = 0;
+    mat4 model() const { return T(p) * mat4(rot); }
+    vec3 world(vec3 l) const { return p + rot * l; }
+    vec3 local(vec3 w) const { return glm::transpose(rot) * (w - p); }
+};
+struct Craft {
+    int style = 0;
+    float wreck = -1;
+    bool weak() const { return compact() || style == 3; }
+    bool heli() const { return style < 0; }
+    bool compact() const { return heli() || style == 4; }
+    bool finned() const { return style >= 0 && style <= 2; }
+    int hull() const { return heli() ? 1 : std::max(0, style < 3 ? 0 : style); }
+    vec3 base{};
+    float side = 0, heave = 0, surge = 0, phase = 0, freq = 1;
+    Pose pose, old;
+    Pose at(float t) const;
+    mat4 chopper(float t) const;
+    void update(float t) {
+        old = pose;
+        pose = at(t);
+    }
+};
+struct Input {
+    float x = 0, f = 0;
+    bool jump = false, hold = false, dash = false, dive = false;
+    bool fire = false, pulse = false, board = false;
+};
+enum Event {
+    Foot = 1,
+    Touch = 2,
+    Burst = 4,
+    Catch = 8,
+    Bump = 16,
+    Leap = 32,
+    Spring = 64,
+    Boost = 128,
+    Perfect = 256,
+    Purchase = 512,
+    Kill = 1024,
+    Fire = 2048,
+    Blast = 4096,
+    Pulse = 8192,
+    Impact = 16384,
+    Board = 32768,
+    Saved = 65536
+};
+enum Threat { Hornet, Kite, Dart, Splitter };
+struct Enemy {
+    int kind = 0, hp = 0, deck = -1;
+    float age = 0, duration = 3, bank = 0, yaw = 0, hit = 0, side = 1, pitch = 0;
+    vec3 pos{}, aim{}, start{}, entry{};
+    bool locked = false;
+    bool mountable() const { return kind == Kite || kind == Dart; }
+    float remaining() const { return duration - age; }
+    const char *name() const {
+        return kind == Kite ? "KITE" : kind == Dart ? "MISSILE" : kind == Splitter ? "BROOD" : "FPV";
+    }
+};
+struct Debris {
+    vec3 p{};
+    float age = 2;
+    float scale = 0;
+};
+struct Game {
+    std::vector<Craft> fleet;
+    uint32_t seed = 0;
+    int difficulty = 1;
+    int weapon = 0;
+    float shotFX = 0, pulseFX = 0;
+    bool shop = false;
+    float shopTime = 0;
+    Run run;
+    std::array<Enemy, 8> foes{};
+    std::array<Debris, 10> sparks{};
+    int shard = 0, wave = 0, trigger = 0, ride = -1, rideGoal = 0;
+    float pulseCD = 0, cool = 0, damage = 0, hitFX = 0, rescueFX = 0, rideTime = 0, rideLength = 1,
+          rideBuffer = 0;
+    bool kicked = false;
+    vec3 tracer{}, mountPoint{};
+    void stage(Run campaign, int mode);
+    void step(Input i);
+    void combat(Input i);
+    void explode(vec3 at, float scale);
+    void spawn(int type, float side, float seconds);
+    void rideOn(int index);
+    void rideTick(Input i);
+    void strike(Enemy &e);
+    bool inReach(const Enemy &e) const;
+    bool canWreck(const Enemy &e, int i) const {
+        return i >= 0 && fleet[i].style != 5 && (fleet[i].weak() || e.kind == Dart);
+    }
+    vec3 sight() const { return mat3(Y(yaw) * X(pitch)) * vec3(0, 0, -1); }
+    float radius() const { return run.has(LongReach) ? 8.f : 4.f; }
+    float time = 0, elapsed = 0, dist = 0;
+    vec3 p{}, velocity{}, carry{};
+    int floor = 0, last = 0, mantle = -1, chain = 0, flags = 0, attempt = 1, grabs = 0, dashes = 0;
+    float yaw = 0, pitch = -.235f, hang = 0, buffer = 0, slam = 0, grip = 0, dashLeft = 0, dashFX = 0;
+    float landingAge = 8, stride = 0, speed = 0, bounce = 0, roll = 0, grace = 0, stop = 0;
+    float gripDuration = .2f, gait = 0, vaultFX = 0, padFX = 0, perfectFX = 0;
+    float flow = 0, landingFX = 0, takeoffFX = 0;
+    bool extra = false, boostUsed = false;
+    int perfects = 0, springs = 0, reserves = 0;
+    float goal() const { return dist / (16.9f - .56f * difficulty); }
+    const char *grade() const {
+        return elapsed <= goal()           ? "GOLD"
+               : elapsed <= goal() * 1.21f ? "SILVER"
+               : elapsed <= goal() * 1.50f ? "BRONZE"
+                                           : "FINISHED";
+    }
+    vec3 hook{}, haul{}, lip{}, inertia{};
+    bool started = false, gliding = false, diving = false, charged = true, won = false, dead = false;
+    void generate(uint32_t s, int mode);
+    void retry();
+    void tick(Input i);
+    void contacts(vec3 from);
+    void attach(int id, vec3 a, vec3 b, vec3 edge);
+    void land(int id, float y);
+    vec3 target(int id, float ahead = 0) const;
+};
+struct Slab {
+    float lo = 0, hi = 0;
+    bool walk = true;
+};
+struct Column {
+    Slab parts[6];
+    int n = 0;
+    void add(float lo, float hi, bool walk = true) { parts[n++] = {lo, hi, walk}; }
+};
+Column profile(int kind, float x, float z);
+float roof(int kind, float x, float z);

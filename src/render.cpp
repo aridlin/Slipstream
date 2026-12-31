@@ -1,0 +1,401 @@
+#include "render.hpp"
+#include "vehicles.hpp"
+#include "carrier.hpp"
+#include "suit.hpp"
+#include "bazaar.hpp"
+#include "rescue.hpp"
+#include "threats.hpp"
+#include <cstring>
+#include <png.h>
+#include <random>
+#include <stdexcept>
+INCLUDE_ASSET(aircraft, "airframes.bin");
+INCLUDE_ASSET(rigged, "rig.bin");
+INCLUDE_ASSET(plateData, "press.png");
+GLuint shader(const char *v, const char *f) {
+    GLuint p = glCreateProgram();
+    char log[4096];
+    int ok;
+    for (int k = 0; k < 2; k++) {
+        GLuint s = glCreateShader(k ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
+        glShaderSource(s, 1, k ? &f : &v, nullptr);
+        glCompileShader(s);
+        glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+        if (!ok) {
+            glGetShaderInfoLog(s, sizeof log, nullptr, log);
+            throw std::runtime_error(log);
+        }
+        glAttachShader(p, s);
+        glDeleteShader(s);
+    }
+    glLinkProgram(p);
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        glGetProgramInfoLog(p, sizeof log, nullptr, log);
+        throw std::runtime_error(log);
+    }
+    return p;
+}
+GLuint greyTex(int w, int h, const unsigned char *pixels, bool filter) {
+    GLuint tex;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    for (auto i : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER})
+        glTexParameteri(GL_TEXTURE_2D, i, filter ? GL_LINEAR : GL_NEAREST);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, pixels);
+    return tex;
+}
+void Mesh::upload(const void *ptr, int count, bool dynamic) {
+    if (!vao) {
+        glGenVertexArrays(1, &vao);
+        glBindVertexArray(vao);
+        glGenBuffers(1, &buf);
+        glBindBuffer(GL_ARRAY_BUFFER, buf);
+        for (unsigned i = 0; i < 3; i++) {
+            glEnableVertexAttribArray(i);
+            glVertexAttribPointer(i, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)(sizeof(vec3) * i));
+        }
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, buf);
+    n = count;
+    glBufferData(GL_ARRAY_BUFFER, n * sizeof(Vertex), ptr, dynamic ? GL_STREAM_DRAW : GL_STATIC_DRAW);
+}
+namespace {
+void quad(std::vector<Vertex> &v, vec3 a, vec3 b, vec3 c, vec3 d, float tone, float pattern = 3) {
+    for (vec3 p : {a, b, c, a, c, d})
+        v.push_back({p, {0, 1, 0}, {tone, pattern, 0}});
+}
+} // namespace
+void Renderer::init() {
+    sky.init();
+    png_image img{};
+    img.version = PNG_IMAGE_VERSION;
+    if (!png_image_begin_read_from_memory(&img, plateData, plateData_end - plateData))
+        throw std::runtime_error("Missing atlas");
+    img.format = PNG_FORMAT_GRAY;
+    std::vector<unsigned char> bytes(PNG_IMAGE_SIZE(img));
+    if (!png_image_finish_read(&img, nullptr, bytes.data(), 0, nullptr))
+        throw std::runtime_error("Invalid atlas");
+    plate = greyTex(img.width, img.height, bytes.data());
+    png_image_free(&img);
+    auto import = [](Mesh *m, int n, const unsigned char *b, const unsigned char *end) {
+        for (int j = 0; j < n; j++) {
+            uint32_t count = 0;
+            std::memcpy(&count, b, 4);
+            b += 4;
+            if (count > 100000 || size_t(end - b) < count * sizeof(Vertex))
+                throw std::runtime_error("Invalid mesh");
+            m[j].upload(b, count);
+            b += count * sizeof(Vertex);
+        }
+        if (b != end)
+            throw std::runtime_error("Bad mesh count");
+    };
+    import(planes, 10, aircraft, aircraft_end);
+    import(parts, 17, rigged, rigged_end);
+    prog = shader(R"(#version 330 core
+ layout(location=0)in vec3 position;
+ layout(location=1)in vec3 normal;
+ layout(location=2)in vec3 tint;
+ uniform mat4 model,vp;
+ out vec3 w,n,style;
+ void main(){w=(model*vec4(position,1)).xyz;
+ n=mat3(model)*normal;style=tint;gl_Position=vp*vec4(w,1);}
+ )",
+                  R"(#version 330 core
+ uniform vec3 camera,feet;
+ uniform sampler2D plate;
+ uniform float pixel;
+ in vec3 w,n,style;out vec4 color;
+ const vec3 inks[4]=vec3[4](vec3(25,24,21),vec3(148,56,35),vec3(238,101,60),vec3(244,237,218));
+ void main(){
+   vec3 N=normalize(n),V=normalize(camera-w);
+   if(dot(N,V)<0.)N=-N;
+   float t=style.x+style.z*(dot(N,normalize(vec3(-.57,.82,.29)))*1.38-.48);
+   float height=feet.y-w.y;
+   if(height>=-.12&&height<8.&&N.y>.44){
+     float shadow=1.-smoothstep(.20,.41+.06*height,length(feet.xz-w.xz));
+     t-=shadow*max(.35,2.4-.32*height);
+   }
+   t-=(1.-smoothstep(.035,.14,abs(dot(V,N))))*min(style.z*3.,1.16);
+   vec2 px=floor(vec2(gl_FragCoord.x,-gl_FragCoord.y)/pixel);
+   if(style.y<0.){
+     float g=(mod(px.x+px.y,4.)<1.)?.58:.99;
+     color=vec4(vec3(g),1.);return;
+   }
+   t=clamp(mix(t,2.25,smoothstep(98.,296.,distance(camera,w))),0.,3.);
+   float d=floor(fract(t)*8.+.5);
+   float f=texelFetch(plate,ivec2(vec2(d,style.y)*8.+mod(px,8.)),0).r;
+   color=vec4(inks[clamp(int(floor(t)+step(.5,f)),0,3)]/255.,1.);
+ }
+ )");
+    modelLoc = glGetUniformLocation(prog, "model");
+    for (int k = 0; k < 2; k++) {
+        std::vector<Vertex> v;
+        for (int s : {-1, 1})
+            for (float start : {7.98f, 9.12f})
+                for (int i = 0; i < 9; i++) {
+                    auto p = [&](int j, float l) {
+                        float u = j / 9.f, x = s * u * .72f, z = -start + .51f * u - l;
+                        return vec3(x, roof(false, x, z) + .034f, z);
+                    };
+                    quad(v, p(i, 0), p(i, .46f), p(i + 1, .46f), p(i + 1, 0), k ? 3 : 0);
+                }
+        marks[k].upload(v.data(), v.size());
+    }
+}
+void Renderer::draw(Mesh &m, const mat4 &model) {
+    glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
+    glBindVertexArray(m.vao);
+    glDrawArrays(GL_TRIANGLES, 0, m.n);
+}
+void Renderer::jet(int id, const mat4 &model, float t, float flap, float turn, float power) {
+    draw(planes[id], model);
+    auto hinge = [&](int i, vec3 anchor, vec3 axis, float angle) {
+        draw(parts[i], model * glm::rotate(T(anchor), angle, glm::normalize(axis)) * T(-anchor));
+    };
+    for (int s : {-1, 1}) {
+        hinge(id * 2 + (s > 0), {0, -1.325f, 1.15f}, {1, .038f * s, .12f * s}, flap + turn * s);
+        hinge(12 + (s > 0), {5.28f * s, -2.89f, -5.1f}, {0, 0, 1}, t * 39.f + power * 7 + s * .4f);
+    }
+    hinge(14 + id % 3, {0, -1.26f, 11.8324f}, {0, 5.23f, 1.3018f}, -turn * 1.35f);
+}
+void Renderer::rotorcraft(const mat4 &m, float t) {
+    draw(planes[6], m);
+    draw(planes[7], m * T({0, 2.03f, 0}) * X(-.028f) * Y(24.5f * t));
+    draw(planes[8], m * T({.32f, 1.22f, 8.23f}) * X(71 * t) * Z(-1.57079633f));
+}
+void Renderer::trail(Craft &d, float t) {
+    // Air left behind at the actual wingtip position. Older sections widen.
+    for (int s : {-1, 1}) {
+        vec3 prev = d.pose.world({s * 13.97f, -.79f, d.style == 3 ? 9.18f : 3.2f});
+        for (int i = 1; i <= 16; i++) {
+            float age = i * .042f;
+            vec3 next = d.at(t - age).world({s * 13.97f, -.79f, d.style == 3 ? 9.18f : 3.2f});
+            next.y -= age * .4f;
+            vec3 u = glm::normalize(glm::cross(next - prev, eye - prev)) * float(.042f + .14f * age);
+            if (i < 11 || i % 2)
+                quad(strip, prev - u, prev + u, next + u, next - u, 3, -1);
+            prev = next;
+        }
+    }
+}
+void Renderer::render(Game &g, int width, int height, float now, bool menu) {
+    w = width;
+    h = height;
+    float ratio = float(w) / h, t = menu ? now : g.time;
+    vec3 feet(0, 200, 0);
+    mat4 camera(1);
+    float fov = 48;
+    if (menu) {
+        eye = {};
+        if (ratio < 1.38f)
+            fov = 62;
+    } else if (g.shop) {
+        const auto &hold = g.fleet.back().pose;
+        eye = hold.world({0, 1.58f + .022f * sinf(now), 1.7f});
+        camera = mat4(hold.rot) * X(-.052f);
+        fov = 63;
+    } else {
+        feet = g.p;
+        float bob = g.floor >= 0 ? .035f * sinf(g.stride * 2.13f) * sat(g.speed / 12) : 0;
+        float duck = (g.floor >= 0 && g.dashLeft > 0) ? .44f * sinf(3.14159f * g.dashLeft / .35f) : 0;
+        float bank = g.floor >= 0 ? g.fleet[g.floor].pose.roll * .125f : 0;
+        float reach = g.mantle >= 0 ? .026f * sinf(g.grip / g.gripDuration * 3.141593f) : 0;
+        eye = g.p + vec3(0, 1.63f + bob - .145f * g.slam - duck + reach, 0);
+        // The camera stays outside the fin even while the deck banks into
+        // the player's shoulder. Keep head clearance in the local frame.
+        int near = (g.mantle >= 0 ? g.mantle : g.floor);
+        if (near >= 0 && g.fleet[near].finned()) {
+            auto &pose = g.fleet[near].pose;
+            vec3 e = pose.local(eye), foot = pose.local(g.p);
+            if (e.z > 6.45f && e.z < 14.f && e.y < 4.2f) {
+                float offset = std::copysign(max(0.f, .44f - e.x * std::copysign(1.f, foot.x)), foot.x);
+                eye += pose.rot[0] * offset * ease(e.z - 6.45f) * ease(14.f - e.z);
+            }
+        }
+        camera = Y(g.yaw) * X(g.pitch + g.slam * .031f - reach + .028f * ease(g.shotFX / .16f)) *
+                 Z(g.roll + bank + sinf(g.time * 51) * g.bounce * .047f);
+        fov = 72 + sat(g.speed / 18) * 6 + ease(g.dashFX / .35f) * 8 +
+              (g.gliding  ? 2.f
+               : g.diving ? 4.f
+                          : 0.f);
+    }
+    vp = glm::perspective(glm::radians(fov), ratio, .055f, 610.f) * glm::transpose(camera) * T(-eye);
+    glViewport(0, 0, w, h);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glClearColor(.94f, .94f, .94f, 1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    sky.draw(vp, eye, menu ? t * 11 : -eye.z, menu, w, h, plate);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glUseProgram(prog);
+    glUniformMatrix4fv(glGetUniformLocation(prog, "vp"), 1, GL_FALSE, glm::value_ptr(vp));
+    glUniform3fv(glGetUniformLocation(prog, "camera"), 1, glm::value_ptr(eye));
+    glUniform3fv(glGetUniformLocation(prog, "feet"), 1, glm::value_ptr(feet));
+    glUniform1f(glGetUniformLocation(prog, "pixel"), h >= 970 ? 2 : 1);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, plate);
+    strip.clear();
+    if (menu) {
+        float scale = clamp(ratio / 1.76f, .82f, 1.67f);
+        mat4 m = T({6.94f * scale, .08f + sinf(t * .79f) * .3f, -29.f - .7f * cosf(.39f * t)}) *
+                 Y(2.51f + .055f * sinf(t * .3f)) * X(-.225f + .025f * cosf(t * .8f)) *
+                 Z(.425f + .075f * sinf(t * .49f));
+        jet(g.difficulty == 1   ? 0
+            : g.difficulty == 0 ? 1
+                                : 2,
+            glm::scale(m, vec3(min(.955f, scale * .98f))), t, .15f + .14f * sinf(.61f * t),
+            .1f * cosf(t * .49f), .72f);
+        rotorcraft(T({27.8f + .9f * sinf(.42f * t), 10.2f + .6f * sinf(.85f * t), -56}) * Y(1.97f) *
+                       X(-.13f) * Z(.08f * cosf(t)),
+                   t);
+        for (int i : {0, 1}) {
+            float x = 124.f - fmodf(t * 5.f + 121.f - 9.f * i, 251.f);
+            jet(2, glm::scale(T({x, 22.f - i * 5, -94.f - i * 11}) * Y(1.37f) * Z(-.14f), vec3(.39f)), t, 0,
+                0, .55f);
+        }
+    } else {
+        for (int i = 0; i < int(g.fleet.size()); i++) {
+            auto &d = g.fleet[i];
+            auto &r = d.pose;
+            if (abs(r.p.z - eye.z) > 240)
+                continue;
+            auto m = r.model();
+            if (d.wreck >= 0) {
+                float u = d.wreck;
+                if (u > 2.65f)
+                    continue;
+                m = T({0, -u * (3.4f + 11 * u), u * 9}) * m * Z(u * 1.43f) * X(-u * .76f);
+                if (d.heli()) {
+                    draw(planes[9], m);
+                    rotorcraft(m * T({0, 10, 0}), t);
+                } else if (d.finned())
+                    jet(3 + d.style, m, t, .6f, .2f, 0);
+                else {
+                    Craft copy = d;
+                    copy.pose.p = vec3(m[3]);
+                    copy.pose.rot = mat3(m);
+                    drawVehicle(*this, copy, t);
+                }
+                continue;
+            }
+            if (d.style == 5) {
+                drawCarrier(*this, d, t);
+                if (g.run.stage % 2)
+                    drawBazaar(*this, d, g.shop ? g.shopTime : t);
+                else
+                    drawRescue(*this, d, g.shop ? now : t, g.run.stage);
+            } else if (d.style == 3 || d.style == 4) {
+                drawVehicle(*this, d, t);
+                if (d.style == 3)
+                    trail(d, t);
+            } else if (d.heli()) {
+                draw(planes[9], m);
+                rotorcraft(d.chopper(t), t);
+            } else {
+                jet(3 + d.style, m, t, r.flap, r.turn, r.throttle);
+                draw(marks[d.style == 1], m);
+                trail(d, t);
+            }
+        }
+        // Keep the pressure wave in world space while the aircraft move through it.
+        auto ribbon = [&](vec3 a, vec3 b, float w, float tone) {
+            vec3 n = glm::cross(b - a, eye - a);
+            float len = glm::length(n);
+            if (len < .0001f)
+                return;
+            n *= w / len;
+            quad(strip, a + n, a - n, b - .36f * n, b + .36f * n, tone);
+        };
+        for (int k = 0; k < int(g.foes.size()); k++) {
+            const auto &e = g.foes[k];
+            if (!e.hp)
+                continue;
+            drawThreat(*this, e, t, k == g.ride);
+            if (e.kind == Dart) {
+                auto axis = mat3(Y(e.yaw) * X(e.pitch) * Z(e.bank));
+                for (int j = 0; j < 20; j++) {
+                    float a = 2.1f + j * .52f;
+                    vec3 b = e.pos + axis * vec3(.11f * sinf(t * 26 + j), .11f * cosf(t * 17 + j), a);
+                    ribbon(b, b + axis * vec3(0, 0, .72f), .134f + j * .011f,
+                           j < 3   ? 2
+                           : j < 7 ? 3
+                                   : float(j % 2) * .4f);
+                }
+            }
+        }
+        if (g.shotFX > .075f) {
+            float len = g.weapon == 2 ? .812f : g.weapon == 3 ? .98f : .899f;
+            vec3 muzzle = eye + mat3(camera) * vec3(.281f, -.161f, -len);
+            float v = 1 - (g.shotFX - .075f) / .085f;
+            vec3 tail = glm::mix(muzzle, g.tracer, v * .91f);
+            ribbon(tail, g.tracer, g.weapon == 3 ? .07f : .016f, 2);
+            ribbon(tail, g.tracer, g.weapon == 3 ? .039f : .008f, 3);
+            if (g.weapon == 2)
+                for (int j = 0; j < 6; j++)
+                    ribbon(tail, g.tracer + mat3(camera) * vec3(sinf(j * 3.1f) * 1.6f, cosf(j * 2.35f), 0),
+                           .021f, 2);
+        }
+        for (const auto &b : g.sparks)
+            if (b.age < 1.f) {
+                float u = b.age;
+                for (int j = 0; j < 54; j++) {
+                    float a = j * 2.399963f, r = 1.6f + fmodf(j * 8.17f, 8.f);
+                    vec3 ray = vec3(cosf(a), sinf(j * 1.21f) + .21f, sinf(a)) * r * b.scale;
+                    vec3 end = b.p + ray * sqrtf(u + .02f) - vec3(0, 8 * u * u, 0);
+                    float sz = b.scale * (1 - u) * (.05f + .075f * (j % 3));
+                    ribbon(end, end - ray * (.04f + .13f * (1 - u)), sz, j % 4 == 0 ? 3 : j % 4 == 1 ? 2 : 0);
+                }
+            }
+        if (g.pulseFX > 0)
+            for (int j = 0; j < 136; j++) {
+                float r0 = 1 + 15 * (1 - g.pulseFX / .4f);
+                auto ring = [&](int i) {
+                    return g.p +
+                           vec3(r0 * cosf(i * .0462f), .94f + sinf(i * 1.36f) * .16f, r0 * sinf(i * .0462f));
+                };
+                ribbon(ring(j), ring(j + 1), .124f, j % 5 ? 2 : 3);
+            }
+        // Passing traffic makes the forward velocity readable at low relative speed.
+        for (int i = 0; i < 4; i++) {
+            float s = i % 2 ? 1.f : -1.f;
+            float z = 128.f - std::fmod(t * (23 + i * 2) + i * 111.f + 100.f, 454.f);
+            auto m = T({s * (37.f + 6 * sinf(t * .33f + i)), 6.f * (i - 1) + 3.f * sinf(t * .68f + i),
+                        g.p.z + z}) *
+                     Y(-s * .024f * cosf(t * .33f + i)) * X(.035f * cosf(t * .68f + i)) *
+                     Z(s * .21f * sinf(t * .33f + i));
+            jet(i % 3, m, t, .06f, .085f * cosf(.33f * t + i), .9f);
+        }
+        for (int i = 1; !g.shop && i < 150; i++) {
+            float a = i * 2.399963f, r = 4 + fmodf(i * 19.31f, 35.f);
+            vec3 v = eye + vec3(cosf(a) * r, sinf(a) * r, 15 - fmodf(i * 73.71f + eye.z * -1.f, 120.f));
+            vec3 dx(.023f, .027f, 0), dz(0, 0, 1.3f + g.dashFX * 21 + (g.gliding ? 1.f : 0));
+            quad(strip, v, v + dx, v + dx + dz, v + dz, 3, -1);
+        }
+    }
+    if (!strip.empty()) {
+        effects.upload(strip.data(), strip.size(), true);
+        draw(effects, mat4(1));
+    }
+    if (!menu && !g.shop) {
+        glClear(GL_DEPTH_BUFFER_BIT);
+        drawSuit(*this, g);
+    }
+    glBindVertexArray(0);
+    glDisable(GL_DEPTH_TEST);
+}
+void Renderer::screenshot(std::string path) {
+    std::vector<unsigned char> rgb(w * h * 3);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, rgb.data());
+    png_image img{};
+    img.version = PNG_IMAGE_VERSION;
+    img.width = w;
+    img.height = h;
+    img.format = PNG_FORMAT_RGB;
+    if (!png_image_write_to_file(&img, path.c_str(), false, rgb.data(), -3 * w, nullptr))
+        throw std::runtime_error("Cannot write capture");
+}

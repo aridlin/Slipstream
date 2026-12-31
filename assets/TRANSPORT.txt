@@ -1,0 +1,10 @@
+Military Transport Plane, tevy v1
+https://tevy.dev/models/military-transport
+https://tevy.dev/models/military-transport/v1/lod0.glb
+CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+
+Adapted for Slipstream. Remapped ink, modified the upswept tail and fuselage
+to leave room for a boarding jump, separated moving control surfaces and
+propellers, and replaced the interior, ramp and floor. Only the baked game
+geometry is bundled. Run tooling/transport.mjs on the original v1 GLB to
+rebuild assets/transport.bin.

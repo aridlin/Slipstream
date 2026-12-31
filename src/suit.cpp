@@ -1,0 +1,745 @@
+#include "suit.hpp"
+#include "render.hpp"
+#include <initializer_list>
+
+// Geometry is built relative to the runner, avoiding precision loss in the
+// small finger joints after several kilometres of world-space travel.
+namespace {
+constexpr vec3 right{1, 0, 0}, up{0, 1, 0}, forward{0, 0, -1};
+constexpr float tau = 6.28318531f;
+constexpr vec3 black{0, 3, 0}, rubber{.17f, 4, .15f}, web{.45f, 3, .32f}, cloth{1.27f, 4, .55f},
+    rust{.89f, 1, .26f}, flare{1.94f, 3, .25f}, stripe{2, 3, 0}, tape{2.93f, 1, .24f}, light{3, 5, 0};
+vec3 unit(vec3 v, vec3 fallback = right) {
+    const float d = glm::dot(v, v);
+    return d > .0000001f ? v / sqrtf(d) : fallback;
+}
+struct Frame {
+    vec3 p, x, y, z;
+    vec3 at(float a, float b, float c) const { return p + x * a + y * b + z * c; }
+    Frame shifted(float a, float b, float c) const { return {at(a, b, c), x, y, z}; }
+};
+Frame bone(vec3 a, vec3 b, vec3 across = right) {
+    vec3 z = unit(b - a, up);
+    vec3 y = unit(glm::cross(across, z), up);
+    return {a, glm::cross(z, y), y, z};
+}
+// A two-bone chain. Specify which side of the joint the knee or elbow leads.
+vec3 bend(vec3 start, vec3 end, float upper, float lower, vec3 pole) {
+    vec3 d = end - start, z = unit(d, up);
+    float reach = max(.02f, glm::length(d));
+    float along = (reach * reach + upper * upper - lower * lower) / (2 * reach);
+    float out = sqrtf(max(.0006f, upper * upper - along * along));
+    return start + along * z + out * unit(pole - glm::dot(pole, z) * z);
+}
+
+struct Ring {
+    float z, x, y;
+    vec3 material;
+    float dy = 0, dx = 0;
+};
+struct Point {
+    vec3 p, n;
+};
+struct Suit {
+    Mesh mesh;
+    std::vector<Vertex> triangles;
+    void quad(vec3 a, vec3 b, vec3 c, vec3 d, vec3 mat) {
+        vec3 n = unit(glm::cross(b - a, c - a), up);
+        for (auto p : {a, b, c, a, c, d})
+            triangles.push_back({p, n, mat});
+    }
+    // Rounded lofts, with ring offsets for toe boxes, palms and fabric folds.
+    template <int N = 12> void loft(Frame f, std::initializer_list<Ring> rings, bool padded = false) {
+        static const auto section = []() {
+            std::array<vec2, N> points;
+            for (int k = 0; k < N; k++)
+                points[k] = {cosf(tau * k / N), sinf(tau * k / N)};
+            return points;
+        }();
+        std::array<Point, N> a, b;
+        const Ring *prev = nullptr;
+        for (const Ring &r : rings) {
+            for (int j = 0; j < N; j++) {
+                vec2 p = section[j];
+                float bulge = padded ? 1.f + .62f * p.x * p.x * p.y * p.y : 1.f;
+                b[j] = {f.at(r.dx + p.x * r.x * bulge, r.dy + p.y * r.y * bulge, r.z),
+                        unit(f.x * (p.x * r.y) + f.y * (p.y * r.x), f.z)};
+            }
+            if (prev) {
+                const float dz = r.z - prev->z;
+                const float den = max(.00001f, abs(dz));
+                const float slope = clamp(.48f * (prev->x + prev->y - r.x - r.y) / den, -2.8f, 2.8f);
+                for (int j = 0; j < N; j++) {
+                    int k = (j + 1) % N;
+                    for (auto v : {a[j], a[k], b[k], a[j], b[k], b[j]})
+                        triangles.push_back({v.p, unit(v.n + slope * f.z), r.material});
+                }
+            }
+            a = b;
+            prev = &r;
+        }
+    }
+    void harness(vec3 hips, vec3 chest) {
+        Frame torso = bone(hips, chest);
+        torso.y = -torso.y;
+        float d = glm::distance(chest, hips);
+        loft<20>(torso,
+                 {{-.10f, .04f, .04f, black},
+                  {-.048f, .177f, .135f, rubber},
+                  {.02f, .194f, .135f, web},
+                  {.087f, .168f, .122f, rubber},
+                  {.118f, .177f, .126f, cloth},
+                  {.143f, .16f, .12f, rust},
+                  {d * .54f, .189f, .137f, flare},
+                  {d * .58f, .185f, .13f, rust},
+                  {d * .64f, .199f, .14f, flare},
+                  {d * .87f, .228f, .15f, flare},
+                  {d, .218f, .123f, web},
+                  {d + .037f, .104f, .084f, rubber},
+                  {d + .042f, 0, 0, black}},
+                 true);
+        loft<20>(torso,
+                 {{.045f, .188f, .152f, rubber},
+                  {.055f, .19f, .154f, black},
+                  {.110f, .184f, .147f, web},
+                  {.118f, .179f, .14f, black}},
+                 true);
+        for (float side : {-1.f, 1.f}) {
+            // Three-point shoulder webbing, steel adjusters and hip belt.
+            vec3 a = torso.at(.152f * side, .052f, d + .01f), b = torso.at(.106f * side, .143f, d * .78f);
+            vec3 c = torso.at(.027f * side, .164f, .088f);
+            auto strap = [&](vec3 u, vec3 v) {
+                float l = glm::distance(u, v);
+                loft<8>(bone(u, v), {{-.012f, .026f, .009f, black}, {l + .01f, .026f, .009f, rubber}}, true);
+            };
+            strap(a, b);
+            strap(b, c);
+            vec3 adj = glm::mix(b, c, .37f);
+            loft<8>(bone(adj, c),
+                    {{-.035f, .034f, .015f, black},
+                     {-.026f, .035f, .017f, tape},
+                     {.011f, .034f, .016f, black},
+                     {.02f, .034f, .016f, tape}},
+                    true);
+        }
+        loft<8>(torso.shifted(0, .162f, .088f),
+                {{-.034f, .055f, .017f, black},
+                 {.025f, .055f, .018f, tape},
+                 {.038f, .048f, .017f, rubber},
+                 {.039f, 0, 0, web}},
+                true);
+    }
+    void boot(vec3 foot, float side, float pitch, vec3 normal) {
+        // Project the runner's heading into the deck plane so that a planted
+        // sole banks with its host instead of sliding through the skin.
+        vec3 across = unit(glm::cross(forward, normal));
+        mat3 surface{across, normal, glm::cross(across, normal)};
+        mat3 turn = surface * mat3(Y(-side * .108f) * X(pitch));
+        Frame f{foot, turn * right * side, turn * up, turn * forward};
+        loft(f,
+             {{-.084f, 0, 0, rubber, -.046f},
+              {-.08f, .055f, .017f, rubber, -.065f},
+              {-.015f, .063f, .021f, black, -.074f},
+              {.058f, .059f, .017f, black, -.074f},
+              {.17f, .075f, .024f, black, -.066f},
+              {.220f, .059f, .018f, black, -.052f},
+              {.239f, 0, 0, black, -.045f}},
+             true);
+        loft(f,
+             {{-.077f, 0, 0, rubber},
+              {-.059f, .052f, .085f, rubber},
+              {.022f, .062f, .081f, web},
+              {.071f, .064f, .059f, cloth, -.004f},
+              {.143f, .070f, .046f, flare, -.019f},
+              {.152f, .071f, .042f, tape, -.025f},
+              {.195f, .065f, .040f, rubber, -.026f},
+              {.218f, .048f, .033f, rubber, -.027f},
+              {.229f, 0, 0, black, -.035f}},
+             true);
+        for (int k = 0; k < 4; k++) {
+            float u = .055f + .021f * k, j = .071f - .0145f * k;
+            quad(f.at(-.035f, j, u), f.at(.035f, j + .006f, u - .01f), f.at(.035f, j, u),
+                 f.at(-.035f, j - .007f, u + .01f), k % 2 ? light : black);
+        }
+    }
+    void leg(vec3 hip, vec3 ankle, float side, float pitch, vec3 normal) {
+        vec3 knee = bend(hip, ankle, .445f, .445f, forward + right * side * .155f);
+        Frame thigh = bone(hip, knee), calf = bone(knee, ankle);
+        float a = glm::distance(knee, hip), b = glm::distance(ankle, knee);
+        loft(thigh,
+             {{-.062f, .072f, .071f, rubber},
+              {0, .104f, .109f, web},
+              {a * .23f, .112f, .110f, cloth},
+              {a * .34f, .101f, .104f, web},
+              {a * .38f, .111f, .104f, cloth},
+              {a * .43f, .107f, .104f, black},
+              {a * .53f, .104f, .102f, rubber},
+              {a * .57f, .098f, .097f, stripe},
+              {a * .62f, .088f, .094f, rust},
+              {a * .85f, .082f, .084f, web},
+              {a, .082f, .074f, rubber},
+              {a + .05f, .04f, .045f, web}},
+             true);
+        loft(calf, {{-.035f, .072f, .066f, rubber},
+                    {.082f, .080f, .082f, black},
+                    {b * .28f, .081f, .077f, rust},
+                    {b * .43f, .077f, .074f, cloth},
+                    {b * .48f, .073f, .073f, stripe},
+                    {b * .57f, .066f, .069f, web},
+                    {b * .62f, .07f, .068f, cloth},
+                    {b * .79f, .054f, .058f, web},
+                    {b * .83f, .066f, .065f, tape},
+                    {b * .88f, .066f, .065f, black},
+                    {b, .056f, .062f, rubber}});
+        Frame cap = bone(knee, knee + unit(ankle - hip));
+        cap.y = -cap.y;
+        loft(cap,
+             {{-.097f, 0, 0, black, -.040f},
+              {-.062f, .070f, .042f, black, -.056f},
+              {-.036f, .077f, .048f, flare, -.060f},
+              {.043f, .074f, .046f, rubber, -.057f},
+              {.063f, .064f, .036f, stripe, -.061f},
+              {.094f, 0, 0, black, -.048f}},
+             true);
+        boot(ankle, side, pitch, normal);
+    }
+    void sleeve(vec3 shoulder, vec3 elbow, vec3 wrist, float side) {
+        Frame upper = bone(shoulder, elbow);
+        float a = glm::distance(shoulder, elbow);
+        loft(upper, {{-.07f, .024f, .025f, black},
+                     {-.045f, .076f, .068f, web},
+                     {.023f, .09f, .089f, flare},
+                     {a * .32f, .082f, .083f, flare},
+                     {a * .37f, .085f, .085f, tape},
+                     {a * .46f, .079f, .078f, black},
+                     {a * .67f, .073f, .073f, rust},
+                     {a * .72f, .079f, .078f, flare},
+                     {a * .79f, .066f, .068f, rust},
+                     {a * .9f, .074f, .068f, cloth},
+                     {a, .076f, .073f, web},
+                     {a + .047f, .05f, .061f, rubber},
+                     {a + .075f, 0, 0, black}});
+        Frame sleeve = bone(elbow, wrist);
+        float b = glm::distance(elbow, wrist);
+        loft(sleeve,
+             {{-.037f, .055f, .058f, rubber},
+              {0, .074f, .075f, web},
+              {b * .19f, .083f, .076f, rust},
+              {b * .23f, .078f, .072f, cloth},
+              {b * .31f, .079f, .074f, flare},
+              {b * .39f, .075f, .07f, flare},
+              {b * .43f, .071f, .068f, rust},
+              {b * .5f, .073f, .069f, flare},
+              {b * .64f, .068f, .063f, flare},
+              {b * .72f, .067f, .061f, tape},
+              {b * .75f, .062f, .057f, black},
+              {b * .78f, .062f, .057f, tape},
+              {b * .91f, .057f, .053f, rust},
+              {b, .051f, .042f, rubber},
+              {b + .026f, .026f, .022f, black}},
+             true);
+        // Cuffed gauntlet and the paired ivory bars on the left wrist.
+        loft(sleeve,
+             {{b - .067f, .059f, .055f, black},
+              {b - .061f, .063f, .058f, rubber},
+              {b - .052f, .063f, .058f, black},
+              {b - .044f, .062f, .057f, side < 0 ? tape : rust},
+              {b - .034f, .062f, .058f, black},
+              {b - .025f, .061f, .058f, side < 0 ? tape : rust},
+              {b - .011f, .059f, .054f, black},
+              {b, .055f, .046f, rubber}},
+             true);
+    }
+    void glove(Frame h, float curl, float spread, float side, bool armed = false) {
+        loft(h,
+             {{-.029f, .030f, .026f, black},
+              {-.006f, .049f, .035f, rubber},
+              {.017f, .051f, .037f, web},
+              {.058f, .057f, .033f, rubber},
+              {.088f, .061f, .028f, black},
+              {.106f, .05f, .023f, rubber},
+              {.113f, 0, 0, black}},
+             true);
+        // Stitched dorsal guard and high contrast flight chevron.
+        loft<10>(h.shifted(0, .026f, 0),
+                 {{.002f, .03f, .008f, black},
+                  {.012f, .042f, .013f, black},
+                  {.056f, .048f, .014f, flare},
+                  {.069f, .049f, .012f, flare},
+                  {.076f, .04f, .008f, rust},
+                  {.084f, 0, 0, black}},
+                 true);
+        for (float a : {-1.f, 1.f})
+            quad(h.at(0, .0425f, .054f), h.at(a * .029f, .041f, .029f), h.at(a * .029f, .041f, .016f),
+                 h.at(0, .0425f, .04f), black);
+        for (int k = 0; k < 4; k++) {
+            float radius = .0157f - k * .00083f;
+            float ratio = k == 3 ? .79f : k == 2 ? .96f : k == 1 ? 1.f : .925f;
+            float lateral = (k - 1.5f) * .0282f;
+            float fan = (k - 1.28f) * (.043f + .119f * spread);
+            vec3 straight = unit(h.z + h.x * fan), x = unit(h.x - h.z * fan);
+            auto rotated = [&](vec3 start, float a) -> Frame {
+                return {start, x, h.y * cosf(a) + straight * sinf(a), straight * cosf(a) - h.y * sinf(a)};
+            };
+            float flex = curl * (.69f + k * .15f);
+            if (armed)
+                flex = k == 0 ? .48f : 1.04f;
+            Frame finger = rotated(h.at(lateral, 0, .098f - .009f * abs(k - 1)), flex);
+            float unitLen = .046f * ratio;
+            loft<8>(finger,
+                    {{-.021f, .017f, .018f, black},
+                     {.002f, .016f, .020f, rubber},
+                     {.014f, radius, .015f, web},
+                     {unitLen * .76f, radius, radius, black},
+                     {unitLen * .95f, radius * .92f, radius * .96f, rust},
+                     {unitLen + .008f, .009f, .009f, black}},
+                    true);
+            Frame knuckle = finger.shifted(0, .0165f, -.004f);
+            loft<8>(knuckle,
+                    {{-.019f, 0, 0, black},
+                     {-.016f, .012f, .008f, rubber},
+                     {-.006f, .014f, .01f, k == 0 ? tape : flare},
+                     {.005f, .0135f, .009f, k == 0 ? tape : flare},
+                     {.014f, .010f, .006f, rust},
+                     {.015f, 0, 0, black}},
+                    true);
+            Frame mid = rotated(finger.at(0, 0, unitLen), flex * 2.15f + .077f);
+            float length = .027f * ratio;
+            loft<8>(mid, {{-.01f, radius * .68f, radius * .67f, black},
+                          {0, radius, radius, rubber},
+                          {length * .35f, radius, radius, web},
+                          {length, radius * .88f, radius * .86f, black},
+                          {length + .006f, .008f, .007f, rubber}});
+            Frame tip = rotated(mid.at(0, 0, length), flex * 2.9f + .13f);
+            loft<8>(tip, {{-.009f, radius * .63f, radius * .64f, black},
+                          {0, radius * .9f, radius * .89f, black},
+                          {.012f * ratio, radius * .88f, radius * .85f, k == 0 ? stripe : web},
+                          {.021f * ratio, radius * .68f, radius * .68f, rubber},
+                          {.025f * ratio, .005f, .006f, black},
+                          {.027f * ratio, 0, 0, black}});
+        }
+        vec3 root = h.at(-.035f, -.013f, .024f);
+        vec3 joint = h.at(-.079f - .012f * spread, -.034f - .018f * curl, .07f);
+        vec3 tip = h.at(-.082f + .051f * curl - .017f * spread, -.05f - .02f * curl, .122f - .013f * curl);
+        float d = glm::distance(root, joint), l = glm::distance(joint, tip);
+        loft<10>(bone(root, joint, h.y * side), {{-.011f, .023f, .019f, rubber},
+                                                 {.02f, .025f, .022f, web},
+                                                 {d * .74f, .019f, .019f, rubber},
+                                                 {d, .018f, .018f, black},
+                                                 {d + .01f, .009f, .01f, rubber}});
+        loft<10>(bone(joint, tip, h.y * side), {{-.011f, .015f, .014f, rubber},
+                                                {0, .018f, .018f, rubber},
+                                                {l * .34f, .017f, .017f, flare},
+                                                {l * .8f, .016f, .016f, black},
+                                                {l, .012f, .012f, rubber},
+                                                {l + .005f, 0, 0, black}});
+    }
+    // The dial is modelled on the rear pressure regulator. Its needle
+    // follows the chamber as the breech returns after a shot.
+    void dial(Frame d, float pressure) {
+        loft<32>(d, {{-.008f, 0, 0, tape},
+                     {-.008f, .034f, .034f, light},
+                     {-.010f, .036f, .036f, black},
+                     {-.010f, .039f, .039f, web},
+                     {-.008f, .041f, .041f, tape},
+                     {-.005f, .043f, .043f, black},
+                     {.017f, .043f, .043f, rubber},
+                     {.02f, .034f, .034f, rust}});
+        auto hand = [&](float a, float from, float to, float root, float end, float z, vec3 ink) {
+            vec3 pos = d.at(0, 0, z), v = d.x * sinf(a) + d.y * cosf(a), t = d.x * cosf(a) - d.y * sinf(a);
+            quad(pos + v * from - t * root, pos + v * from + t * root, pos + v * to + t * end,
+                 pos + v * to - t * end, ink);
+        };
+        for (int k = -8; k <= 8; k++) {
+            bool large = k % 2 == 0;
+            float w = large ? .00145f : .00082f;
+            hand(k * .25f, large ? .0225f : .026f, .0315f, w, w, -.0086f, k >= 6 ? stripe : black);
+        }
+        hand(std::lerp(-1.72f, 1.21f, pressure), -.009f, .028f, .0033f, .0006f, -.0093f, black);
+        loft(d, {{-.012f, 0, 0, black},
+                 {-.012f, .004f, .004f, stripe},
+                 {-.011f, .006f, .006f, black},
+                 {0, .006f, .006f, black}});
+    }
+    // Outline the electrical paths and the muzzle burst with camera-facing
+    // ribbons so that the paper highlights remain visible against a pale deck.
+    void arcs(Frame muzzle, vec3 eye, const Game &g, float scale) {
+        float power = ease(g.pulseFX / .14f) * scale;
+        int tick = int(g.time * 38.f);
+        vec3 view = unit(eye - muzzle.p);
+        vec3 x = unit(glm::cross(muzzle.y, view)), y = glm::cross(view, x);
+        for (int k = 0; k < 3; k++) {
+            float a = k * 1.41f + .146f + .134f * sinf(tick * 1.82f + k);
+            vec3 d = x * cosf(a) + y * sinf(a), across = glm::cross(view, d);
+            auto stroke = [&](vec3 p, vec3 q, float width) {
+                vec3 w = unit(glm::cross(q - p, view), x) * (.0048f * width * power);
+                vec3 v = unit(q - p) * (.003f * power);
+                quad(p + w - v, p - w - v, q - w + v, q + w + v, black);
+                vec3 inset = unit(eye - (p + q) * .5f) * .003f;
+                w *= .48f;
+                quad(p + w + inset, p - w + inset, q - w + inset, q + w + inset, k % 2 ? light : stripe);
+            };
+            vec3 p = muzzle.p + d * .021f;
+            for (int i = 1; i <= 9; i++) {
+                float f = i / 9.f;
+                float jitter = sinf(i * 15.3f + tick * 6.84f + k * 2.4f);
+                float angle = cosf(i * 15.32f + tick * 4.15f + k);
+                vec3 q = muzzle.p + muzzle.z * (.136f * f * scale) +
+                         d * (power * (.023f + .158f * f + .009f * angle));
+                q += across * (.024f * power * jitter);
+                stroke(p, q, 1.05f - .038f * i);
+                if (i == 5) {
+                    vec3 v = q + (.041f * across + .024f * d) * power;
+                    stroke(q, v, .71f);
+                    stroke(v, v + (.022f * across + .057f * d) * power, .61f);
+                }
+                p = q;
+            }
+        }
+    }
+    void discharge(Frame muzzle, const Game &g, vec3 eye) {
+        float flash = ease((g.shotFX - .072f) / .075f);
+        if (flash > 0) {
+            float a = flash * (g.weapon == 2 ? 1.19f : 1.f);
+            auto tip = muzzle.shifted(0, 0, .082f);
+            vec3 view = unit(eye - tip.p);
+            vec3 x = unit(glm::cross(muzzle.y, view)), y = glm::cross(view, x);
+            for (int layer = 0; layer < 3; layer++) {
+                vec3 pos = tip.p + view * (.002f * layer);
+                float scale = layer == 0 ? 1.f : layer == 1 ? .88f : .63f;
+                float size = a * scale;
+                for (int k = 0; k < 10; k++) {
+                    float angle = k * tau / 10 + g.time * 2;
+                    auto spoke = [&](float t, float len) {
+                        return pos + (x * cosf(t) + y * sinf(t)) * len * size;
+                    };
+                    float len = .122f + .058f * sinf(k * 2.7f);
+                    quad(pos, spoke(angle - .31416f, .046f), spoke(angle, len), spoke(angle + .31416f, .046f),
+                         layer == 0   ? black
+                         : layer == 1 ? stripe
+                                      : light);
+                }
+            }
+        }
+        if (g.shotFX > 0) {
+            float head = (.16f - g.shotFX) * 68;
+            loft<6>(muzzle, {{max(.004f, head - 1.6f), .002f, .002f, stripe},
+                             {head + .07f, .013f, .013f, light},
+                             {head + .15f, 0, 0, stripe}});
+        }
+        if (g.pulseFX > 0)
+            arcs(muzzle, eye, g, 1.f);
+    }
+    void tool(Frame gun, const Game &g, float recoil, vec3 eye) {
+        const int kind = g.weapon;
+        const bool rail = kind == 3, twin = kind == 2;
+        auto rib = [&](Frame f, float w, float h, float a, float b, vec3 mat) {
+            loft<8>(f, {{a, 0, 0, black}, {a, w, h, mat}, {b, w, h, mat}, {b, 0, 0, mat}}, true);
+        };
+        // Pressure bottle, insulated grip and trigger guard.
+        Frame grip{gun.at(0, 0, .012f), gun.x, gun.z, -gun.y};
+        loft(grip,
+             {{.017f, .029f, .044f, rubber},
+              {.092f, .027f, .035f, web, -.005f},
+              {.183f, .027f, .036f, black, -.029f},
+              {.192f, .032f, .041f, tape, -.03f},
+              {.203f, .03f, .039f, black, -.03f},
+              {.203f, 0, 0, rubber, -.03f}},
+             true);
+        rib(grip.shifted(0, .068f, 0), .007f, .006f, .02f, .098f, black);
+        rib(gun.shifted(0, -.094f, 0), .009f, .006f, .027f, .085f, black);
+        Frame tank = gun.shifted(0, -.056f, .083f);
+        loft<16>(tank, {{.008f, 0, 0, web},
+                        {.021f, .029f, .029f, black},
+                        {.043f, .039f, .039f, rust},
+                        {.066f, .041f, .041f, flare},
+                        {.071f, .043f, .043f, black},
+                        {.081f, .043f, .043f, tape},
+                        {.174f, .041f, .041f, twin ? web : stripe},
+                        {.183f, .042f, .042f, black},
+                        {.203f, .034f, .034f, cloth},
+                        {.217f, .014f, .014f, rubber},
+                        {.217f, 0, 0, black}});
+        // Two-tone die cast receiver with a reciprocating steel slide.
+        loft(gun,
+             {{-.079f, 0, 0, rubber},
+              {-.079f, .045f, .048f, black},
+              {-.067f, .054f, .055f, rubber},
+              {-.058f, .057f, .055f, flare},
+              {-.048f, .057f, .055f, black},
+              {.062f, .057f, .055f, rail ? web : flare},
+              {.07f, .056f, .054f, tape},
+              {.088f, .055f, .05f, black},
+              {.184f, .055f, .05f, rust},
+              {.197f, .053f, .048f, tape},
+              {.211f, .047f, .045f, black},
+              {.211f, 0, 0, rubber}},
+             true);
+        Frame slide = gun.shifted(0, .027f, -.048f * recoil);
+        rib(slide, .052f, .036f, -.032f, .174f, rail ? stripe : twin ? tape : web);
+        rib(slide.shifted(0, .033f, 0), .023f, .005f, -.023f, .164f, black);
+        for (int i = 0; i < 5; i++)
+            rib(slide.shifted(0, .038f, .018f * i), .019f, .004f, -.017f, -.009f, web);
+        for (float side : {-1.f, 1.f}) {
+            Frame plate = gun.shifted(.057f * side, .006f, 0);
+            rib(plate, .006f, .023f, -.039f, .047f, black);
+            for (int k = 0; k < kind; k++) {
+                float z = -.014f + .019f * k;
+                quad(plate.at(.0065f * side, -.014f, z - .009f), plate.at(.0065f * side, .014f, z),
+                     plate.at(.0065f * side, .014f, z + .011f), plate.at(.0065f * side, -.014f, z + .002f),
+                     light);
+            }
+            Frame bolt = slide.shifted(.053f * side, -.015f, 0);
+            rib(bolt, .011f, .012f, .085f, .168f, black);
+            rib(bolt, .013f, .012f, .092f, .104f, tape);
+            // Rear iron sight.
+            rib(gun.shifted(.016f * side, .071f, 0), .006f, .012f, -.046f, -.032f, rubber);
+            rib(gun.shifted(.016f * side, .077f, 0), .003f, .003f, -.047f, -.043f, light);
+        }
+        dial(gun.shifted(0, 0, -.084f), 1 - sat(g.shotFX / .16f + g.pulseFX / .4f));
+        float length = rail ? .486f : twin ? .318f : .405f;
+        if (twin) {
+            // Side loading six-chamber drum with a notched selector ring.
+            Frame drum{gun.at(-.041f, -.020f, .149f), gun.z, gun.y, -gun.x};
+            loft<24>(drum, {{-.023f, .069f, .069f, web},
+                            {.023f, .069f, .069f, rust},
+                            {.027f, .073f, .073f, black},
+                            {.035f, .073f, .073f, tape},
+                            {.038f, .072f, .072f, black},
+                            {.043f, .062f, .062f, rubber},
+                            {.043f, 0, 0, black}});
+            for (int i = 0; i < 6; i++) {
+                float a = i * tau / 6 - recoil * tau / 6;
+                Frame round = drum.shifted(sinf(a) * .044f, cosf(a) * .044f, .042f);
+                loft<10>(round, {{0, .014f, .014f, black},
+                                 {.004f, .014f, .014f, rust},
+                                 {.005f, .011f, .011f, stripe},
+                                 {.005f, .006f, .006f, tape},
+                                 {.005f, 0, 0, web}});
+            }
+            loft<6>(drum, {{.042f, .019f, .019f, web},
+                           {.049f, .019f, .019f, rust},
+                           {.049f, .013f, .013f, tape},
+                           {.049f, 0, 0, web}});
+        }
+        if (rail) {
+            // A pair of forked rails and ribbed ceramic insulators.
+            Frame optic = gun.shifted(0, .081f, .116f);
+            loft<10>(optic, {{-.019f, .029f, .029f, black},
+                             {-.019f, .036f, .036f, black},
+                             {-.015f, .038f, .038f, tape},
+                             {.011f, .038f, .038f, rubber},
+                             {.018f, .035f, .035f, stripe},
+                             {.018f, .029f, .029f, black},
+                             {-.019f, .029f, .029f, rust}});
+            rib(optic.shifted(0, -.021f, 0), .003f, .011f, -.008f, .009f, black);
+            rib(optic.shifted(0, -.010f, 0), .003f, .003f, -.01f, .009f, light);
+            for (float side : {-1.f, 1.f}) {
+                Frame fork = gun.shifted(.038f * side, 0, 0);
+                rib(fork, .021f, .027f, .18f, length, black);
+                rib(fork.shifted(0, .026f, 0), .011f, .004f, .22f, length - .012f, tape);
+                for (int k = 0; k < 7; k++)
+                    rib(fork, .026f, .034f, .22f + k * .024f, .234f + k * .024f, k % 2 ? rust : stripe);
+                rib(fork, .023f, .03f, .437f, .453f, stripe);
+            }
+        } else {
+            for (int i = 0; i < (twin ? 2 : 1); i++) {
+                Frame tube = gun.shifted(twin ? (i - .5f) * .068f : 0, 0, 0);
+                loft<16>(tube, {{.178f, .031f, .031f, web},
+                                {.227f, .031f, .031f, rubber},
+                                {length - .05f, .027f, .027f, cloth},
+                                {length - .043f, .033f, .033f, black},
+                                {length - .036f, .033f, .033f, stripe},
+                                {length - .013f, .033f, .033f, rubber},
+                                {length - .008f, .034f, .034f, tape},
+                                {length, .032f, .032f, black},
+                                {length, .021f, .021f, web}});
+                int vents = twin ? 3 : 6;
+                for (int k = 0; k < vents; k++) {
+                    float z = .207f + .022f * k;
+                    loft<12>(tube, {{z, .029f, .029f, black},
+                                    {z + .003f, .036f, .036f, black},
+                                    {z + .014f, .036f, .036f, twin ? tape : web},
+                                    {z + .017f, .028f, .028f, black}});
+                }
+            }
+            rib(gun.shifted(0, .042f, 0), .006f, .019f, length - .052f, length - .038f, black);
+            rib(gun.shifted(0, .058f, 0), .003f, .004f, length - .053f, length - .045f, stripe);
+        }
+        discharge(gun.shifted(0, 0, length), g, eye);
+    }
+    void build(Renderer &r, const Game &g, float gait, float u, float vault) {
+        const mat3 turn = mat3(Y(g.yaw)), inverse = glm::transpose(turn);
+        vec3 eye = inverse * (r.eye - g.p);
+        float phase = gait * tau / 4.7f;
+        float run = ease(g.speed / 12.f);
+        float dash = ease(g.dashFX / .34f), slide = g.floor >= 0 ? dash : 0;
+        float air = g.floor < 0 ? ease((11.3f - g.velocity.y) * .45f) : 0;
+        float glide = g.gliding ? ease(.42f - g.velocity.y * .34f) : 0;
+        float dive = g.diving ? ease(.4f - g.velocity.y * .075f) : 0;
+        bool grab = g.mantle >= 0;
+        bool riding = g.ride >= 0;
+        // Low lips are stepped over. For a deep catch the fingers plant
+        // first, then the palms release as the shoulders pass over the lip.
+        float lock = grab ? ease((g.lip.y - g.hook.y - .47f) / .56f) * (1 - ease((u - .26f) / .41f)) : 0;
+        float high = ease((-g.pitch - .24f) * 1.6f);
+        float breath = .006f * sinf(g.time * 3.2f);
+        float duck = max(0.f, 1.63f - eye.y);
+        vec3 hips{.015f * run * sinf(phase), .934f - duck * .86f - .09f * air,
+                  .109f + .046f * high + .105f * slide};
+        vec3 chest = eye + vec3(0, -.265f, .205f + .079f * high);
+        chest.y += breath;
+        if (riding) {
+            hips.y = min(hips.y, .714f + .027f * sinf(g.rideTime * 14.1f));
+            hips.z = .149f;
+        }
+        harness(hips, chest);
+        bool armed = g.weapon > 0 && !grab && !g.won && !g.dead;
+        Frame gun{};
+        if (armed) {
+            // Obtain the live camera axes after bob, bank and pitch. The bore
+            // converges with the reticle 16 metres out from the eye.
+            mat4 rows = glm::transpose(r.vp);
+            vec3 x = inverse * unit(vec3(rows[0])), y = inverse * unit(vec3(rows[1])),
+                 f = inverse * unit(vec3(rows[3]));
+            float kick = ease(g.shotFX / .16f);
+            vec3 origin =
+                eye + x * (.29f + .009f * run * sinf(phase)) +
+                y * (-.166f + breath - .17f * vault + .011f * run * cosf(phase * 2) + .015f * kick) +
+                f * (.494f - .031f * kick);
+            vec3 bore = unit(eye + f * 16.f - origin + y * (.47f * kick));
+            vec3 transverse = unit(glm::cross(bore, y));
+            gun = {origin, transverse, glm::cross(transverse, bore), bore};
+            tool(gun, g, kick, eye);
+        }
+        for (float s : {-1.f, 1.f}) {
+            // Planted phase travels the same distance as the runner. The rear leg
+            // folds beneath the seat while the leading boot comes over a gap.
+            float p = gait / 4.7f + (s > 0 ? 0 : .5f);
+            p -= floorf(p);
+            float swing = clamp((p - .18f) / .82f, 0.f, 1.f);
+            float push = sinf(3.141593f * swing);
+            float z = std::lerp(.5f, -.346f, ease(swing)) + .22f * sinf(swing * tau);
+            if (p < .18f)
+                z = -.346f + p * 4.7f;
+            vec3 hip = hips + right * s * .105f;
+            vec3 ankle{s * .143f, .098f, -.145f + s * .054f};
+            ankle = glm::mix(
+                ankle, vec3(s * .121f, .098f + push * (.323f + .117f * cosf(swing * 3.141593f)), z), run);
+            float angle = run * push * std::lerp(-.82f, .08f, ease((swing - .36f) / .38f));
+            float leader = s * sinf(phase + .47f);
+            float tuck = 1 - sat(-g.velocity.y * .13f);
+            vec3 flying{s * (.19f + .09f * glide), .21f + .24f * tuck + .145f * leader,
+                        .067f - .37f * leader + .25f * dive};
+            ankle = glm::mix(ankle, flying, air);
+            angle = std::lerp(angle, -.48f + leader * .41f, air);
+            ankle = glm::mix(ankle, vec3(s * .146f, .117f, -.55f - s * .085f), slide);
+            vec3 support = up;
+            if (riding) {
+                // A staggered low stance, front foot turned slightly out.
+                auto &mount = g.foes[g.ride];
+                support = inverse * mat3(Y(mount.yaw) * X(mount.pitch) * Z(mount.bank)) * up;
+                ankle = {s * .102f, 0, -.044f + s * .215f};
+                ankle.y = (.093f - glm::dot(support, ankle)) / max(.6f, support.y);
+                angle = 0;
+            }
+            if (g.floor >= 0) {
+                auto &m = g.fleet[g.floor].pose;
+                vec3 local = m.local(g.p + turn * vec3(ankle.x, 0, ankle.z));
+                float h = roof(g.fleet[g.floor].hull(), local.x, local.z);
+                if (h > -5) {
+                    support = inverse * m.rot[1];
+                    float y = (h - local.y) / max(.6f, support.y);
+                    ankle.y += clamp(y, -.125f, .125f);
+                }
+            }
+            leg(hip, ankle, s, angle, support);
+            // The leading arm opposes the leading knee. Tuck the wrists for
+            // speed and spread the fingers at the apex of a glide.
+            float pump = s * sinf(phase + .63f);
+            vec3 shoulder = chest + right * (s * .218f) + vec3(0, -.035f, -.055f);
+            vec3 wrist = eye + vec3(s * .408f, -.509f + breath + s * .009f, -.417f);
+            vec3 sprint = eye + vec3(s * (.339f - .055f * pump), -.49f + .139f * pump, -.271f - .221f * pump);
+            wrist = glm::mix(wrist, sprint, run);
+            vec3 leap =
+                eye + vec3(s * (.418f + .139f * glide), -.405f + .052f * leader, -.445f - .054f * leader);
+            wrist = glm::mix(wrist, leap, air);
+            wrist = glm::mix(wrist, eye + vec3(s * .286f, -.342f, -.544f), dive);
+            wrist = glm::mix(wrist, eye + vec3(s * .351f, -.377f + .055f * s, -.446f - .082f * s), dash);
+            wrist += vec3(.023f * s, -.062f, .11f) * vault;
+            wrist += vec3(.046f * s, -.085f, .096f) * high;
+            vec3 direction =
+                unit(vec3(s * (-.26f + .33f * glide), -.12f + .21f * pump * run + .12f * air, -1));
+            vec3 normal = unit(vec3(s * (.25f + .54f * run) * (1 - .9f * air), 1, 0));
+            if (riding) {
+                wrist =
+                    eye + vec3(s * .481f, -.411f + sinf(g.rideTime * 11.3f) * .021f * s, -.388f + s * .081f);
+                direction = unit(vec3(s * .17f, .03f, -1));
+                normal = up;
+            }
+            float pulse = s < 0 && !grab && !g.dead && !g.won
+                              ? ease(g.pulseFX / .14f) * ease((.42f - g.pulseFX) / .095f)
+                              : 0;
+            wrist = glm::mix(wrist, eye + vec3(-.311f, -.341f, -.522f), pulse);
+            direction = unit(glm::mix(direction, vec3(.143f, .31f, -1.f), pulse));
+            normal = unit(glm::mix(normal, vec3(-.154f, 1, .28f), pulse));
+            float reach = lock;
+            if (grab) {
+                const Pose &m = g.fleet[g.mantle].pose;
+                vec3 contact = inverse * (m.world(g.lip) - g.p);
+                vec3 aim = g.haul - g.hook;
+                aim.y = 0;
+                vec3 edgeForward = inverse * m.rot * unit(aim, forward);
+                vec3 edgeUp = inverse * m.rot[1];
+                vec3 tangent = unit(glm::cross(edgeForward, edgeUp));
+                vec3 planted = contact + tangent * (s * .237f) - edgeForward * .082f + edgeUp * .042f;
+                reach *= ease((-planted.z - .032f) / .15f) * ease((-edgeForward.z + .05f) / .62f);
+                shoulder += reach * edgeForward * .121f;
+                vec3 delta = planted - shoulder;
+                float len = glm::length(delta);
+                // Keep elbow reach bounded. Deep catches can begin out of reach
+                // while the player is still flying toward the edge.
+                reach *= 1 - ease((len - .81f) / .33f);
+                if (len > .682f)
+                    planted = shoulder + delta * (.682f / len);
+                wrist = glm::mix(wrist, planted, reach);
+                direction = unit(
+                    glm::mix(direction, edgeForward + edgeUp * .06f - tangent * s * .095f, reach), forward);
+                normal = unit(glm::mix(normal, edgeUp, reach), up);
+            }
+            bool hold = armed && s > 0;
+            if (hold) {
+                wrist = gun.at(.043f, -.111f, -.044f);
+                direction = gun.z;
+                normal = gun.x;
+            }
+            vec3 elbow = bend(shoulder, wrist, .337f, .301f, right * (s * .62f) - up - forward * .17f);
+            sleeve(shoulder, elbow, wrist, s);
+            vec3 x = unit(glm::cross(direction, normal));
+            Frame palm{wrist, x * s, glm::cross(x, direction), direction};
+            float curl = std::lerp(.38f + .52f * run, .17f - .125f * glide, air);
+            float spread = glide * .86f + .12f;
+            if (riding) {
+                spread = .81f;
+                curl = .14f;
+            }
+            curl = std::lerp(curl, .068f, max(pulse, reach));
+            glove(palm, hold ? .93f : curl, hold ? 0 : max(spread, pulse), s, hold);
+            if (pulse > 0)
+                arcs(palm.shifted(0, .01f, .16f), eye, g, .75f * pulse);
+        }
+    }
+};
+} // namespace
+void drawSuit(Renderer &r, const Game &g) {
+    static Suit suit;
+    suit.triangles.clear();
+    suit.triangles.reserve(45000);
+    suit.build(r, g, g.gait, sat(g.grip / max(.02f, g.gripDuration)), sat(g.vaultFX / .26f));
+    suit.mesh.upload(suit.triangles.data(), suit.triangles.size(), true);
+    // Bypass the landing shadow on the runner's own soles.
+    GLint feet = glGetUniformLocation(r.prog, "feet");
+    glUniform3f(feet, 0, 200, 0);
+    r.draw(suit.mesh, T(g.p) * Y(g.yaw));
+    glUniform3fv(feet, 1, glm::value_ptr(g.p));
+}

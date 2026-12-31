@@ -1,0 +1,27 @@
+#pragma once
+#include <cstdint>
+
+// SDL owns the playback thread. No audio device is touched before open().
+class Sound {
+  public:
+    Sound() = default;
+    Sound(const Sound &) = delete;
+    Sound &operator=(const Sound &) = delete;
+    ~Sound();
+    bool open();
+    void mute(bool muted);
+    void update(float dt, float speed, bool airborne, float heliProximity01, bool active);
+    void turbine(float jetProximity01, float throttle01);
+    void step();
+    void land(float force01);
+    void dash();
+    void grab();
+    void battle(int flags, int weapon);
+    void score(float speed, int chain, float progress, int flags, int state, bool off, uint32_t seed);
+
+  private:
+    struct Mixer;
+    Mixer *mixer = nullptr;
+    float nextStep = 0;
+    bool muted = false;
+};

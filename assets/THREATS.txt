@@ -1,0 +1,23 @@
+Slipstream / airborne opponents
+
+All three source models were published under Creative Commons Attribution 3.0
+Unported (CC BY 3.0). https://creativecommons.org/licenses/by/3.0/
+
+"Drone" by NateGazzard, via Poly Pizza
+https://poly.pizza/m/DNbUoMtG3H
+Adapted for Hornet and Brood with moving rotors, optics, a striped payload,
+a loading cradle and two deployable sub-drones.
+
+"Predator Drone" by sftwr314r8, via Poly Pizza
+https://poly.pizza/m/3Eio09miiAF
+Adapted for Kite with revised wing and tail profiles, a shorter spinner,
+an animated propeller, optics, fairings and boarding markers.
+
+"Missile" by Poly by Google, via Poly Pizza
+https://poly.pizza/m/dPVCvXP-S58
+Adapted for Dart with an animated exhaust, boarding rail and curved stripes.
+
+The adaptations resize and reorient the meshes, recalculate normals and
+replace source materials with the game's ink palette and screen patterns.
+The game bundles only the adapted geometry in assets/threats.bin.
+Rebuild with Python 3 and NumPy using python3 tooling/threats.py.

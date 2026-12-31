@@ -1,0 +1,10 @@
+/outputs/
+/work/
+/.cache/
+/tooling/node_modules/
+/tooling/paint.mjs
+/tooling/heli.mjs
+/tooling/jet.mjs
+*.o
+*.tmp
+__pycache__/

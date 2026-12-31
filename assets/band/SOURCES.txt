@@ -1,0 +1,236 @@
+Slipstream acoustic instrument samples
+
+All source libraries below are dedicated to the public domain under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Versilian Community Sample Library (VCSL)
+Kawai grand piano recorded by Versilian Studios LLC.
+https://github.com/sgossner/VCSL
+https://github.com/sgossner/VCSL/blob/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/LICENSE
+
+Versilian Studios Chamber Orchestra 2 Community Edition (VSCO 2 CE)
+Versilian Studios LLC and Sam Gossner. Additional library credits include
+Ivy Audio and Simon Dalzell. Cello and violin sections in sustained vibrato
+and spiccato articulations, solo contrabass pizzicato, French horn and trumpet.
+https://versilian-studios.com/vsco-community/
+https://github.com/sgossner/VSCO-2-CE
+https://github.com/sgossner/VSCO-2-CE/blob/52ceb8232052f43e60090dbdccc6eff7d0252ac2/LICENSE
+
+Virtuosity Drums
+Austin McMahon on the acoustic house kit at Virtuosity Musical Instruments,
+Boston. Sample library by Versilian Studios and Karoryfer Samples.
+https://github.com/sfzinstruments/virtuosity_drums
+https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/LICENSE
+
+Each file below derives from one isolated note or strike. The samples were
+converted to signed little-endian 16-bit mono PCM, 32000 Hz, trimmed,
+peak matched and faded at the ends. For pitched instruments the number
+is the sounding MIDI root (60 is middle C, A4 = 440 Hz). Small pitch
+corrections by resampling were applied where indicated. String vibrato
+and natural pitch variations remain part of the performances.
+
+Source files and adjustments
+
+piano36.pcm   (+11 cents)
+https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano,%20Kawai/Sustains/GPiano_sus_C1_v3_rr1_Player.wav
+
+piano42.pcm
+https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano,%20Kawai/Sustains/GPiano_sus_F%231_v3_rr1_Player.wav
+
+piano48.pcm
+https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano,%20Kawai/Sustains/GPiano_sus_C2_v3_rr1_Player.wav
+
+piano54.pcm
+https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano,%20Kawai/Sustains/GPiano_sus_F%232_v3_rr1_Player.wav
+
+piano60.pcm
+https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano,%20Kawai/Sustains/GPiano_sus_C3_v3_rr1_Player.wav
+
+piano66.pcm   (+6 cents)
+https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano,%20Kawai/Sustains/GPiano_sus_F%233_v3_rr1_Player.wav
+
+piano72.pcm
+https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano,%20Kawai/Sustains/GPiano_sus_C4_v3_rr1_Player.wav
+
+piano78.pcm
+https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano,%20Kawai/Sustains/GPiano_sus_F%234_v3_rr1_Player.wav
+
+piano84.pcm
+https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano,%20Kawai/Sustains/GPiano_sus_C5_v3_rr1_Player.wav
+
+piano90.pcm
+https://raw.githubusercontent.com/sgossner/VCSL/7f9e4b50cf48d03092cbcb8091c77bc67cd81409/Chordophones/Zithers/Grand%20Piano,%20Kawai/Sustains/GPiano_sus_F%235_v3_rr1_Player.wav
+
+strings36.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Cello%20Section/susvib/susvib_C1_v3_1.wav
+
+strings43.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Cello%20Section/susvib/susvib_G1_v3_1.wav
+
+strings47.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Cello%20Section/susvib/susvib_B1_v3_1.wav
+
+strings53.pcm   (+6 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Cello%20Section/susvib/susvib_F2_v3_1.wav
+
+strings57.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Cello%20Section/susvib/susvib_A2_v3_1.wav
+
+strings59.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/susVib/VlnEns_susVib_B2_v2.wav
+
+strings62.pcm   (-9 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/susVib/VlnEns_susVib_D3_v2.wav
+
+strings66.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/susVib/VlnEns_susVib_F%233_v2.wav
+
+strings69.pcm   (-6 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/susVib/VlnEns_susVib_A3_v2.wav
+
+strings72.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/susVib/VlnEns_susVib_C4_v2.wav
+
+strings76.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/susVib/VlnEns_susVib_E4_v2.wav
+
+strings79.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/susVib/VlnEns_susVib_G4_v2.wav
+
+strings83.pcm   (+6 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/susVib/VlnEns_susVib_B4_v2.wav
+
+spic36.pcm   (-8 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Cello%20Section/spic/spic_C1_v2_RR1.wav
+
+spic43.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Cello%20Section/spic/spic_G1_v2_RR1.wav
+
+spic47.pcm   (-8 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Cello%20Section/spic/spic_B1_v2_RR1.wav
+
+spic53.pcm   (-6 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Cello%20Section/spic/spic_F2_v2_RR1.wav
+
+spic57.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Cello%20Section/spic/spic_A2_v2_RR1.wav
+
+spic59.pcm   (+20 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/Spic/VlnEns_Spic_B2_v2_rr1.wav
+
+spic62.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/Spic/VlnEns_Spic_D3_v2_rr1.wav
+
+spic66.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/Spic/VlnEns_Spic_F%233_v2_rr1.wav
+
+spic69.pcm   (+6 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/Spic/VlnEns_Spic_A3_v2_rr1.wav
+
+spic72.pcm   (+10 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/Spic/VlnEns_Spic_C4_v2_rr1.wav
+
+spic76.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/Spic/VlnEns_Spic_E4_v2_rr1.wav
+
+spic79.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/Spic/VlnEns_Spic_G4_v2_rr1.wav
+
+spic83.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Violin%20Section/Spic/VlnEns_Spic_B4_v2_rr1.wav
+
+bass28.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_E0_v3_rr1.wav
+
+bass34.pcm   (-6 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_A%230_v3_rr1.wav
+
+bass38.pcm   (-7 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav
+
+bass42.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_F%231_v1_rr1.wav
+
+bass45.pcm   (-23 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr1.wav
+
+bass49.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_C%232_v1_rr1.wav
+
+bass56.pcm   (+7 cents)
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_G%232_v1_rr1.wav
+
+horn36.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/F%20Horn/sus/MOHorn_sus_C1_v3_1.wav
+
+horn43.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/F%20Horn/sus/MOHorn_sus_G1_v3_1.wav
+
+horn46.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/F%20Horn/sus/MOHorn_sus_A%231_v3_1.wav
+
+horn50.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/F%20Horn/sus/MOHorn_sus_D2_v3_1.wav
+
+horn53.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/F%20Horn/sus/MOHorn_sus_F2_v3_1.wav
+
+horn57.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/F%20Horn/sus/MOHorn_sus_A2_v3_1.wav
+
+horn60.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/F%20Horn/sus/MOHorn_sus_C3_v3_1.wav
+
+horn74.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/F%20Horn/sus/MOHorn_sus_D4_v1_1.wav
+
+horn77.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/F%20Horn/sus/MOHorn_sus_F4_v1_1.wav
+
+trumpet53.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/sus/Sum_SHTrumpet_sus_F2_v3_rr1.wav
+
+trumpet57.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/sus/Sum_SHTrumpet_sus_A2_v3_rr1.wav
+
+trumpet60.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/sus/Sum_SHTrumpet_sus_C3_v3_rr1.wav
+
+trumpet63.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/sus/Sum_SHTrumpet_sus_D%233_v3_rr1.wav
+
+trumpet67.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/sus/Sum_SHTrumpet_sus_G3_v3_rr1.wav
+
+trumpet70.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/sus/Sum_SHTrumpet_sus_A%233_v3_rr1.wav
+
+trumpet74.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/sus/Sum_SHTrumpet_sus_D4_v3_rr1.wav
+
+trumpet77.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/sus/Sum_SHTrumpet_sus_F4_v3_rr1.wav
+
+trumpet81.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/sus/Sum_SHTrumpet_sus_A4_v3_rr1.wav
+
+trumpet84.pcm
+https://raw.githubusercontent.com/sgossner/VSCO-2-CE/52ceb8232052f43e60090dbdccc6eff7d0252ac2/Brass/Trumpet/sus/Sum_SHTrumpet_sus_C5_v3_rr1.wav
+
+snare.pcm
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/mid/snare/mid_snare_center_vl29.flac
+
+kick.pcm
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/mid/kick/mid_kick_snoff_vl4_rr2.flac
+
+crash.pcm
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/mid/crash/mid_crash_crash_vl2_rr4.flac
+
+ride.pcm
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/mid/ride/mid_ride_ride_vl2_rr4.flac
+
+tom.pcm
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/mid/ltom/mid_ltom_center_vl13.flac
+
+hat.pcm
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/mid/hh/mid_hh_closed_vl3_rr4.flac

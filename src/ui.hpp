@@ -1,0 +1,51 @@
+#pragma once
+#include "render.hpp"
+enum class Mode { Menu, Running, Paused, Shop, Supplies, Finish, Lost };
+struct Hit {
+    float x, y, w, h;
+    bool has(float a, float b) const { return a >= x && a <= x + w && b >= y && b <= y + h; }
+};
+enum Action {
+    None,
+    Play,
+    Prev,
+    Next,
+    New,
+    Mute,
+    Full,
+    Quit,
+    Home,
+    Retry,
+    BuyA,
+    BuyB,
+    BuyC,
+    Shuffle,
+    Depart,
+    Heal,
+    Salvage,
+    ToggleMusic
+};
+struct HUD {
+    struct Glyph {
+        float left, up, w, h, u, v, adv;
+    };
+    Glyph glyphs[2][128]{};
+    struct Pt {
+        vec2 xy, uv;
+        glm::vec4 col;
+    };
+    std::vector<Pt> rows;
+    GLuint prog{}, font{}, vao{}, vbo{};
+    float width = 1440, mouseX = 0, mouseY = 0;
+    int hot = 0;
+    bool quiet = false;
+    void init();
+    void quad(vec2, vec2, vec2, vec2, unsigned, float alpha = 1);
+    void rect(float, float, float, float, unsigned, float alpha = 1);
+    void line(vec2, vec2, float, unsigned);
+    void text(float, float, const std::string &, float, unsigned, bool title = false, float angle = 0);
+    void center(float, float, const std::string &, float, unsigned);
+    bool button(Action, Hit);
+    void draw(Game &, Renderer &, Mode, float mx, float my, bool mute, float best);
+};
+std::string timeText(float t);

@@ -1,0 +1,55 @@
+Slipstream audio recordings
+
+Each Freesound source page identifies its recording as Creative Commons 0.
+CC0 1.0 Universal    https://creativecommons.org/publicdomain/zero/1.0/
+
+wind.mp3
+Strong wind, recorded in a desert by lextrack
+https://freesound.org/people/lextrack/sounds/344887/
+Trimmed stereo excerpt, high-pass filter and level adjustment.
+
+heli.mp3
+Helicopter hovering over Yukon River, recorded by SoundsLikeYukon
+https://freesound.org/people/SoundsLikeYukon/sounds/824994/
+Trimmed mono excerpt, high-pass filter and level adjustment.
+
+foot1.mp3, foot2.mp3, foot3.mp3, foot4.mp3 and touchdown.mp3
+FOLEY_Footsteps_Metal_001.wav, recorded by conleec
+https://freesound.org/people/conleec/sounds/148462/
+Real hard-rubber shoes on metal stairs. Five individual contacts were
+trimmed, filtered and level matched. A landing pairs two close footfalls.
+
+The player crossfades ambience loops and varies gain and playback rate
+with movement, proximity and landing strength.
+
+Native release
+The original Slipstream MP3 cuts are decoded to 32 kHz signed 16-bit
+little-endian PCM for direct playback. Wind is stereo. Other clips are mono.
+The two longer recordings have a 660 ms equal-power loop splice.
+A dash brings up a short burst of recorded wind. A ledge catch uses
+two short metal contacts from the conleec recording.
+
+jet.pcm
+F16 fighter jet start up.aif by ikbenraar
+https://freesound.org/people/ikbenraar/sounds/322178/
+Creative Commons 0, https://creativecommons.org/publicdomain/zero/1.0/
+The idle section (32.0–41.2 s) of the recording's public HQ preview,
+filtered and crossfaded for seamless looping. The native mixer adjusts
+playback speed and gain to follow jet throttle and proximity.
+
+Combat foley
+Creative Commons 0, https://creativecommons.org/publicdomain/zero/1.0/
+Mono excerpts of these recordings were trimmed, faded and converted
+to signed 16-bit little-endian PCM at 32 kHz.
+
+nailer.pcm
+Nail Gun Shoot and Wind Down by NinjaSharkStudios
+https://freesound.org/people/NinjaSharkStudios/sounds/712890/
+
+crack.pcm
+Sharp Explosion Weird_Natural_reverb by Rudmer_Rotteveel
+https://freesound.org/people/Rudmer_Rotteveel/sounds/336009/
+
+boom.pcm
+Distant Explosion by VanEngelen
+https://freesound.org/people/VanEngelen/sounds/784660/
