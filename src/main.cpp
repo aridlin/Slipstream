@@ -37,8 +37,8 @@ static void iconFor(SDL_Window *window) {
 struct App {
     // Cap presentation only. Physics and scrap consumption stay at 144 Hz.
     int frameLimit() const {
-        int limit=hud.settings.limit();
-        if (world.opening<0 && world.room<0 && world.ending<0 && mode!=Mode::Running)
+        int limit = hud.settings.limit();
+        if (world.opening < 0 && world.room < 0 && world.ending < 0 && mode != Mode::Running)
             return 30;
         return limit;
     }
@@ -83,7 +83,8 @@ struct App {
     bool muted = false, running = true, full = false, testing = false;
     float tm = 0, wait = 0, acc = 0, frameTime = .01f;
     uint64_t key() const { return uint64_t(game.run.root) * 3 + game.difficulty; }
-    void init(uint32_t seed, int diff, bool check, bool story = false) {
+    bool inheritedDisplay = false;
+    void init(uint32_t seed, int diff, bool check, bool story = false, SDL_Window *host = nullptr) {
         testing = check;
 #ifdef __ANDROID__
         SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
@@ -93,51 +94,76 @@ struct App {
         constexpr auto windowMode = SDL_WINDOW_RESIZABLE;
 #endif
 #ifdef __EMSCRIPTEN__
-        hud.pad.enabled = EM_ASM_INT({return matchMedia('(pointer:coarse)').matches;});
+        hud.pad.enabled = EM_ASM_INT({ return matchMedia('(pointer:coarse)').matches; });
 #endif
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
         SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
         SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
-        if (check) {
+        if (host) {
+            if (SDL_GL_GetCurrentWindow() != host || !SDL_GL_GetCurrentContext())
+                throw std::runtime_error("Missing Rookfall graphics context");
+            window = host;
+            gl = SDL_GL_GetCurrentContext();
+            inheritedDisplay = true;
+            full = (SDL_GetWindowFlags(host) & SDL_WINDOW_FULLSCREEN) != 0;
+            if (SDL_InitSubSystem(SDL_INIT_TIMER) < 0)
+                throw std::runtime_error(SDL_GetError());
+        } else {
+            if (check) {
 #ifndef _WIN32
-            SDL_setenv("SDL_VIDEODRIVER", "offscreen", 1);
-            SDL_setenv("SDL_VIDEO_DRIVER", "offscreen", 1);
+                SDL_setenv("SDL_VIDEODRIVER", "offscreen", 1);
+                SDL_setenv("SDL_VIDEO_DRIVER", "offscreen", 1);
 #else
-            // A hidden WGL context exercises the same driver as normal play.
-            SDL_setenv("SDL_VIDEODRIVER", "windows", 1);
+                // A hidden WGL context exercises the same driver as normal play.
+                SDL_setenv("SDL_VIDEODRIVER", "windows", 1);
 #endif
-            SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
-            SDL_setenv("SDL_AUDIO_DRIVER", "dummy", 1);
-        }
-        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_EVENTS) < 0)
-            throw std::runtime_error(SDL_GetError());
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+                SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
+                SDL_setenv("SDL_AUDIO_DRIVER", "dummy", 1);
+            }
+            if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_EVENTS) < 0)
+                throw std::runtime_error(SDL_GetError());
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
 #ifdef SLIP_GLES
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
 #else
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
 #endif
-        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-        SDL_Rect bounds{0, 0, 1680, 1050};
-        if (!check)
-            SDL_GetDisplayUsableBounds(0, &bounds);
-        int w = check ? 1440 : min({1600, int(bounds.w * .86f), int(bounds.h * 1.52f)});
-        window = SDL_CreateWindow("Slipstream", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, w * 9 / 16,
-                                  SDL_WINDOW_OPENGL | windowMode | SDL_WINDOW_ALLOW_HIGHDPI |
-                                      (check ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN));
-        if (!window)
-            throw std::runtime_error(SDL_GetError());
-        iconFor(window);
+            SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+            SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+            SDL_Rect bounds{0, 0, 1680, 1050};
+            if (!check)
+                SDL_GetDisplayUsableBounds(0, &bounds);
+            int w = check ? 1440 : min({1600, int(bounds.w * .86f), int(bounds.h * 1.52f)});
+            window =
+                SDL_CreateWindow("Slipstream", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, w * 9 / 16,
+                                 SDL_WINDOW_OPENGL | windowMode | SDL_WINDOW_ALLOW_HIGHDPI |
+                                     (check ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN));
+            if (!window)
+                throw std::runtime_error(SDL_GetError());
+            iconFor(window);
 #ifndef __EMSCRIPTEN__
-        SDL_SetWindowMinimumSize(window, 880, 540);
+            SDL_SetWindowMinimumSize(window, 880, 540);
 #endif
-        gl = SDL_GL_CreateContext(window);
-        if (!gl)
-            throw std::runtime_error(SDL_GetError());
+            gl = SDL_GL_CreateContext(window);
+            if (!gl)
+                throw std::runtime_error(SDL_GetError());
+        }
         loadOpenGL();
+        if (host) {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glUseProgram(0);
+            glBindVertexArray(0);
+            glActiveTexture(GL_TEXTURE0);
+            glDisable(GL_SCISSOR_TEST);
+            glDisable(GL_CULL_FACE);
+            glDisable(GL_BLEND);
+            glDisable(GL_DEPTH_TEST);
+            glDepthMask(GL_TRUE);
+            glDepthFunc(GL_LESS);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        }
         std::cout << "SDL driver " << SDL_GetCurrentVideoDriver() << ", GL " << glGetString(GL_RENDERER)
                   << "\n";
         SDL_GL_SetSwapInterval(check ? 0 : 1);
@@ -705,8 +731,8 @@ struct App {
                     int w, h;
                     SDL_GetWindowSize(window, &w, &h);
                     if (w > 0 && h > 0)
-                        hud.draw(game, world, mode, float(e.button.x) / w, float(e.button.y) / h,
-                                 muted, scores[key()]);
+                        hud.draw(game, world, mode, float(e.button.x) / w, float(e.button.y) / h, muted,
+                                 scores[key()]);
                 }
 #endif
                 if (mode == Mode::Running)
@@ -1458,8 +1484,9 @@ struct App {
 #else
 #ifdef __ANDROID__
 extern "C" int slipstream_main(int argc, char **argv) {
+    SDL_Window *host = nullptr;
 #else
-int main(int argc, char **argv) {
+int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
 #endif
     int result = 0;
 #ifdef _WIN32
@@ -1491,7 +1518,13 @@ int main(int argc, char **argv) {
                 return 0;
             }
         }
-        a.init(seed, diff, !record.empty(), story);
+        const Uint32 originalID = host ? SDL_GetWindowID(host) : 0;
+        const auto originalGL = host ? SDL_GL_GetCurrentContext() : nullptr;
+        const Uint32 originalFlags = host ? SDL_GetWindowFlags(host) : 0;
+        int originalW = 0, originalH = 0;
+        if (host)
+            SDL_GetWindowSize(host, &originalW, &originalH);
+        a.init(seed, diff, !record.empty(), story, host);
         if (story || record == "story") {
             a.act(a.hud.hasSave ? ContinueRun : Play);
             a.entryWipe = .45f;
@@ -1500,9 +1533,21 @@ int main(int argc, char **argv) {
             a.blackSun();
         if (record == "crossing")
             a.verifyCrossing();
-        else if (record == "black-sun")
+        else if (record == "black-sun") {
             a.verifyBlackSun();
-        else if (record == "story") {
+            if (host) {
+                int w, h;
+                SDL_GetWindowSize(host, &w, &h);
+                const Uint32 mask =
+                    SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_MAXIMIZED | SDL_WINDOW_BORDERLESS;
+                if (SDL_GL_GetCurrentWindow() != host || SDL_GL_GetCurrentContext() != originalGL ||
+                    SDL_GetWindowID(host) != originalID || w != originalW || h != originalH ||
+                    ((SDL_GetWindowFlags(host) ^ originalFlags) & mask))
+                    throw std::runtime_error("Window changed during handoff");
+                std::cout << "Retained SDL window " << originalID << ", GL context and " << w << " x " << h
+                          << " bounds\n";
+            }
+        } else if (record == "story") {
             for (int j = 0; j < 35; j++) {
                 a.advance(1.f / 60);
                 a.frame();
@@ -1536,21 +1581,26 @@ int main(int argc, char **argv) {
                 a.events();
                 if (SDL_GetWindowFlags(a.window) & SDL_WINDOW_MINIMIZED) {
                     SDL_Delay(100);
-                    next=0;
+                    next = 0;
                     continue;
                 }
                 a.advance(dt);
                 a.frame();
                 // Sleep against a cumulative clock so a blocking vsync or
                 // an over-budget frame never costs an extra refresh.
-                if (int cap=a.frameLimit()) {
-                    auto seconds=[] {return double(SDL_GetPerformanceCounter())/SDL_GetPerformanceFrequency();};
-                    double now=seconds(),period=1./cap;
-                    if(next==0||next<now-period||next>now+period) next=now-dt;
-                    next+=period;
-                    double slack=next-now;
-                    if(slack>.001)SDL_Delay(Uint32(slack*1000.));
-                }else next=0;
+                if (int cap = a.frameLimit()) {
+                    auto seconds = [] {
+                        return double(SDL_GetPerformanceCounter()) / SDL_GetPerformanceFrequency();
+                    };
+                    double now = seconds(), period = 1. / cap;
+                    if (next == 0 || next < now - period || next > now + period)
+                        next = now - dt;
+                    next += period;
+                    double slack = next - now;
+                    if (slack > .001)
+                        SDL_Delay(Uint32(slack * 1000.));
+                } else
+                    next = 0;
             }
         }
     } catch (const std::exception &e) {
@@ -1564,4 +1614,9 @@ int main(int argc, char **argv) {
     SDL_Quit();
     return result;
 }
+#ifndef __ANDROID__
+int main(int argc, char **argv) {
+    return slipstreamIntoWindow(nullptr, argc, argv);
+}
+#endif
 #endif

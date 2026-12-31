@@ -107,10 +107,25 @@ app = edit(app, '   show(Screen::Victory,1);\n   victoryFanfarePending=true;', '
    show(Screen::Victory,1);
    victoryFanfarePending=true;''')
 app = edit(app,'static void inputKey(int k,bool down,bool repeat){','''static void inputKey(int k,bool down,bool repeat){
- if(blackSunActive){if(down&&!repeat&&(k==4||k==5))blackSun::advance(k==5);return;}''')
+ if(blackSunActive){
+  if(k>=0&&k<4)keys[k]=down;
+  if(down&&!repeat&&(k==4||k==5))blackSun::advance(k==5);
+  return;
+ }''')
 app = edit(app,' if(finger&&debugTouchInput(phase,p))return;', '''
- if(blackSunActive){if(phase==2)blackSun::advance(false);return;}
+ if(blackSunActive){blackSun::pointerInput(phase,p);return;}
  if(finger&&debugTouchInput(phase,p))return;''')
+# Reuse the shopkeeper's world-space quote, including the tail and type.
+counter = (source/'counter_ui.hpp').read_text()
+start=counter.index('static void counterTalk(')
+block=counter.index(' sign.draw([&]{',start)
+end=counter.index('\n}',block)
+draw=counter[block:end]
+draw=draw.replace('if(!rows[1].empty())fitLabel(9,14,width-18,rows[1].c_str(),counterQuoteScale,black);',
+                  'for(size_t row=1;row<rows.size();++row)if(!rows[row].empty())fitLabel(9,5+9*row,width-18,rows[row].c_str(),counterQuoteScale,black);')
+counter=counter[:start]+'''template<class Rows> static void worldQuote(const CounterRoomCamera& camera,const CounterBillboard& sign,vec3 anchor,float width,float height,const Rows& rows){
+'''+draw+'\n}\n'+counter[start:block]+' worldQuote(camera,sign,anchor,width,height,rows);'+counter[end:]
+(out/'counter_ui.hpp').write_text(counter)
 debug = (source/'debug_console.hpp').read_text()
 debug = debug.replace('UNLOCKS DEFEAT   /   UNLOCKS WIN','AURELIA    UNLOCKS DEFEAT    UNLOCKS WIN')
 debug = edit(debug, ' const std::string_view command(debugInput);', '''
@@ -134,6 +149,9 @@ android = edit(android,'if(debugConsoleOpen)sandboxChordKey(27,true,false);else 
                'if(blackSunActive)blackSun::advance(true);else if(debugConsoleOpen)sandboxChordKey(27,true,false);else if(screen==Screen::Title)requestQuit();')
 android = edit(android,'  int key=AKeyEvent_getKeyCode(e);', '''  int key=AKeyEvent_getKeyCode(e);
   if(blackSunActive){
+   int dir=key==AKEYCODE_W||key==AKEYCODE_DPAD_UP?2:key==AKEYCODE_S||key==AKEYCODE_DPAD_DOWN?3:
+           key==AKEYCODE_A||key==AKEYCODE_DPAD_LEFT?0:key==AKEYCODE_D||key==AKEYCODE_DPAD_RIGHT?1:-1;
+   if(dir>=0)platformGameKey(dir,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);
    if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN&&AKeyEvent_getRepeatCount(e)==0){
     if(key==AKEYCODE_ESCAPE)blackSun::advance(true);
     else if(key==AKEYCODE_ENTER||key==AKEYCODE_SPACE||key==AKEYCODE_NUMPAD_ENTER)blackSun::advance(false);
@@ -255,8 +273,7 @@ patch(' setWindowIcon(win);',r'''
     resizeGame(w,h);
     show(Screen::Title,1);
     const int status=verifyBlackSun(verifyArt,w,h);
-    SDL_Quit();
-    if(status||verifyArt)return status;
+    if(status||verifyArt){SDL_Quit();return status;}
     return enterFlight(true);
  }
 ''')
@@ -265,7 +282,7 @@ patch('  bool presented=runFrame(elapsed);last=now;',r'''
   if(storyLaunch)running=false;
 ''')
 patch(' nativeServicesShutdown();SDL_Quit();return 0;',
-      ' nativeServicesShutdown();SDL_Quit();return storyLaunch?enterFlight(false):0;')
+      ' nativeServicesShutdown();if(storyLaunch)return enterFlight(false);SDL_Quit();return 0;')
 (out / 'platform.hpp').write_text(platform)
 (out / 'app.cpp').write_text(app)
 for name,target in [('embed-soundtrack.py','soundtrack.S'),('embed-notices.py','third_party_notices.hpp')]:

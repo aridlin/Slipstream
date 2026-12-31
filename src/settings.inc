@@ -43,6 +43,8 @@ void loadTheme() {
         hud.settings.paste(world, rgb);
     syncSwitches();
     hud.settings.read(file);
+    if (inheritedDisplay)
+        hud.settings.fullscreen = full;
     applySwitches();
 }
 void saveTheme() {
@@ -157,7 +159,7 @@ bool settingsKey(SDL_Keycode k) {
         return true;
     }
     if (k == SDLK_F3) {
-        s.graph=!s.graph;
+        s.graph = !s.graph;
         saveTheme();
         return true;
     }

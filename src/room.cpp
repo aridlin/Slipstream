@@ -9,6 +9,17 @@
 INCLUDE_ASSET(aureliaData, "aurelia.xz");
 INCLUDE_ASSET(lastFrame, "rookfall.png");
 
+// The bundled desktop game passes the actual final view, including the
+// selected skin and palette. Other platforms have a matching local plate.
+static std::vector<unsigned char> board;
+static unsigned boardWidth, boardHeight;
+unsigned char *slipstreamBoard(unsigned width, unsigned height) {
+    boardWidth = width;
+    boardHeight = height;
+    board.resize(size_t(width) * height * 4);
+    return board.data();
+}
+
 namespace {
 using namespace market;
 constexpr float pi = tau * .5f;
@@ -111,7 +122,8 @@ uniform sampler2D plate;
 uniform sampler2DArray face;
 uniform vec3 camera,inks[4];
 uniform vec3 expression;
-uniform float pixel,voice;
+uniform float pixel;
+uniform vec3 voice;
 void main(){
     vec3 N=normalize(n),V=normalize(camera-w);
     if(dot(V,N)<0.)N=-N;
@@ -130,12 +142,22 @@ void main(){
         t-=min(.86,max(0.,texel.r-texel.g)*6.);
         if(kind==5&&localP.z>.31){
             vec2 lip=localP.xy-vec2(.004,4.145);
-            if(abs(lip.x)<.152 && abs(lip.y)<.085){
-                float x=lip.x/(.119+expression.z*.023);
-                float y=lip.y-(.013+.038*expression.z)*x*x;
-                t=3.;
-                if(abs(x)<1.&&abs(y)<(.007+.048*voice)*sqrt(1.-x*x))
-                    t=y<-.023?1.8:0.;
+            // Feather out the painted resting line on the original mesh.
+            float lipMask=length(lip/vec2(.174,.11));
+            t=mix(t,3.,1.-smoothstep(.76,1.,lipMask));
+            float x=lip.x/((.115+expression.z*.018)*voice.x);
+            if(abs(x)<1.){
+                float arc=1.-x*x;
+                float smile=(.012+.027*expression.z)*(1.-.86*voice.z);
+                float y=lip.y-smile*x*x-.006*x*(1.-voice.z);
+                float edge=mix(arc,sqrt(arc),voice.z);
+                float top=(.008+voice.y*.021)*edge;
+                float bottom=-(.009+voice.y*.060)*edge;
+                if(y<=top&&y>=bottom){
+                    t=0.;
+                    if(voice.y>.21&&voice.z<.52&&abs(x)<.79&&y>top-.009&&y<top-.003)t=3.;
+                    if(voice.y>.52&&y<bottom+.016*(1.-3.*x*x)&&y>bottom+.003)t=1.7;
+                }
             }
         }
     }
@@ -154,34 +176,64 @@ void main(){
         for (auto pair : {std::pair{"face", 1}, std::pair{"normalMaps", 4}, std::pair{"roughMaps", 5}})
             glUniform1i(glGetUniformLocation(program, pair.first), pair.second);
     }
-    // Each line is keyed to the subtitle window in its own scene.
-    static float orders(float t, bool greet) {
-        struct Vowel {
-            float centre, duration, weight;
+    // Width, lower lip travel and lip rounding, keyed at syllable centres.
+    // The small closures between vowels are as important as the open poses.
+    static vec3 speech(float t, bool greet) {
+        struct Key {
+            float at;
+            char sound;
         };
-        constexpr Vowel vowels[] = {{10.89f, .15f, .63f}, {11.09f, .14f, .5f},  {11.35f, .2f, 1},
-                                    {11.55f, .13f, .64f}, {11.72f, .13f, .53f}, {12.03f, .20f, .75f},
-                                    {12.25f, .18f, .57f}, {12.69f, .24f, .93f}, {12.98f, .15f, .61f},
-                                    {13.19f, .17f, .71f}, {13.53f, .21f, .82f}, {14.29f, .13f, .69f},
-                                    {14.47f, .15f, .85f}, {14.65f, .14f, .5f},  {14.81f, .15f, .41f},
-                                    {15.05f, .19f, .78f}, {15.26f, .13f, .38f}, {15.46f, .17f, .8f},
-                                    {15.65f, .13f, .42f}, {15.85f, .18f, .68f}, {16.04f, .16f, .45f}};
-        constexpr Vowel aboard[] = {{2.89f, .13f, .61f}, {3.08f, .13f, .71f}, {3.31f, .18f, .86f},
-                                    {3.75f, .15f, .47f}, {3.97f, .15f, .34f}, {4.24f, .18f, .85f},
-                                    {4.45f, .13f, .39f}, {4.61f, .13f, .51f}, {4.79f, .15f, .64f},
-                                    {5.11f, .17f, .8f},  {8.10f, .21f, .57f}, {8.42f, .18f, .59f},
-                                    {8.67f, .18f, .78f}, {8.97f, .18f, .49f}, {9.42f, .21f, .94f},
-                                    {9.89f, .18f, .67f}, {10.37f, .26f, .81f}};
-        float v = 0;
-        auto envelope = [&](auto &line) {
-            for (auto q : line)
-                v = max(v, q.weight * ease(1.f - abs(t - q.centre) / q.duration));
+        constexpr Key orders[] = {
+            {5.96f, '-'},  {6.09f, 'e'},  {6.23f, 'l'},  {6.39f, 'o'},  {6.56f, '-'}, // hello
+            {6.86f, 'a'},  {7.04f, 'l'},  {7.21f, 'e'},  {7.36f, 'l'},  {7.55f, '-'},  {10.77f, '-'},
+            {10.88f, 'u'}, {11.07f, 'l'}, {11.22f, 'e'}, {11.38f, 'a'}, {11.54f, 's'}, {11.72f, 'e'},
+            {11.86f, 's'}, {12.02f, 'e'}, {12.14f, 'm'}, {12.24f, 'a'}, {12.43f, 'l'}, {12.66f, 'o'},
+            {12.83f, 'm'}, {12.96f, 'e'}, {13.1f, 'f'},  {13.25f, 'o'}, {13.4f, 's'},  {13.57f, 'a'},
+            {13.76f, '-'}, {14.19f, '-'}, {14.29f, 'a'}, {14.5f, 'e'},  {14.61f, 'l'}, {14.76f, 'u'},
+            {14.95f, 's'}, {15.09f, 'e'}, {15.23f, 'l'}, {15.41f, 'i'}, {15.53f, 'l'}, {15.7f, 'e'},
+            {15.82f, 'm'}, {15.94f, 'i'}, {16.09f, 'a'}, {16.22f, 'm'}, {16.38f, '-'}};
+        constexpr Key aboard[] = {{2.8f, '-'},   {2.92f, 'a'},  {3.09f, 'u'},  {3.31f, 'o'},  {3.54f, '-'},
+                                  {3.7f, 'm'},   {3.8f, 'u'},   {3.94f, 'l'},  {4.09f, 'i'},  {4.23f, 'l'},
+                                  {4.37f, 'e'},  {4.52f, 'm'},  {4.66f, 'i'},  {4.78f, 'a'},  {4.91f, 'm'},
+                                  {5.08f, 'i'},  {5.31f, '-'},  {7.9f, '-'},   {8.07f, 'a'},  {8.24f, 's'},
+                                  {8.37f, 'm'},  {8.5f, 'e'},   {8.63f, 'f'},  {8.77f, 'o'},  {9.01f, 'u'},
+                                  {9.22f, 'm'},  {9.41f, 'e'},  {9.61f, 'l'},  {9.82f, 'a'},  {10.03f, 'l'},
+                                  {10.32f, 'e'}, {10.61f, 'm'}, {10.85f, '-'}, {11.4f, '-'},  {11.54f, 'e'},
+                                  {11.68f, 'l'}, {11.83f, 'o'}, {12.00f, '-'}, {12.18f, 'a'}, {12.34f, 'l'},
+                                  {12.55f, 'e'}, {12.76f, 'l'}, {13.02f, '-'}};
+        auto pose = [](char c) -> vec3 {
+            switch (c) {
+            case 'a':
+                return {1.02f, .97f, .15f};
+            case 'i':
+                return {1.06f, .28f, .0f};
+            case 'e':
+                return {1.12f, .55f, .01f};
+            case 'o':
+                return {.61f, .83f, .92f};
+            case 'u':
+                return {.49f, .44f, 1.f};
+            case 's':
+                return {1.f, .17f, 0.f};
+            case 'l':
+                return {.88f, .34f, .19f};
+            case 'f':
+                return {.87f, .11f, .07f};
+            case 'm':
+                return {.84f, 0.f, .03f};
+            default:
+                return {1.f, 0.f, 0.f};
+            }
         };
-        if (greet)
-            envelope(vowels);
-        else
-            envelope(aboard);
-        return v;
+        auto sample = [&](auto &line) {
+            for (size_t i = 1; i < std::size(line); ++i) {
+                auto a = line[i - 1], b = line[i];
+                if (t <= b.at)
+                    return glm::mix(pose(a.sound), pose(b.sound), ramp(t, a.at, b.at));
+            }
+            return pose('-');
+        };
+        return greet ? sample(orders) : sample(aboard);
     }
     void perform(Renderer &r, const mat4 &base, float t, bool greet) {
         float wake = greet ? ramp(t, 4.55f, 5.25f) : 1.f;
@@ -206,11 +258,8 @@ void main(){
             blink += beat(t, 10.01f, 10.08f, 10.12f, 10.27f) + beat(t, 13.77f, 13.87f, 13.96f, 14.13f) +
                      beat(t, 16.23f, 16.31f, 16.35f, 16.47f);
         float wink = greet ? beat(t, 6.62f, 6.78f, 7.12f, 7.31f) : 0.f;
-        float talk = greet ? .62f * beat(t, 6.02f, 6.13f, 6.17f, 6.27f) +
-                                 .9f * beat(t, 6.27f, 6.39f, 6.5f, 6.62f) +
-                                 .56f * beat(t, 6.89f, 6.99f, 7.04f, 7.11f) +
-                                 .87f * beat(t, 7.11f, 7.22f, 7.33f, 7.56f) + orders(t, true)
-                           : orders(t, false);
+        const vec3 mouth = speech(t, greet);
+        const float talk = mouth.y;
         auto bend = [&](int child, int parent, mat4 turn) {
             pose[child] = pose[parent] * T(joint[child]) * turn * T(-joint[child]);
         };
@@ -272,7 +321,7 @@ void main(){
         glUniformMatrix4fv(loc("model"), 1, GL_FALSE, glm::value_ptr(glm::scale(base, vec3(.35f))));
         glUniformMatrix4fv(loc("bone[0]"), 40, GL_FALSE, glm::value_ptr(pose[0]));
         glUniform3f(loc("expression"), max(blink, wink), blink, grin);
-        glUniform1f(loc("voice"), talk);
+        glUniform3f(loc("voice"), mouth.x, mouth.y, mouth.z);
         glBindVertexArray(vao);
         glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr);
         glBindVertexArray(0);
@@ -292,13 +341,25 @@ struct Quarters : Sculpture {
     GLuint program{}, frame{}, lcd{};
     Quarters() {
         png_image img{};
-        img.version = PNG_IMAGE_VERSION;
-        if (!png_image_begin_read_from_memory(&img, lastFrame, lastFrame_end - lastFrame))
-            throw std::runtime_error("Missing Rookfall still");
-        img.format = PNG_FORMAT_RGBA;
-        std::vector<unsigned char> data(PNG_IMAGE_SIZE(img));
-        if (!png_image_finish_read(&img, nullptr, data.data(), 0, nullptr))
-            throw std::runtime_error("Invalid Rookfall still");
+        std::vector<unsigned char> data;
+        if (!board.empty()) {
+            img.width = boardWidth;
+            img.height = boardHeight;
+            data.swap(board);
+            size_t stride = img.width * 4;
+            for (unsigned row = 0; row < img.height / 2; ++row) {
+                auto a = data.begin() + row * stride;
+                std::swap_ranges(a, a + stride, data.begin() + (img.height - 1 - row) * stride);
+            }
+        } else {
+            img.version = PNG_IMAGE_VERSION;
+            if (!png_image_begin_read_from_memory(&img, lastFrame, lastFrame_end - lastFrame))
+                throw std::runtime_error("Missing Rookfall still");
+            img.format = PNG_FORMAT_RGBA;
+            data.resize(PNG_IMAGE_SIZE(img));
+            if (!png_image_finish_read(&img, nullptr, data.data(), 0, nullptr))
+                throw std::runtime_error("Invalid Rookfall still");
+        }
         glActiveTexture(GL_TEXTURE0);
         glGenTextures(1, &frame);
         glBindTexture(GL_TEXTURE_2D, frame);

@@ -204,6 +204,27 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         quad({x + 55, y + 9}, {x + 66, y + 9}, {x + 66, y + 28}, {x + 46, y + 28}, accent);
         text(x + 74, y + 24, std::string("THEME ") + themeName, 15, black);
     };
+    // Measure the whole line once. Hidden characters reserve their eventual
+    // columns, so the speaker and the printed words never move.
+    auto subtitle = [&](const char *line, float elapsed, float duration, float sz, float y = 776.f) {
+        std::string s(line);
+        auto divider = s.find("   /   ");
+        size_t start = divider == std::string::npos ? 0 : divider + 7;
+        auto weight = [](char c) {
+            return c == '.' || c == '?' || c == '!' ? 3.5f : c == ',' ? 2.3f : c == ' ' ? .5f : 1.f;
+        };
+        float units = 0;
+        for (size_t i = start; i < s.size(); ++i)
+            units += weight(s[i]);
+        float remaining = elapsed * std::max(19.f, units / (duration * .72f));
+        for (size_t i = start; i < s.size(); ++i) {
+            if (remaining <= 0)
+                s[i] = ' ';
+            else
+                remaining -= weight(s[i]);
+        }
+        center(cx, y, s, sz, white);
+    };
     if (r.ending >= 0) {
         const float t = r.ending;
         const char *line = t < 2.8f     ? "SOVA   /   You knew I'd make it."
@@ -216,7 +237,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(0, 724, width, 86, black);
         text(32, 38, "DESTINY    /    THE BLACK SUN ERA", 17, legible);
         text(width - 164, 38, pad.enabled ? "TAP   SKIP" : "SPACE   SKIP", 16, white);
-        center(cx, 776, line, min(23.f, width / 34), white);
+        const float start = t < 2.8f ? 0 : t < 5.4f ? 2.8f : t < 7.9f ? 5.4f : t < 11.4f ? 7.9f : 11.4f;
+        const float end = t < 2.8f ? 2.8f : t < 5.4f ? 5.4f : t < 7.9f ? 7.9f : t < 11.4f ? 11.4f : 13.45f;
+        if (*line)
+            subtitle(line, t - start, end - start, min(23.f, width / 34));
         if (t > 10.9f && t < 11.9f)
             rect(0, 0, width, 810, black, 1 - ease(abs(t - 11.4f) / .5f));
         if (t > 15.9f)
@@ -225,14 +249,16 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         float t = r.room;
         if (t >= 1.08f && t < 3.48f) {
             rect(0, 724, width, 86, black, .94f);
-            center(cx, 776, "SOVA   /   ...Fuck.", min(25.f, width / 24.f), white);
+            subtitle("SOVA   /   ...Fuck.", t - 1.08f, 2.4f, min(25.f, width / 24.f));
         } else if (t >= 5.96f) {
             const char *line = t < 7.84f    ? "AURELIA   /   Hello again."
                                : t < 10.77f ? "SOVA   /   I took an oath here. I serve Ukraine."
                                : t < 14.19f ? "AURELIA   /   You were DESTINY's sleeper long before that."
                                             : "AURELIA   /   I need you to steal the Ytterbium.";
             rect(0, 724, width, 86, black, .94f);
-            center(cx, 776, line, min(23.f, width / 38.f), white);
+            const float start = t < 7.84f ? 5.96f : t < 10.77f ? 7.84f : t < 14.19f ? 10.77f : 14.19f;
+            const float end = t < 7.84f ? 7.84f : t < 10.77f ? 10.77f : t < 14.19f ? 14.19f : 16.4f;
+            subtitle(line, t - start, end - start, min(23.f, width / 38.f));
         }
         if (t > 16.4f)
             rect(0, 0, width, 810, black, ease((t - 16.4f) / .58f));
@@ -248,7 +274,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                : t < 5.86f ? "COMMAND   /   Sova. Put the Ytterbium back."
                                : t < 9.25f ? "COMMAND   /   That is our entire reserve."
                                            : "SOVA   /   Then you know where to find me.";
-            center(cx, 780, line, min(21.f, width / 34), white);
+            const float start = t < 2.45f ? 0 : t < 5.86f ? 2.45f : t < 9.25f ? 5.86f : 9.25f;
+            const float end = t < 2.45f ? 2.45f : t < 5.86f ? 5.86f : t < 9.25f ? 9.25f : 11.75f;
+            subtitle(line, t - start, end - start, min(21.f, width / 34), 780);
         }
         if (t < .42f)
             rect(0, 0, width, 810, black, 1 - ease(t / .42f));
@@ -706,13 +734,13 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     q = projection(e.pos + vec3(0, 1.9f, 0));
                 float y = max(110.f, q.y - .72f * h - 32);
                 rect(q.x - 45, y, 90, 25, black);
-                const char *state = e.stagger > 0  ? "STUNNED"
-                                    : e.locked && e.kind==Scythe ? "SLIDE"
-                                    : e.locked && e.kind==Winch ? "DASH"
-                                    : e.locked && e.kind==Harrier ? "DODGE"
-                                    : e.volley > 0 ? "FIRING"
-                                    : e.locked     ? "LOCKED"
-                                                   : e.name();
+                const char *state = e.stagger > 0                   ? "STUNNED"
+                                    : e.locked && e.kind == Scythe  ? "SLIDE"
+                                    : e.locked && e.kind == Winch   ? "DASH"
+                                    : e.locked && e.kind == Harrier ? "DODGE"
+                                    : e.volley > 0                  ? "FIRING"
+                                    : e.locked                      ? "LOCKED"
+                                                                    : e.name();
                 center(q.x, y + 17, state, 14, e.locked ? legible : white);
                 rect(q.x - 45, y + 25, 90, 7, black);
                 float unit = 88.f / e.plating();
@@ -947,7 +975,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         console.draw(*this, r.theme(), pad.enabled);
     }
     if (settings.graph && !console.open && !settings.open)
-        history.plot(*this,r.theme());
+        history.plot(*this, r.theme());
     glUseProgram(prog);
     glUniform1f(glGetUniformLocation(prog, "width"), width);
     glActiveTexture(GL_TEXTURE0);

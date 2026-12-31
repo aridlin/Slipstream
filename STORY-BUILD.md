@@ -1,6 +1,6 @@
 # Rookfall + Slipstream / The Black Sun Era
 
-Win the final boss fight in a normal solo run. The corridor beyond the crown takes you to Floor 30. The room is outside the usual floor count. Practice, co-op and incident runs skip this sequence. A solo win also unlocks **Slipstream** on the title screen so you can return to your flight campaign directly.
+Win the final boss fight in a normal solo run. On Floor 30, walk forward into the tunnel to meet Aurelia, or take the exit to the right for the ordinary ending. You can turn around before reaching the far end. The room is outside the usual floor count. Practice, co-op and incident runs skip this sequence. A solo win also unlocks **Slipstream** on the title screen so you can return to your flight campaign directly.
 
 ## Play
 
@@ -8,7 +8,7 @@ Download [Rookfall](https://github.com/aridlin/rookfall/releases) for both games
 
 ## Preview the transition
 
-Pass `--preview-ending` to the Rookfall desktop executable. Press Enter or tap to advance the conversation, or let it play. Esc cancels the preview while you're still in Rookfall. In Slipstream, Space skips the current scene. You can skip the conversation in the room and the theft separately.
+Pass `--preview-ending` to the Rookfall desktop executable. Move with WASD, arrows, a stick or a drag. During dialogue, Enter, Space or a tap completes the current line. Press again to advance, or let it play. Both games print the dialogue one character at a time. Desktop builds keep the same window and display mode as the camera pulls away from the board. Esc cancels the preview while you're still in Rookfall. In Slipstream, Space skips the current scene. You can skip the conversation in the room and the theft separately.
 
 ## Console
 
