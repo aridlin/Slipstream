@@ -54,7 +54,7 @@ void Game::primaryFire(int model, bool secondary, bool right) {
         }
         // A cone and a piercing line can both score multiple hits.
         if (model == Shotgun)
-            primaryHit(e, depth < 14.f ? 5 : 3);
+            primaryHit(e, depth < 7.5f ? 8 : depth < 14.f ? 5 : 3);
         if (model == RailLance)
             primaryHit(e, 6);
     }

@@ -440,6 +440,51 @@ void recover() {
     bonus.step(i);
     assert(!bonus.run.scrap && bonus.run.loaded && bonus.reloadFX > 0);
     assert(bonus.lootAmount == 3 && !bonus.run.cash);
+
+    Game cluster = stage(5);
+    cluster.trigger = 99;
+    cluster.floor = -1;
+    cluster.p.y += 15;
+    cluster.run.kit = Run::Leech;
+    cluster.run.loaded = false;
+    cluster.run.upgrades |= 1 << Bloodhound;
+    cluster.spawn(Hornet, 1.f, 2.f);
+    auto point = cluster.p + vec3(0, 1.4f, -2);
+    cluster.foes[0].pos = point;
+    cluster.destroy(cluster.foes[0], false);
+    assert(cluster.lootAmount == 1 && cluster.run.scrap == 1);
+    cluster.parts[1] = {point + vec3(0,0,-1), {}, 0, Gunship};
+    cluster.parts[2] = {point, {}, 3, Kite};
+    cluster.step(i);
+    // Leech + a Hornet and a Gunship with Bloodhound, minus one reload.
+    assert(cluster.run.loaded && cluster.run.scrap == 4 && cluster.lootAmount == 7);
+    assert(cluster.reloadFX > 0 && cluster.lootPoint == cluster.parts[0].pos);
+    cluster.step(i);
+    assert(cluster.run.scrap == 4);
+    for (int hands = 0; hands < 4; ++hands) {
+        Game fly = stage(5);
+        fly.trigger = 99;
+        fly.run.gun = Riveter;
+        fly.run.second = Shotgun;
+        fly.run.handsOut = hands;
+        fly.syncHands();
+        fly.floor = -1;
+        fly.p.y += 20;
+        fly.parts[0] = {fly.p + vec3(0,1.4f,-1), vec3(0,0,180), 0, Kite};
+        Input grip;
+        fly.handInput(grip, hands != 1, hands == 1);
+        fly.step({});
+        fly.step({});
+        assert(!fly.run.scrap);
+        fly.step(grip);
+        assert(fly.run.scrap == (hands == 3 ? 0 : 2));
+        if (hands != 3) assert(fly.leftReach() == (hands != 1));
+        fly.parts[1] = {fly.p + vec3(0,1.4f,-1), vec3(0,0,180), 0, Kite};
+        for (int j = 0; j < 20; ++j) fly.step({});
+        assert(!fly.recoverable(fly.parts[1]));
+        fly.step(grip);
+        assert(fly.run.scrap == (hands == 3 ? 0 : 2));
+    }
 }
 
 // Armour changes the time to kill, without changing the riveter's damage.

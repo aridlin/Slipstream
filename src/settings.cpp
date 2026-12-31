@@ -22,8 +22,8 @@ float sizeOf(S::View view) {
 float leftEdge(float width, S::View view) {
     return std::max(0.f, std::min(width * .047f, (width - sizeOf(view) - leftPad * 2) * .5f));
 }
-constexpr Hit patch{0, 410, span, 133};
-constexpr Hit spectrum{0, 558, span, 34};
+constexpr Hit patch{0, 410, span, 83};
+constexpr Hit spectrum{0, 508, span, 34};
 constexpr Hit paceChoice{0,610,249,45}, graphChoice{265,610,263,45};
 constexpr Hit field{324, 289, 204, 48};
 constexpr Hit option{0, 675, 249, 55};
@@ -43,6 +43,8 @@ Hit action(int i) {
     return {(i / 12) * 377.f, 199 + (i % 12) * 33.f, 359, 31};
 }
 Hit slider(S::Drag d) {
+    if (d == S::Fov)
+        return {158, 553, 278, 46};
     if (d == S::Sensitivity)
         return {254, 605, 398, 42};
     return {0, 244 + (d - S::Master) * 153.f, span, 42};
@@ -255,8 +257,10 @@ void Settings::write(std::ostream &out) const {
     // The suffix is ignored by older builds that read only the key list.
     out << " V2\nBALANCE " << sharing << ' ' << (sharing && !playerId.empty() ? playerId : "-") << '\n';
     out<<"RENDER "<<limitIndex<<' '<<graph<<'\n'<<"EXPERIMENTAL "<<style<<'\n';
+    out << "FOV " << verticalFov << '\n';
 }
 void Settings::read(std::istream &in) {
+    verticalFov = defaultFov;
     sharing = false;
     playerId.clear();
     std::string token;
@@ -350,7 +354,12 @@ void Settings::read(std::istream &in) {
     if(in>>token>>limit>>overlay && token=="RENDER" && limit>=0 && limit<int(std::size(limits))){
         limitIndex=limit;
         graph=overlay;
-        if(in>>token>>overlay && token=="EXPERIMENTAL") style=overlay;
+        if (in >> token >> overlay && token == "EXPERIMENTAL") {
+            style = overlay;
+            int degrees;
+            if (in >> token >> degrees && token == "FOV" && degrees >= minFov && degrees <= maxFov)
+                verticalFov = degrees;
+        }
     }
 }
 
@@ -419,6 +428,8 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
                 if (slider(d).has(x, y))
                     dragging = d;
         } else {
+            if (slider(Fov).has(x, y))
+                dragging = Fov;
             if (paceChoice.has(x,y)) limitIndex=(limitIndex+1)%std::size(limits);
             if (graphChoice.has(x,y)) graph=!graph;
             if (!mobile && field.has(x, y))
@@ -439,9 +450,13 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
     }
     if (dragging == Idle)
         return;
-    if (dragging >= Sensitivity) {
+    if (dragging >= Fov) {
         auto b = slider(dragging);
         float t = sat((x - b.x) / b.w);
+        if (dragging == Fov) {
+            verticalFov = minFov + int(std::round(t * (maxFov - minFov)));
+            return;
+        }
         float amount = dragging == Sensitivity ? .1f + 2.9f * t : t;
         level(*this, dragging) = percent(amount) / 100.f;
         return;
@@ -507,7 +522,7 @@ void Settings::draw(HUD &ui, Renderer &r) {
               darkButton ? p.paper : accentText(p));
     auto bar = [&](Drag d) {
         Hit b = slider(d);
-        float v = level(*this, d);
+        float v = d == Fov ? float(verticalFov - minFov) / (maxFov - minFov) : level(*this, d);
         float t = d == Sensitivity ? (v - .1f) / 2.9f : v;
         auto y = b.y + b.h * .5f;
         frame({b.x, y - 6, b.w, 12}, p.disabled, p.ink);
@@ -515,6 +530,11 @@ void Settings::draw(HUD &ui, Renderer &r) {
         float thumb = x + b.x + b.w * t;
         ui.line({thumb, y - 18}, {thumb, y + 18}, 16, p.ink);
         ui.line({thumb, y - 14}, {thumb, y + 14}, 8, dragging == d || over(b) ? legibleAccent(p) : p.paper);
+        if (d == Fov) {
+            ui.text(x, y + 7, "VERTICAL FOV", 18, p.ink);
+            ui.center(x + w - 39, y + 7, std::to_string(verticalFov) + " DEG", 17, p.ink);
+            return;
+        }
         auto value = std::to_string(percent(v)) + "%";
         if (d == Sensitivity)
             ui.center(x + w - 31, y + 7, value, 20, p.ink);
@@ -671,6 +691,7 @@ void Settings::draw(HUD &ui, Renderer &r) {
     ui.center(x + span * .5f, 265, details[r.sky.mode], 15, p.ink);
     ui.rect(x, 275, span, 2, p.ink);
     ui.text(x, 320, "ACCENT", 34, p.ink, true);
+    bar(Fov);
     frame(paceChoice, over(paceChoice)?p.disabled:p.paper, p.ink);
     frame(graphChoice,graph?p.ink:over(graphChoice)?p.disabled:p.paper,p.ink);
     ui.center(x+124,639,limit()?"LIMIT    "+std::to_string(limit())+" FPS":"LIMIT    DISPLAY",18,p.ink);

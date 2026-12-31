@@ -58,7 +58,7 @@ struct Renderer {
     void draw(Mesh &m, const mat4 &model);
     void jet(int id, const mat4 &model, float t, float flap, float turn, float power);
     void rotorcraft(const mat4 &model, float t);
-    void render(Game &g, int width, int height, float now, bool menu);
+    void render(Game &g, int width, int height, float now, bool menu, float verticalFov);
     void trail(Craft &d, float t);
     void screenshot(std::string path);
 };

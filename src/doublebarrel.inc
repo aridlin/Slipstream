@@ -13,232 +13,211 @@ static Frame breakTurn(Frame f, float a) {
     return {f.p, f.x * c - f.z * s, f.y, f.z * c + f.x * s};
 }
 
+// The forward pair shares a single hinge. All stations are measured from
+// the breech face, including the ribs, extractor, shell rims and sight.
+static constexpr float chamber = .027f, choke = .020f, tubes = .666f, breechZ = .100f;
+static constexpr vec3 gunmetal{.13f, 1, .245f}, silver{2.72f, 1, .35f}, walnut{1.15f, 4, .17f};
+
+// Tapered lines cut into flat metal. The blade ends of a feather converge
+// onto its spine, so the ornament stays legible at the size of the glove.
+void inlay(Frame face, vec2 a, vec2 b, vec2 c, float width, vec3 ink) {
+    auto edge = [&](float t, float s) {
+        vec2 l = glm::mix(a, b, t), r = glm::mix(b, c, t);
+        vec2 d = glm::normalize(r - l);
+        vec2 v = glm::mix(l, r, t) + vec2(-d.y, d.x) * (s * width * (1 - t * t));
+        return face.at(v.x, v.y, 0);
+    };
+    for (int i = 0; i < 6; ++i) {
+        float t = i / 6.f, u = (i + 1) / 6.f;
+        quad(edge(t, 1), edge(t, -1), edge(u, -1), edge(u, 1), ink);
+    }
+}
+
 void breakReceiver(Frame stock, float unlock, float spent) {
-    constexpr vec3 pewter{1.72f, 1, .63f};
-    // Palm swell and flared heel. The top of the grip slips into the tang.
+    // Swept bird's-head grip, capped in horn. Keep the palm swell inside
+    // the same fist as the other single-hand weapons.
     Frame grip{stock.at(0, 0, .013f), stock.x, stock.z, -stock.y};
-    loft<16>(grip,
-             {{.014f, .039f, .064f, black},
-              {.042f, .036f, .053f, rubber},
-              {.055f, .031f, .044f, pewter, -.003f},
-              {.059f, .031f, .042f, black, -.004f},
-              {.084f, .025f, .035f, rust, -.004f},
-              {.112f, .027f, .037f, rust, -.009f},
-              {.148f, .029f, .04f, rust, -.018f},
-              {.178f, .029f, .04f, rubber, -.028f},
-              {.202f, .032f, .043f, rubber, -.046f},
-              {.207f, .035f, .046f, tape, -.048f},
-              {.218f, .034f, .045f, web, -.048f},
-              {.224f, .028f, .036f, black, -.048f},
-              {.225f, 0, 0, rubber, -.048f}},
-             true);
-    for (int i = 0; i != 4; ++i) {
-        float t = .092f + .018f * i, z = -.003f - .005f * i;
-        loft<10>(grip,
-                 {{t, .029f, .038f, rubber, z},
-                  {t + .003f, .03f, .04f, web, z},
-                  {t + .006f, .027f, .039f, black, z}},
-                 true);
-    }
+    loft<12>(grip, {{.009f, .033f, .056f, black, -.013f},
+                    {.035f, .033f, .055f, walnut, -.011f},
+                    {.061f, .026f, .038f, rust, -.004f},
+                    {.085f, .024f, .035f, walnut, -.004f},
+                    {.127f, .026f, .036f, walnut, -.015f},
+                    {.162f, .028f, .039f, rust, -.033f},
+                    {.184f, .03f, .043f, walnut, -.063f},
+                    {.195f, .03f, .044f, black, -.076f},
+                    {.198f, .029f, .043f, silver, -.079f},
+                    {.211f, .025f, .038f, gunmetal, -.083f},
+                    {.215f, 0, 0, black, -.084f}}, true);
+    // One uninterrupted return strip, with a bright edge under the bow.
+    loft<10>(stock, {{.021f, .009f, .008f, black, -.09f},
+                     {.047f, .008f, .005f, web, -.102f},
+                     {.081f, .009f, .004f, silver, -.105f},
+                     {.102f, .009f, .005f, gunmetal, -.101f},
+                     {.116f, .009f, .006f, gunmetal, -.089f},
+                     {.122f, .009f, .008f, web, -.066f},
+                     {.123f, .008f, .009f, black, -.043f}});
+    loft<10>(grip, {{.036f, .008f, .008f, black, .063f},
+                    {.053f, .007f, .006f, web, .064f},
+                    {.072f, .007f, .004f, silver, .058f},
+                    {.084f, .006f, .004f, silver, .061f},
+                    {.088f, 0, 0, black, .071f}});
 
-    // Deep open bow. One continuous bent strip returns from the hinge
-    // under the trigger to the web of the grip.
-    loft<12>(stock, {{.022f, .012f, .008f, black, -.089f},
-                     {.048f, .011f, .006f, web, -.1f},
-                     {.081f, .011f, .005f, pewter, -.104f},
-                     {.103f, .012f, .006f, pewter, -.101f},
-                     {.114f, .012f, .009f, web, -.094f},
-                     {.126f, .013f, .016f, web, -.078f},
-                     {.134f, .014f, .014f, web, -.057f},
-                     {.136f, .012f, 0, rubber, -.047f}});
-    Frame trigger = breakPitch(grip, -.18f);
-    loft<10>(trigger, {{.023f, .009f, .009f, web, .052f},
-                       {.049f, .008f, .009f, pewter, .057f},
-                       {.065f, .008f, .005f, tape, .054f},
-                       {.077f, .007f, .004f, tape, .055f},
-                       {.085f, 0, 0, rust, .063f}});
-
-    // Flat breech face and scalloped shoulders, with a lowered waist
-    // beneath the chamber to clear the moving half of the frame.
-    loft<20>(stock,
-             {{-.075f, 0, 0, black, -.002f},
-              {-.074f, .033f, .022f, black, -.002f},
-              {-.066f, .047f, .029f, pewter},
-              {-.047f, .06f, .036f, web},
-              {-.021f, .064f, .039f, pewter},
-              {.02f, .067f, .041f, pewter},
-              {.055f, .069f, .042f, pewter},
-              {.076f, .068f, .042f, web},
-              {.083f, .071f, .043f, tape},
-              {.094f, .071f, .043f, pewter},
-              {.099f, .068f, .04f, black},
-              {.099f, 0, 0, web}},
-             true);
-    loft<12>(stock,
-             {{.028f, .044f, .017f, black, -.028f},
-              {.086f, .056f, .016f, rubber, -.039f},
-              {.1f, .056f, .012f, rust, -.046f},
-              {.156f, .055f, .011f, web, -.047f},
-              {.176f, .052f, .01f, web, -.044f},
-              {.183f, 0, 0, black, -.044f}},
-             true);
+    // Low, hammerless boxlock. Chamfers run uninterrupted along the tang
+    // and standing breech instead of placing raised hardware behind them.
+    struct Station { float z, width, top, base, bevel; };
+    constexpr Station casting[] = {
+        {-.098f, .017f, -.004f, -.020f, .004f}, {-.064f, .031f, .013f, -.035f, .007f},
+        {-.030f, .043f, .022f, -.042f, .011f}, {.002f, .054f, .029f, -.043f, .012f},
+        {.088f, .054f, .029f, -.043f, .012f}, {.096f, .054f, .029f, -.043f, .012f},
+        {.099f, .053f, .027f, -.041f, .011f}};
+    auto edge = [&](Station s, float sign, int i) {
+        const float h = s.bevel, w = s.width;
+        const vec2 p[] = {{0, s.top}, {w - h, s.top}, {w, s.top - h},
+                          {w, s.base + h}, {w - h, s.base}, {0, s.base}};
+        return stock.at(sign * p[i].x, p[i].y, s.z);
+    };
     for (float sign : {-1.f, 1.f}) {
-        // Paired mechanical windows at the back of the standing breech.
-        Frame rear = stock.shifted(sign * .016f, -.002f, -.074f);
-        loft<16>(rear, {{-.005f, 0, 0, black},
-                        {-.005f, .005f, .005f, spent > .5f ? black : tape},
-                        {-.005f, .008f, .008f, black},
-                        {-.005f, .011f, .011f, flare},
-                        {-.003f, .013f, .013f, web},
-                        {.001f, .014f, .014f, rubber}});
-        // Twin hammer spurs with contrasting cocked indicators.
-        Frame hammer = stock.shifted(sign * .032f, .018f, .004f);
-        hammer = breakPitch(hammer, .49f * spent - .23f);
-        loft<10>(hammer,
-                 {{-.073f, 0, 0, black, .023f},
-                  {-.072f, .011f, .006f, light, .023f},
-                  {-.066f, .014f, .01f, spent > .5f ? rust : tape, .023f},
-                  {-.052f, .014f, .009f, black, .019f},
-                  {-.029f, .012f, .013f, web, .006f},
-                  {.012f, .012f, .014f, rubber}},
-                 true);
-        Frame striker = stock.shifted(sign * .035f, 0, .099f);
-        loft<12>(striker, {{0, .016f, .016f, black},
-                           {.001f, .014f, .014f, black},
-                           {.001f, .006f, .006f, rust},
-                           {.002f, 0, 0, tape}});
-        // A pressed sideplate and the inset screw of the hinge pintle.
-        Frame panel{stock.at(sign * .061f, .001f, .024f), stock.z, stock.y, stock.x * sign};
-        loft<16>(panel,
-                 {{-.01f, .061f, .029f, black},
-                  {.003f, .058f, .028f, web},
-                  {.009f, .05f, .023f, black},
-                  {.011f, .045f, .017f, rust},
-                  {.011f, 0, 0, rubber}},
-                 true);
-        for (int n : {-1, 1}) {
-            Frame stud = panel.shifted(n * .031f, 0, .011f);
-            loft<8>(stud, {{0, .006f, .006f, web}, {.002f, .005f, .005f, tape}, {.002f, 0, 0, pewter}});
+        for (int i = 1; i < int(std::size(casting)); ++i) {
+            Station a = casting[i - 1], b = casting[i];
+            const vec3 top = i < 3 ? walnut : i == 3 ? gunmetal : silver;
+            const vec3 inks[] = {top, i < 3 ? rust : light, i < 3 ? walnut : gunmetal, web, black};
+            for (int k = 0; k < 5; ++k)
+                quad(edge(a, sign, k), edge(b, sign, k), edge(b, sign, k + 1), edge(a, sign, k + 1),
+                     i == 6 ? black : i == 5 ? gunmetal : inks[k]);
         }
-        Frame pin{stock.at(sign * .047f, -.044f, .166f), stock.z, stock.y, stock.x * sign};
-        loft<20>(pin, {{-.009f, .018f, .018f, web},
-                       {.003f, .021f, .021f, web},
-                       {.015f, .021f, .021f, rubber},
-                       {.018f, .018f, .018f, tape},
-                       {.019f, .013f, .013f, pewter},
-                       {.019f, 0, 0, black}});
-        loft<6>(pin, {{.018f, .01f, .01f, rubber}, {.021f, .01f, .01f, web}, {.022f, 0, 0, tape}});
+        for (auto s : {casting[0], casting[6]}) {
+            for (int i = 0; i < 5; ++i)
+                quad(stock.at(0, -.012f, s.z), edge(s, sign, i), edge(s, sign, i + 1),
+                     stock.at(0, -.012f, s.z), gunmetal);
+        }
+        // Inlaid swept feathers flank the top lever. The small red status
+        // marks sink flush as the sear drops.
+        Frame top{stock.at(sign * .014f, .0296f, .005f), stock.x * sign, stock.z, stock.y};
+        inlay(top, {.002f, .003f}, {.027f, .022f}, {.025f, .079f}, .0024f, black);
+        for (int i = 0; i < 3; ++i) {
+            float y = .018f + .016f * i;
+            inlay(top, {.003f, y}, {.012f, y + .002f}, {.023f, y + .026f}, .0036f, gunmetal);
+        }
+        rib(stock.shifted(sign * .032f, .028f - .006f * spent, 0), .0038f, .003f, .067f, .082f, stripe);
+        Frame panel{stock.at(sign * .0546f, -.006f, .045f), stock.z, stock.y, stock.x * sign};
+        auto at = [&](float u, float v) { return panel.at(u, v, 0); };
+        quad(at(-.039f, -.014f), at(-.031f, .018f), at(.037f, .018f), at(.023f, -.017f), silver);
+        panel.p += panel.z * .0007f;
+        inlay(panel, {-.035f, -.011f}, {.002f, -.019f}, {.035f, .016f}, .0023f, black);
+        for (int i = 0; i < 4; ++i) {
+            float u = -.030f + .012f * i;
+            inlay(panel, {u, .010f}, {u + .003f, -.005f}, {u + .022f, -.008f + i * .003f}, .0029f, black);
+        }
+        Frame pin{stock.at(sign * .040f, -.044f, .166f), stock.z, stock.y, stock.x * sign};
+        loft<12>(pin, {{-.006f, .012f, .012f, black}, {.007f, .012f, .012f, gunmetal},
+                       {.009f, .009f, .009f, silver}, {.009f, 0, 0, silver}});
+        rib(breakRoll(pin, .52f), .008f, .0014f, .009f, .010f, black);
     }
-    // Thumb lever sweeps sideways to unlock the pair.
-    Frame lock = breakTurn(stock.shifted(0, .041f, .062f), unlock * .78f);
-    loft<12>(lock,
-             {{-.105f, 0, 0, black, .012f},
-              {-.1f, .012f, .006f, web, .012f},
-              {-.09f, .016f, .007f, tape, .012f},
-              {-.066f, .014f, .006f, pewter, .01f},
-              {-.047f, .008f, .005f, rubber, .006f},
-              {-.009f, .011f, .006f, web},
-              {.014f, .013f, .007f, web},
-              {.02f, 0, 0, black}},
-             true);
+    loft<12>(stock, {{.030f, .036f, .012f, black, -.033f},
+                     {.094f, .044f, .009f, gunmetal, -.044f},
+                     {.147f, .044f, .010f, silver, -.044f},
+                     {.166f, .044f, .011f, gunmetal, -.044f},
+                     {.178f, 0, 0, web, -.044f}}, true);
+    // Slim thumb key pivots from the forward end of the tang.
+    Frame key = breakTurn(stock.shifted(0, .030f, .068f), unlock * .66f);
+    loft<10>(key, {{-.116f, 0, 0, black, -.002f},
+                   {-.110f, .009f, .004f, black},
+                   {-.095f, .013f, .006f, gunmetal, .002f},
+                   {-.068f, .011f, .006f, gunmetal, .005f},
+                   {-.049f, .006f, .004f, black, .004f},
+                   {-.008f, .007f, .005f, gunmetal, .004f},
+                   {.008f, .009f, .005f, black, .003f},
+                   {.013f, 0, 0, gunmetal}}, true);
+    rib(breakPitch(key.shifted(0, .009f, -.077f), .113f), .008f, .002f, -.026f, .004f, stripe);
 }
 
 void breakTubes(Frame breech) {
-    constexpr vec3 blueSteel{.92f, 1, .6f}, brushed{1.96f, 1, .57f};
-    // Each barrel has a recessed throat, turned breech collar, drawn tube
-    // and a second hollow return surface at the muzzle.
+    // The pair tapers continuously into plain, hollow muzzles. Slim
+    // polished facets catch a long reflection on the blued crowns.
     for (float sign : {-1.f, 1.f}) {
-        Frame b = breech.shifted(sign * .035f, 0, 0);
-        loft<20>(b, {{.083f, 0, 0, black},
-                     {.082f, .025f, .025f, black},
-                     {.003f, .025f, .025f, black},
-                     {0, .026f, .026f, rust},
-                     {0, .032f, .032f, tape},
-                     {.003f, .0345f, .0345f, brushed},
-                     {.017f, .0345f, .0345f, web},
-                     {.021f, .034f, .034f, tape},
-                     {.024f, .034f, .034f, black},
-                     {.081f, .034f, .034f, blueSteel},
-                     {.092f, .033f, .033f, web},
-                     {.097f, .033f, .033f, brushed},
-                     {.104f, .03f, .03f, black},
-                     {.338f, .026f, .026f, blueSteel},
-                     {.344f, .029f, .029f, web},
-                     {.351f, .029f, .029f, brushed},
-                     {.354f, .03f, .03f, black},
-                     {.39f, .031f, .031f, rubber},
-                     {.395f, .032f, .032f, brushed},
-                     {.398f, .032f, .032f, tape},
-                     {.402f, .031f, .031f, web},
-                     {.413f, .031f, .031f, blueSteel},
-                     {.415f, .029f, .029f, brushed},
-                     {.415f, .022f, .022f, tape},
-                     {.41f, .021f, .021f, rust},
-                     {.29f, .021f, .021f, black},
-                     {.29f, 0, 0, black}});
-        for (int j = 0; j < 3; j++) {
-            float t = .355f + j * .012f;
-            loft<12>(b, {{t, .03f, .03f, black},
-                         {t + .002f, .032f, .032f, web},
-                         {t + .007f, .032f, .032f, blueSteel},
-                         {t + .009f, .03f, .03f, black}});
+        Frame b = breech.shifted(sign * chamber, 0, 0);
+        loft<24>(b, {{.083f, 0, 0, black}, {.083f, .020f, .020f, black},
+                     {.003f, .020f, .020f, black}, {0, .021f, .021f, gunmetal},
+                     {0, .026f, .026f, silver}, {.003f, .027f, .027f, web},
+                     {.023f, .027f, .027f, gunmetal}, {.025f, .027f, .027f, silver},
+                     {.101f, .026f, .026f, gunmetal}, {.105f, .025f, .025f, black},
+                     {tubes - .004f, .019f, .019f, gunmetal, 0, sign * (choke - chamber)},
+                     {tubes, .018f, .018f, silver, 0, sign * (choke - chamber)},
+                     {tubes, .015f, .015f, web, 0, sign * (choke - chamber)},
+                     {tubes - .120f, .015f, .015f, black, 0, sign * (choke - chamber)},
+                     {tubes - .120f, 0, 0, black, 0, sign * (choke - chamber)}});
+        auto reflection = [&](float angle, float width, vec3 ink) {
+            auto at = [&](float t, float s) {
+                float a = angle + s * width * (1 - .5f * t), r = .0253f - .006f * t;
+                return b.at(r * cosf(a) + sign * (choke - chamber) * t, r * sinf(a),
+                            std::lerp(.105f, tubes - .004f, t));
+            };
+            quad(at(0, -1), at(0, 1), at(1, 1), at(1, -1), ink);
+        };
+        reflection(tau * .25f, .105f, light);
+        reflection(tau * .125f, .078f, web);
+        reflection(tau * .375f, .078f, web);
+    }
+    // A solid tapered rib sits just proud of the tubes. The bore gap is
+    // closed underneath it, leaving the raised bead alone on the sightline.
+    loft<8>(breech, {{.001f, .008f, .022f, black, .006f},
+                     {.099f, .007f, .022f, web, .006f},
+                     {tubes, .004f, .016f, gunmetal, .004f},
+                     {tubes, 0, 0, black, .004f}}, true);
+    loft<8>(breech, {{.002f, .007f, .003f, gunmetal, .028f},
+                     {.102f, .006f, .003f, gunmetal, .028f},
+                     {tubes, .004f, .002f, web, .021f},
+                     {tubes, 0, 0, black, .021f}}, true);
+    rib(breech.shifted(0, .024f, tubes - .018f), .005f, .005f, -.012f, .010f, black);
+    loft<10>(breech.shifted(0, .030f, tubes - .018f),
+             {{-.008f, 0, 0, light}, {-.006f, .004f, .004f, light},
+              {-.003f, .007f, .007f, stripe}, {.004f, .007f, .007f, black}, {.007f, 0, 0, black}});
+
+    // Cut the fore-end as a single piece, including the raised shoulders.
+    // Grain follows the taper on both sides, down to the horn tip.
+    struct Cut { float z, width, top, bottom; };
+    constexpr Cut cuts[] = {
+        {.075f, .030f, -.018f, -.043f}, {.096f, .051f, -.011f, -.060f},
+        {.125f, .054f, -.009f, -.063f}, {.218f, .055f, -.007f, -.060f},
+        {.293f, .050f, -.007f, -.053f}, {.334f, .046f, -.009f, -.047f},
+        {.348f, .043f, -.010f, -.044f}, {.374f, .027f, -.014f, -.034f},
+        {.382f, .002f, -.018f, -.019f}};
+    auto point = [&](Cut c, float sign, int i) {
+        float bevel = min(1.f, (c.top - c.bottom) / .026f);
+        vec2 section[] = {{0, c.top}, {.80f * c.width, c.top}, {c.width, c.top - .009f * bevel},
+                          {c.width, c.bottom + .015f * bevel}, {.67f * c.width, c.bottom + .002f * bevel},
+                          {0, c.bottom}};
+        return breech.at(sign * section[i].x, section[i].y, c.z);
+    };
+    for (float sign : {-1.f, 1.f}) {
+        for (Cut cap : {cuts[0], cuts[std::size(cuts) - 1]}) {
+            vec3 centre = breech.at(0, .5f * (cap.top + cap.bottom), cap.z);
+            for (int k = 0; k < 5; ++k)
+                quad(centre, point(cap, sign, k), point(cap, sign, k + 1), centre, gunmetal);
+        }
+        for (int j = 1; j < int(std::size(cuts)); ++j) {
+            Cut a = cuts[j - 1], b = cuts[j];
+            const vec3 grain[] = {gunmetal, flare, walnut, rust, web};
+            for (int k = 0; k < 5; ++k)
+                quad(point(a, sign, k), point(b, sign, k), point(b, sign, k + 1), point(a, sign, k + 1),
+                     j == 1 || j >= 7 ? gunmetal : j == 6 ? web : grain[k]);
+            if (j < 2 || j > 5)
+                continue;
+            for (int i = 0; i < 3; ++i) {
+                auto at = [&](Cut c, float w) {
+                    float d = .19f + .27f * i + .10f * sinf(27.f * c.z + i * 1.43f);
+                    return glm::mix(point(c, sign, 2), point(c, sign, 3), d + w)
+                           + sign * .0006f * breech.x;
+                };
+                quad(at(a, -.046f), at(a, .046f), at(b, .046f), at(b, -.046f), i == 1 ? flare : web);
+            }
         }
     }
-    // A fitted beavertail curls up from the knuckle, with a bright tip
-    // and a recessed black line above the checkered grip.
-    loft<20>(breech,
-             {{.032f, 0, 0, black, -.029f},
-              {.052f, .042f, .014f, black, -.033f},
-              {.066f, .047f, .024f, web, -.039f},
-              {.092f, .05f, .024f, web, -.039f},
-              {.099f, .053f, .023f, tape, -.039f},
-              {.104f, .053f, .024f, black, -.04f},
-              {.151f, .056f, .023f, rust, -.04f},
-              {.214f, .057f, .02f, flare, -.039f},
-              {.262f, .054f, .02f, rust, -.036f},
-              {.276f, .051f, .019f, web, -.035f},
-              {.282f, .05f, .018f, tape, -.034f},
-              {.302f, .04f, .014f, web, -.029f},
-              {.316f, .021f, .008f, black, -.022f},
-              {.32f, 0, 0, black, -.02f}},
-             true);
-    for (float sign : {-1.f, 1.f}) {
-        for (int i = 0; i < 5; i++) {
-            float z = .138f + i * .022f;
-            Frame cut = breech.shifted(sign * .055f, -.04f, z);
-            quad(cut.at(0, -.013f, 0), cut.at(0, .014f, .011f), cut.at(0, .014f, .019f),
-                 cut.at(0, -.013f, .008f), web);
-        }
-    }
-    // Soldered rib, ventilated upper bridge and a luminous bead.
-    loft<10>(breech,
-             {{.001f, .01f, .018f, web},
-              {.1f, .014f, .024f, web},
-              {.398f, .016f, .016f, blueSteel},
-              {.41f, 0, 0, web}},
-             true);
-    Frame rib = breech.shifted(0, .036f, 0);
-    loft<8>(rib,
-            {{.006f, .009f, .003f, web},
-             {.015f, .013f, .005f, brushed},
-             {.393f, .009f, .005f, black},
-             {.405f, 0, 0, brushed}},
-            true);
-    for (int j = 0; j < 7; j++) {
-        float t = .016f + j * .059f;
-        loft<8>(rib,
-                {{t, .008f, .009f, web, -.011f},
-                 {t + .017f, .008f, .012f, blueSteel, -.011f},
-                 {t + .019f, 0, 0, web, -.011f}},
-                true);
-    }
-    loft<10>(rib.shifted(0, .01f, 0), {{.373f, 0, 0, black},
-                                       {.376f, .007f, .008f, light},
-                                       {.388f, .007f, .008f, tape},
-                                       {.395f, 0, 0, web}});
 }
 
 void breakShell(Frame hull, bool fired) {
+    hull.x *= .79f;
+    hull.y *= .79f;
     // Brass rim, recessed primer and a hollow mouth on extracted shells.
     loft<16>(hull, {{-.001f, 0, 0, black},
                     {-.001f, .005f, .005f, fired ? black : light},
@@ -260,16 +239,64 @@ void breakShell(Frame hull, bool fired) {
                     {fired ? .061f : .08f, 0, 0, fired ? black : rust}});
 }
 
+// Two separate, outwards-fanning gas jets. Their hot cores burn out
+// first. Slivers of powder continue along the original line of fire.
+void powderFlash(Frame bore, vec3 eye, float sign, float age, bool third) {
+    vec3 view = unit(eye - bore.p), x = unit(glm::cross(bore.y, view)), y = glm::cross(view, x);
+    const float flareTime = sat(age / .098f);
+    const float radius = (third ? 1.65f : 1.f) * (.8f + .2f * ease(age / .013f)) *
+                         (1 - ease((age - .022f) / .076f));
+    auto ray = [&](float angle) { return x * (sign * cosf(angle)) + y * sinf(angle); };
+    if (radius > 0) {
+        vec3 root = bore.at(0, 0, .038f + .45f * flareTime);
+        vec3 centre = root + ray(0) * (.081f * radius);
+        for (int layer = 0; layer < 3; ++layer) {
+            vec3 ink = layer == 0 ? black : layer == 1 ? stripe : light;
+            float size = radius * (layer == 0 ? 1.f : layer == 1 ? .89f : .63f - .32f * flareTime);
+            vec3 lift = view * (.004f * layer);
+            for (int j = 0; j < 11; ++j) {
+                float a = (j - 5) * tau / 11 + .105f * sign;
+                float r = .083f + .021f * cosf(a);
+                float tooth = .103f + .038f * sinf(j * 13.72f + sign) + .208f * max(0.f, cosf(a));
+                auto edge = [&](float angle, float len) { return centre + ray(angle) * (size * len) + lift; };
+                quad(centre + lift, edge(a - tau / 22, r), edge(a, tooth), edge(a + tau / 22, r), ink);
+            }
+            vec3 w = y * (.043f * size);
+            quad(root + lift, centre + w + lift, centre + ray(0) * (.109f * size) + lift,
+                 centre - w + lift, ink);
+        }
+    }
+    const float travel = sat(age / .16f);
+    for (int j = 0; j < 9; ++j) {
+        vec3 d = ray(.47f * (j - 4) + .071f * sign);
+        float speed = .68f + .21f * sinf(j * 8.19f + sign);
+        vec3 p = bore.at(0, -.19f * travel * travel, .062f + 1.27f * travel);
+        vec3 tip = p + d * (speed * (.33f + travel));
+        float heat = 1 - travel;
+        vec3 tail = tip - d * (.153f * heat), mid = glm::mix(tip, tail, .29f);
+        vec3 across = glm::cross(d, view) * (.012f * heat);
+        quad(tip, mid + across, tail, mid - across, black);
+        vec3 lift = view * .003f;
+        across *= .58f;
+        quad(tip + lift, mid + across + lift, tail + lift, mid - across + lift, j % 3 ? stripe : light);
+    }
+}
+
 void doubleBarrel(Frame &gun, const Game &g, vec3 eye, float side, float shotFX, float cycle, bool third,
                   float &close) {
     auto ramp = [](float t, float lo, float hi) { return ease((t - lo) / (hi - lo)); };
     struct Action {
         Frame stock, breech;
     };
+    // Clear the sightline early. The catch settles before the next shot,
+    // with no change to the per-hand cadence or the overclock multiplier.
+    cycle = sat(cycle + .155f * ramp(cycle, .12f, .84f));
     const Frame aim = gun;
     auto pose = [&](float t) -> Action {
         auto rise = [&](float lo, float hi) { return ramp(t, lo, hi); };
-        const float recoil = rise(0, .063f) - rise(.069f, .218f);
+        // The slide back reaches the wrist before the long barrels flip up.
+        const float kick = rise(0, .019f) - rise(.033f, .165f);
+        const float recoil = rise(.003f, .047f) - rise(.063f, .198f);
         const float open = rise(.09f, .215f) - rise(.75f, .825f);
         const float cant = rise(.034f, .208f) - rise(.721f, .916f);
         const float release = rise(.19f, .308f) - rise(.31f, .423f);
@@ -279,18 +306,19 @@ void doubleBarrel(Frame &gun, const Game &g, vec3 eye, float side, float shotFX,
         const float flightTime = sat((t - .33f) / .395f);
         const float toss = 4.f * flightTime * (1.f - flightTime);
         const float throwHeight = third ? .159f : .133f;
-        Frame gunBody = aim.shifted(side * (third ? .029f + .11f * cant + .069f * toss
+        Frame gunBody = aim.shifted(side * (third ? .11f * cant + .069f * toss
                                                   : -.015f * cant + .006f * toss + .013f * catchDown),
-                                    -.006f * cant + .023f * recoil - .035f * release + throwHeight * toss -
+                                    -.006f * cant + .037f * recoil - .035f * release + throwHeight * toss -
                                         .022f * catchDown + .035f * snap - .009f * settle,
-                                    -.043f * recoil - .021f * cant - .002f * toss - .022f * catchDown);
-        gunBody = breakTurn(gunBody, side * (.058f * cant + .055f * toss));
-        gunBody = breakRoll(gunBody, -side * (.033f + .66f * cant - .285f * toss - .14f * snap));
-        gunBody = breakPitch(gunBody, .202f * recoil + .159f * cant - .121f * release + .21f * toss -
+                                    -.090f * kick - .021f * cant - .002f * toss - .022f * catchDown);
+        gunBody = breakTurn(gunBody, side * (.058f * cant + .055f * toss + .042f * kick));
+        const float bank = third ? .034f : .45f;
+        gunBody = breakRoll(gunBody, -side * (std::lerp(bank, .685f, cant) - .285f * toss - .14f * snap));
+        gunBody = breakPitch(gunBody, .402f * recoil + .159f * cant - .121f * release + .21f * toss -
                                           .159f * catchDown + .161f * snap - .041f * settle);
         Frame hinge = gunBody.shifted(0, -.044f, .166f);
         Frame front = breakPitch(hinge, -1.08f * open);
-        return {gunBody, front.shifted(0, .044f, -.066f)};
+        return {gunBody, front.shifted(0, .044f, breechZ - .166f)};
     };
     auto rise = [&](float lo, float hi) { return ramp(cycle, lo, hi); };
     const Action live = pose(cycle);
@@ -299,10 +327,15 @@ void doubleBarrel(Frame &gun, const Game &g, vec3 eye, float side, float shotFX,
                   rise(.005f, .06f) - rise(.15f, .214f));
     breakTubes(breech);
     for (float sign : {-1.f, 1.f}) {
-        const float x = sign * .035f;
+        const float x = sign * chamber;
         // The shot has already left the bore when the hinge starts moving.
-        Frame blast = aim.shifted(x, 0, .515f);
-        blast.p = glm::mix(breech.at(x, 0, .415f), blast.p, rise(.062f, .135f));
+        Frame blast = breakRoll(aim, -side * (third ? .034f : .45f)).shifted(sign * choke, 0, breechZ + tubes);
+        if (shotFX > 0) {
+            Frame puff = blast;
+            float follow = .72f * (1 - rise(.029f, .109f));
+            puff.p = glm::mix(blast.p, breech.at(sign * choke, 0, tubes), follow);
+            powderFlash(puff, eye, sign, .16f - shotFX, third);
+        }
         discharge(blast, g, eye, Shotgun, shotFX);
         const float eject = sign * side > 0 ? .212f : .195f;
         if (cycle < eject) {
@@ -342,7 +375,7 @@ void doubleBarrel(Frame &gun, const Game &g, vec3 eye, float side, float shotFX,
     pair = breakRoll(pair, side * .54f * sweep);
     if (cycle >= .363f && cycle < .844f) {
         for (float sign : {-1.f, 1.f})
-            breakShell(pair.shifted(sign * .035f, 0, 0), false);
+            breakShell(pair.shifted(sign * chamber, 0, 0), false);
     }
     const float carry = rise(.327f, .386f) - catchGrip;
     close = 1.f - rise(.297f, .356f) + .39f * (rise(.352f, .38f) - rise(.535f, .582f)) + rise(.676f, .725f);

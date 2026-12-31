@@ -188,6 +188,9 @@ void weapons() {
     Input shoot;
     shoot.fire = true;
     auto shotgun = armed(Shotgun);
+    // Either hand fires on the same tick it is drawn.
+    assert(shotgun.toggleHand(1) && !shotgun.weapon);
+    assert(shotgun.toggleHand(1) && shotgun.weapon == Shotgun);
     shotgun.pitch = -1.47f;
     shotgun.step(shoot);
     assert(shotgun.floor < 0 && shotgun.velocity.y > 9.f && shotgun.shotgunFX > 0);
@@ -196,8 +199,9 @@ void weapons() {
     // Firing with just the right hand must still use that hand's timer.
     auto right = armed(Riveter, Shotgun);
     right.run.upgrades |= 1 << Overclock;
-    right.run.handsOut = 2;
-    right.syncHands();
+    assert(right.toggleHand(1) && right.rightOnly());
+    assert(right.toggleHand(2) && !right.weapon);
+    assert(right.toggleHand(2) && right.rightOnly());
     right.step(shoot);
     assert(right.altCool == .62f / 1.4f && right.altCool == right.primaryDuration(Shotgun) && !right.cool);
     right.run.handsOut = 3;
@@ -206,6 +210,12 @@ void weapons() {
     both.fire = both.altFire = true;
     right.step(both);
     assert(right.cool == right.primaryDuration(Riveter) && right.altCool < .62f / 1.4f && !right.altShotFX);
+    auto spread = armed(Shotgun);
+    auto &close = place(spread, Kite, 6);
+    auto &far = place(spread, Kite, 17);
+    close.hp = far.hp = 8;
+    spread.step(shoot);
+    assert(close.hp == 0 && far.hp == 5 && spread.run.kills == 1);
     auto boost = armed(Shotgun);
     boost.floor = -1;
     boost.p += vec3(0, 3, 0);

@@ -57,3 +57,13 @@ https://freesound.org/people/VanEngelen/sounds/784660/
 Wood Creak Single V7 by Rudmer_Rotteveel (CC0), 22 February 2020.
 https://freesound.org/people/Rudmer_Rotteveel/sounds/506662/
 Converted to mono 32 kHz for the floorboard in Sova’s room.
+
+moss.pcm
+Mossberg 500A - 1 shot and echo alt by AnthonyChan0 (CC0)
+https://freesound.org/people/AnthonyChan0/sounds/159707/
+Trimmed and equalized for the double barrel. Mono 32 kHz.
+
+breech.pcm
+Diablo 12g pistol 6 inch, open breech, close breech and cock back 1 by FOSSarts (CC0)
+https://freesound.org/people/FOSSarts/sounds/741069/
+Trimmed and filtered for the action, case and latch contacts. Mono 32 kHz.

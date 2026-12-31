@@ -226,7 +226,11 @@ bool settingsKey(SDL_Keycode k) {
             act(ToggleMusic);
     } else if (s.view != Settings::Display)
         return true;
-    else if (k == SDLK_BACKSPACE && s.editing) {
+    else if (!s.editing && (k == SDLK_LEFT || k == SDLK_RIGHT)) {
+        s.verticalFov = std::clamp(s.verticalFov + (k == SDLK_LEFT ? -1 : 1),
+                                   Settings::minFov, Settings::maxFov);
+        saveTheme();
+    } else if (k == SDLK_BACKSPACE && s.editing) {
         if (!s.hex.empty())
             s.hex.pop_back();
     } else if (k == SDLK_t) {
@@ -305,6 +309,7 @@ static void verifyControlProfiles() {
         file << "\nBALANCE 0 -\nRENDER 3 1\nEXPERIMENTAL 1\n";
         S restored;
         restored.read(file);
+        require(restored.verticalFov == S::defaultFov);
         require(restored.musicOff && restored.music == .25f && restored.sensitivity == 1.35f &&
                 restored.graph && restored.limit() == 120 && restored.style && !restored.sharing);
         for (int i = 0; i < S::Count; ++i)
@@ -332,10 +337,12 @@ static void verifyControlProfiles() {
     require(readOld(custom, S::Count) == custom);
     // Recreating the old layout manually in a new build is intentional.
     fresh.keys = old;
+    fresh.verticalFov = 89;
     std::stringstream saved;
     fresh.write(saved);
     S loaded;
     loaded.read(saved);
+    require(loaded.verticalFov == 89);
     require(loaded.keys == old && loaded.limit() == 0 && loaded.sharing == fresh.sharing &&
             loaded.playerId.empty());
     loaded.limitIndex = 1;
@@ -383,6 +390,19 @@ void verifySettings() {
     require(world.sky.mode == Sky::Horizon);
     keydown(SDLK_F2);
     require(world.sky.smooth());
+    s.pointer(world, 1440, 395, 576, true);
+    require(s.dragging == Settings::Fov && s.verticalFov == 75);
+    s.pointer(world, 1440, 0, 576, false);
+    require(s.verticalFov == Settings::minFov);
+    s.pointer(world, 1440, 1440, 576, false);
+    require(s.verticalFov == Settings::maxFov);
+    s.sync(world);
+    keydown(SDLK_LEFT);
+    require(s.verticalFov == Settings::maxFov - 1);
+    s.verticalFov = Settings::defaultFov;
+    loadTheme();
+    require(s.verticalFov == Settings::maxFov - 1);
+    s.verticalFov = Settings::defaultFov;
     s.pointer(world, 1440, 320, 630, true);
     s.pointer(world, 1440, 330, 450, true);
     require(world.customActive && s.dragging == Settings::Shade);

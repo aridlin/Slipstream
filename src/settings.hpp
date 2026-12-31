@@ -24,7 +24,7 @@ struct Settings {
         Views
 #endif
     } view = Display;
-    enum Drag { Idle, Shade, Hue, Sensitivity, Master, Music, Effects } dragging = Idle;
+    enum Drag { Idle, Shade, Hue, Fov, Sensitivity, Master, Music, Effects } dragging = Idle;
     enum Bind {
         Forward,
         Back,
@@ -72,6 +72,8 @@ struct Settings {
     int limitIndex = int(std::size(limits)) - 1; // Display
     int limit() const { return limits[limitIndex]; }
     std::string playerId;
+    static constexpr int minFov = 50, defaultFov = 72, maxFov = 100;
+    int verticalFov = defaultFov;
     float sensitivity = 1, master = 1, music = 1, effects = 1;
     bool pending() const { return capture >= 0 || resetting; }
     void cancel();

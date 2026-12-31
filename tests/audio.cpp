@@ -24,8 +24,10 @@ struct AudioTest {
                 m.fire(g);
                 assert(m.actions[0].count && !m.actions[1].count);
                 if (kind == Shotgun) {
-                    const float contacts[] = {0, 0, .09f, .195f, .212f, .575f, .725f, .825f};
+                    const float contacts[] = {0, 0, .09f, .191f, .206f, .493f, .608f, .688f};
                     assert(m.actions[0].count == int(std::size(contacts)));
+                    assert(m.duck > 0 && m.actions[0].cuts[0].sample.clip == &moss);
+                    assert(m.actions[0].cuts[7].sample.clip == &breech);
                     for (int i = 0; i < m.actions[0].count; ++i)
                         assert(abs(m.actions[0].cuts[i].sample.delay - duration * contacts[i] * rate) <= 1.f);
                 }

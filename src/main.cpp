@@ -978,7 +978,7 @@ struct App {
             y = hh * hud.pad.cursor.y;
         }
         hud.history.begin(hud.settings.graph);
-        world.render(game, w, h, tm, mode == Mode::Menu);
+        world.render(game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov);
         hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted, scores[key()]);
         sound.speak(hud.speech);
         if (entryWipe > 0) {

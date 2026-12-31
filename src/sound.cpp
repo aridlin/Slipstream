@@ -46,6 +46,8 @@ PCM(touchdown, 1);
 PCM(nailer, 1);
 PCM(crack, 1);
 PCM(boom, 1);
+PCM(moss, 1);
+PCM(breech, 1);
 PCM(fpv, 1);
 PCM(kite, 1);
 PCM(missile, 1);
@@ -206,15 +208,16 @@ struct WeaponAction {
             cue(.73f, foot2, 14, 23, 1.77f, .24f);
             break;
         case Shotgun:
-            // Unlock, two staggered case rims, seat both rounds, catch and snap shut.
-            cue(0, crack, 18, 145, .68f, .52f, .15f);
-            cue(0, boom, 169, 151, 1.24f, .32f, .09f);
-            cue(.09f, nailer, 44, 37, 1.19f, .29f);
-            cue(.195f, foot1, 15, 20, 2.26f, .23f, .15f);
-            cue(.212f, foot3, 18, 25, 2.01f, .21f, .39f);
-            cue(.575f, foot4, 39, 43, 1.35f, .37f, .16f);
-            cue(.725f, foot2, 14, 23, .95f, .15f);
-            cue(.825f, nailer, 44, 52, 1.06f, .43f);
+            // The two barrel reports land a few milliseconds apart. Keep
+            // their woodland decay under the returning breech and latch.
+            cue(0, moss, 4, 465, .94f, .69f, .15f);
+            cue(0, moss, 0, 390, .75f, .38f, .06f);
+            cue(.09f, breech, 13, 61, .90f, .44f);
+            cue(.191f, breech, 1634, 41, 1.65f, .32f, .15f);
+            cue(.206f, breech, 1637, 42, 1.39f, .27f, .39f);
+            cue(.493f, breech, 2902, 67, 1.12f, .40f, .16f);
+            cue(.608f, breech, 9, 52, 1.29f, .30f);
+            cue(.688f, breech, 1939, 173, .91f, .60f);
             break;
         case RailLance:
             cue(0, crack, 19, 174, .96f, .49f, .12f);
@@ -345,6 +348,8 @@ struct Sound::Mixer {
         const bool main = game.shotFX == .16f && game.weapon;
         const bool alt = game.altShotFX == .16f && right && !rightOnly;
         const float level = main && alt ? .72f : 1.f;
+        if ((main && game.weapon == Shotgun) || (alt && right == Shotgun))
+            duck = max(duck, .72f);
         if (main)
             actions[rightOnly].start(game.weapon, game.primaryDuration(game.weapon),
                                      rightOnly ? 1.f : -1.f, level);

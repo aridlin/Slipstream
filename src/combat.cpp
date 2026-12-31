@@ -81,15 +81,23 @@ bool Game::grabbable(const Enemy &e) const {
     return e.hp > 0 && !e.mounted() && (e.kind == Hornet || e.mountable()) && canSnag(*this, e.pos, radius());
 }
 bool Game::recoverable(const Wreckage &part) const {
-    return canClimb() && part.age < 3.f && canSnag(*this, part.pos, radius() + 1.5f);
+    if (!canClimb() || part.age >= 3.f || floor >= 0 || mantle >= 0 || ride >= 0 || dead || won)
+        return false;
+    return part.catchWindow > 0 || canSnag(*this, part.pos, radius() + 1.5f);
+}
+
+// Several drops can cross a free hand on the same pass. Only the popup
+// accumulates. Each wreck pays once, even across an automatic RPG refill.
+static void creditScrap(Game &g, vec3 at, int amount) {
+    g.lootAmount = amount + (g.lootFX > .20f ? g.lootAmount : 0);
+    if (g.run.salvage(amount))
+        g.reloadFX = 1.1f;
+    g.lootPoint = at;
+    g.lootFX = .42f;
 }
 
 void Game::collect(vec3 at, int amount) {
-    lootAmount = amount + (run.has(Bloodhound) ? 1 : 0);
-    if (run.salvage(lootAmount))
-        reloadFX = 1.1f;
-    lootPoint = at;
-    lootFX = .42f;
+    creditScrap(*this, at, amount + int(run.has(Bloodhound)));
     flags |= Board;
 }
 void Game::destroy(Enemy &e, bool inHand) {
@@ -111,13 +119,8 @@ void Game::destroy(Enemy &e, bool inHand) {
         collect(grabPoint, 3 + int(run.kit == Run::Leech));
         return;
     }
-    if (run.kit == Run::Leech) {
-        lootAmount = 1;
-        if (run.salvage(1))
-            reloadFX = 1.1f;
-        lootPoint = e.pos;
-        lootFX = .42f;
-    }
+    if (run.kit == Run::Leech)
+        creditScrap(*this, e.pos, 1);
     // Engines break free with some lateral momentum, then descend through
     // the oncoming flight path. Cash never drops from a wreck.
     vec3 drift = (p - e.pos) * .32f;
@@ -128,7 +131,7 @@ void Game::scavenge(Input i) {
     lootFX = max(0.f, lootFX - timestep);
     lootPoint += wind * timestep;
     const bool bareLeft = !weapon && i.fire && !i.grab;
-    const bool reaching = i.grab || bareLeft;
+    const bool reaching = grabHands(i) != 0;
     Wreckage *nearest = nullptr;
     float distance = 1e5f;
     for (auto &part : parts) {
@@ -137,7 +140,9 @@ void Game::scavenge(Input i) {
         part.age += timestep;
         part.drift.y -= 4.65f * timestep;
         part.pos += (part.drift + wind) * timestep;
-        if (reaching && lootFX < .27f && recoverable(part)) {
+        if (reaching && recoverable(part)) {
+            collect(part.pos, part.kind == Gunship ? 3 : part.kind == Hornet ? 1 : 2);
+            part.age = 3.f;
             float d = glm::distance(p + vec3(0, 1.4f, 0), part.pos);
             if (d < distance) {
                 distance = d;
@@ -147,8 +152,7 @@ void Game::scavenge(Input i) {
     }
     if (nearest) {
         leftSnag = bareLeft;
-        collect(nearest->pos, nearest->kind == Gunship ? 3 : nearest->kind == Hornet ? 1 : 2);
-        nearest->age = 3.f;
+        lootPoint = nearest->pos;
         return;
     }
     if (!reaching || ride >= 0 || lootFX > .25f)
@@ -844,6 +848,18 @@ void Game::combat(Input i) {
     }
 }
 void Game::step(Input i) {
+    // Sample the position the player actually saw before advancing physics.
+    // Allow a short reaction window at flight speed. Do not extend the window
+    // from itself or carry it through landing, boarding or stowing a hand.
+    for (auto &part : parts) {
+        if (part.age >= 3.f) continue;
+        if (!canClimb() || floor >= 0 || ride >= 0 || mantle >= 0)
+            part.catchWindow = 0;
+        else if (canSnag(*this, part.pos, radius() + 1.5f))
+            part.catchWindow = .075f;
+        else
+            part.catchWindow = max(0.f, part.catchWindow - timestep);
+    }
     const int oldLast = last, oldKills = run.kills;
     tick(i);
     rescueFX = max(0.f, rescueFX - timestep);

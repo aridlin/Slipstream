@@ -257,7 +257,7 @@ static bool chaseClear(const Game &g, vec3 origin, vec3 back) {
     }
     return true;
 }
-void Renderer::render(Game &g, int width, int height, float now, bool menu) {
+void Renderer::render(Game &g, int width, int height, float now, bool menu, float verticalFov) {
     w = width;
     h = height;
     float ratio = float(w) / h, t = menu ? now : g.time;
@@ -319,7 +319,12 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
             }
         }
         const bool rotary = g.rotorHeat > .01f && g.ride < 0 && g.mantle < 0;
-        const float rise = rotary ? 0.f : g.weapon == 1 ? .019f * g.recoil() : .028f * ease(g.shotFX / .16f);
+        // Fast kick, then settle without steering the player's actual aim.
+        // Respect reduced motion and the off hand when dual wielding.
+        const float kickAge = .32f - g.shotgunFX;
+        const float rise = rotary ? 0.f : kickAge < .19f
+            ? .071f * ease(kickAge / .024f) * ease((.19f - kickAge) / .16f)
+            : g.weapon == 1 ? .019f * g.recoil() : .028f * ease(g.shotFX / .16f);
         camera =
             Y(g.yaw) *
             X(g.pitch + motion * (g.weight * .024f - reach + rise)) *
@@ -368,7 +373,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
             eye = glm::mix(eye, close, pull);
             camera = glm::mat4_cast(glm::slerp(glm::quat_cast(camera), glm::quat_cast(focus), pull));
         }
-        fov = 72 + motion * (sat(g.speed / 18) * 6 + g.rush * 8 + g.slidePose * 5 +
+        fov = verticalFov + motion * (sat(g.speed / 18) * 6 + g.rush * 8 + g.slidePose * 5 +
                              (g.gliding  ? 2.f + 3.f * ease(g.wingPose)
                               : g.diving ? 4.f
                                          : 0.f));
@@ -574,8 +579,9 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                        + g.sight() * (length - .081f * kick) + vec3(camera[1]) * (.054f * kick);
             // Keep the tracer with the weapon as it draws back on a catch.
             const float tuck = g.mantle >= 0 ? 1.f : 0.f;
-            return eye + mat3(camera) * vec3(side * .285f, -.161f - .04f * tuck + .045f * kick,
-                                              -.494f - length + .104f * tuck + .054f * kick);
+            const bool twin = kind == Shotgun && !g.spinning;
+            return eye + mat3(camera) * vec3(side * .285f, (twin ? -.195f : -.161f) - .04f * tuck + .045f * kick,
+                                              (twin ? -.442f : -.494f) - length + .104f * tuck + .054f * kick);
         };
         auto trace = [&](int kind, float side, float shot, vec3 hit) {
             if (!kind || shot <= .075f || (kind == Harpoon && g.harpoonFX) ||
@@ -585,10 +591,19 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
             vec3 tail = glm::mix(muzzle(kind, side), hit, v * .91f);
             ribbon(tail, hit, kind == RailLance ? .07f : .016f, 2);
             ribbon(tail, hit, kind == RailLance ? .039f : .008f, 3);
-            if (kind == Shotgun)
-                for (int j = 0; j < 6; j++)
-                    ribbon(tail, hit + mat3(camera) * vec3(sinf(j * 3.1f) * 1.6f, cosf(j * 2.35f), 0),
-                           .021f, 2);
+            if (kind == Shotgun) {
+                const vec3 origin = muzzle(kind, side);
+                const float spread = min(3.2f, .17f * glm::distance(origin, hit));
+                // Short diverging pellet traces, anchored to each tube.
+                for (int j = 0; j < 12; ++j) {
+                    const float a = j * 2.4f, radius = spread * sqrtf((j + 1) / 12.f);
+                    const vec3 end = hit + mat3(camera) * vec3(cosf(a) * radius, sinf(a) * radius * .76f, 0);
+                    const vec3 start = origin + vec3(camera[0]) * (j & 1 ? .021f : -.021f);
+                    const float head = min(1.f, .26f + 1.29f * v + .033f * (j % 4));
+                    ribbon(glm::mix(start, end, v * .96f), glm::mix(start, end, head),
+                           .019f * (1.f - .72f * v), j % 3 ? 2 : 3);
+                }
+            }
         };
         if (g.spinning && g.shotFX > .035f) {
             auto tip = muzzle(0, -1.f);

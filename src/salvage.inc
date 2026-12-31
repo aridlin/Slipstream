@@ -3,6 +3,7 @@ struct Wreckage {
     vec3 pos{}, drift{};
     float age = 3.f;
     int kind = 0;
+    float catchWindow = 0;
 };
 struct Missile {
     bool active = false;

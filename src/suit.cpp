@@ -412,15 +412,14 @@ struct Suit {
     }
     void discharge(Frame muzzle, const Game &g, vec3 eye, int kind, float shotFX) {
         float flash = ease((shotFX - .072f) / .075f);
-        if (flash > 0) {
-            float a = flash * (kind == 2 ? 1.19f : 1.f);
+        if (flash > 0 && kind != Shotgun) {
             auto tip = muzzle.shifted(0, 0, .082f);
             vec3 view = unit(eye - tip.p);
             vec3 x = unit(glm::cross(muzzle.y, view)), y = glm::cross(view, x);
             for (int layer = 0; layer < 3; layer++) {
                 vec3 pos = tip.p + view * (.002f * layer);
                 float scale = layer == 0 ? 1.f : layer == 1 ? .88f : .63f;
-                float size = a * scale;
+                float size = flash * scale;
                 for (int k = 0; k < 10; k++) {
                     float angle = k * tau / 10 + g.time * 2;
                     auto spoke = [&](float t, float len) {
@@ -733,6 +732,9 @@ struct Suit {
                     y * (-.166f + breath - .17f * vault + .011f * run * cosf(phase * 2) + .015f * kick) +
                     f * (.494f - (rotary ? .054f : kind == 1 ? .069f : .031f) * kick);
                 if (!third) {
+                    // Show both shotgun flats beneath the sightline.
+                    if (kind == Shotgun && !launcherHand && !rotary)
+                        origin -= y * .034f + f * .052f;
                     origin += y * (.052f * g.weight - .051f * g.rush - .032f * g.tuck) +
                               f * (.032f * g.lean - .05f * g.rush);
                     if (g.hitCue.remaining > 0 && r.rewindPhase < 0) {
@@ -1161,15 +1163,19 @@ struct Suit {
 };
 } // namespace
 float barrelLength(int kind) {
-    return kind == Shotgun ? .515f : kind == RailLance ? .487f : kind == Harpoon ? .584f :
+    return kind == Shotgun ? Suit::breechZ + Suit::tubes : kind == RailLance ? .487f : kind == Harpoon ? .584f :
            kind == Flak ? .346f : kind == ArcCaster ? .414f : .405f;
 }
 vec3 chaseWeapon(const Game &g, bool sonic, float side) {
     if (sonic)
         return vec3(-side * chaseGun.x, chaseGun.y, chaseGun.z);
-    const vec3 anchor(side * .275f, 1.35f - .69f * g.slidePose - .082f * g.airborne, -.07f);
+    // Carry the break action clear of the helmet in chase view. Tuck
+    // the elbow back as the wrist moves sideways to preserve arm length.
+    const int kind = side > 0 ? g.run.rightGun() : g.weapon;
+    const bool twin = kind == Shotgun && g.rotorHeat <= .01f && g.mantle < 0;
+    const vec3 anchor(side * (twin ? .505f : .275f), 1.35f - .69f * g.slidePose - .082f * g.airborne, -.07f);
     const mat3 pitch(X(g.pitch));
-    vec3 origin = anchor + pitch * vec3(0, .056f, -.416f);
+    vec3 origin = anchor + pitch * vec3(0, .056f, twin ? -.358f : -.416f);
     if (g.mantle >= 0) {
         // The torso faces the rail while the head tracks the target.
         // Tuck the firing elbow outside the ribs and retract just enough
@@ -1182,7 +1188,7 @@ vec3 chaseWeapon(const Game &g, bool sonic, float side) {
         into = inverse * deck.rot * unit(into, forward);
         const vec3 along = glm::cross(into, inverse * deck.rot[1]);
         origin += along * (side * max(0.f, .39f - side * glm::dot(origin, along)));
-        const float reach = barrelLength(g.weapon) * max(0.f, glm::dot(pitch * forward, into));
+        const float reach = barrelLength(kind) * max(0.f, glm::dot(pitch * forward, into));
         origin -= into * max(0.f, glm::dot(origin - lip, into) + reach + .072f);
     }
     return origin;
