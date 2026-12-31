@@ -389,8 +389,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             center(x + size * .5f, 59,
                    i == 0   ? (mute ? "UNMUTE" : "MUTE")
                    : i == 1 ? "[F11]"
-                            : "QUIT",
-                   15, over ? reversed : black);
+                            : fromRookfall ? "ROOKFALL" : "QUIT",
+                   i == 2 && fromRookfall && !touch ? 12 : 15, over ? reversed : black);
         }
         if (!updateNotice.empty()) {
             const float length = min(width - 2 * edge, 26.f + 9.4f * float(updateNotice.size()));

@@ -42,7 +42,7 @@ struct HUD {
     dialogue::Caption speech;
     Terminal console;
     TouchPad pad;
-    bool hasSave = false, saveFailed = false;
+    bool hasSave = false, saveFailed = false, fromRookfall = false;
     int savedStage = 1;
     ATM atm;
     void rewindHUD(Game &g, Renderer &r);

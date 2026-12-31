@@ -99,6 +99,11 @@ async function run() {
         await open('?story=1&preview=1');
         await phase('flight');
         assert.deepEqual(await page.evaluate(() => Object.entries(localStorage)), snapshot);
+        await open('?story=1&menu=1');
+        await phase('menu');
+        assert.ok(!(await saves()).some(k => k.endsWith('Slipstream-story/bko-v1.save')));
+        await page.keyboard.press('Escape');
+        await page.waitForURL(base + '/index.html', {timeout:8000});
         await open('?story');
         await phase('opening');
         await page.keyboard.press('Space');
@@ -109,7 +114,9 @@ async function run() {
             await phase('hold');
             await page.mouse.click(403,409);
             await page.waitForURL(base + '/index.html', {timeout:8000});
-            await open('?story=1');
+            await open('?story=1&menu=1');
+            await phase('menu');
+            await page.keyboard.press('Enter');
             await phase('flight');
         }
         await open('?return=../index.html%3Fback');

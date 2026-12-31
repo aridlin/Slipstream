@@ -22,13 +22,13 @@
     const surface = document.getElementById('canvas');
     const statusLine = document.getElementById('wait');
     const params = new URLSearchParams(location.search);
-    const flags = ['story','black-sun','preview'].filter(k =>
+    const flags = ['story','black-sun','preview','menu'].filter(k =>
         params.has(k) && !['false','0'].includes(params.get(k))).map(k => '--' + k);
     const build = document.querySelector('meta[name=slipstream-version]').content;
     // Rookfall owns its immutable runtime and all story/return launches.
     const standalone = /^https?:$/.test(location.protocol) &&
         !/\/native-[a-f0-9]{12}\//i.test(location.pathname) &&
-        !['story','black-sun','preview','return'].some(k => params.has(k));
+        !['story','black-sun','preview','menu','return'].some(k => params.has(k));
     let menu = false, probing = false, checkAfter = 0, idleAfter = 0, epoch = 0;
     function userInput() {
         idleAfter = performance.now() + 2000;

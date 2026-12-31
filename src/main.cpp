@@ -214,6 +214,7 @@ struct App {
             hud.init();
         }
 
+        hud.fromRookfall = storyMenu;
         if (!sound.open()) {
             std::cerr << "Audio unavailable: " << SDL_GetError() << "\n";
             muted = true;
@@ -495,6 +496,7 @@ struct App {
             setMode(Mode::Menu);
             break;
         case Quit:
+            returning = storyMenu;
             running = false;
             break;
         }
@@ -714,7 +716,7 @@ struct App {
         }
         if (k == SDLK_ESCAPE) {
             if (mode == Mode::Menu)
-                running = false;
+                act(Quit);
             else if (mode == Mode::Running)
                 setMode(Mode::Paused);
             else if (mode == Mode::Paused)
@@ -1628,12 +1630,14 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         App a;
         uint32_t seed = a.seeds();
         int diff = 1;
-        bool story = false, reveal = false;
+        bool story = false, reveal = false, menu = false;
         std::string record;
         for (int i = 1; i < argc; i++) {
             std::string arg = argv[i];
             if (arg == "--from-rookfall")
                 a.storyMenu = story = true;
+            else if (arg == "--menu")
+                menu = true;
             else if (arg == "--story")
                 story = true;
             else if (arg == "--black-sun")
@@ -1658,7 +1662,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         if (host)
             SDL_GetWindowSize(host, &originalW, &originalH);
         a.init(seed, diff, !record.empty(), story, host);
-        if (story || record == "story") {
+        // The unlocked Rookfall title shortcut uses the same profile as the ending.
+        if ((story && (!menu || reveal)) || record == "story") {
             a.act(a.hud.hasSave ? ContinueRun : Play);
             a.entryWipe = .45f;
         }
@@ -1670,6 +1675,9 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             if (record == "black-sun")
                 a.verifyBlackSun();
             else {
+                if (!menu || !story || !a.hud.fromRookfall || a.mode != Mode::Menu || a.world.opening >= 0)
+                    throw std::runtime_error("Rookfall shortcut bypassed the Slipstream title");
+                a.frame();
                 a.act(Play);
                 a.blackSun();
                 a.frame();

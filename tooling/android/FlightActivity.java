@@ -20,6 +20,6 @@ public final class FlightActivity extends SDLActivity {
             return new String[] {"--story", "--black-sun", "--preview"};
         if (getIntent().getBooleanExtra("blackSun", false))
             return new String[] {"--story", "--black-sun"};
-        return new String[] {"--story"};
+        return new String[] {"--story", "--menu"};
     }
 }

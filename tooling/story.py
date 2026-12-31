@@ -213,6 +213,7 @@ patch(' runFrame(elapsed);}prev=now;return true;', r''' runFrame(elapsed);
     target.searchParams.set("story","1");
     target.searchParams.set("return",window.location.pathname);
     if($0)target.searchParams.set("black-sun","1");
+    else target.searchParams.set("menu","1");
     if($1)target.searchParams.set("preview","1");
     window.location.assign(target.href);
   },int(blackSunActive),int(storyPreview));

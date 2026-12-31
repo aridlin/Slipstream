@@ -52,9 +52,11 @@ int main(int argc, char **argv) {
     static Browser browser;
     auto &game = browser.app;
     try {
-        bool story = false, reveal = false;
+        bool story = false, reveal = false, menu = false;
         for (int i = 1; i < argc; ++i) {
             std::string arg(argv[i]);
+            if (arg == "--menu")
+                menu = true;
             if (arg == "--story")
                 story = true;
             if (arg == "--black-sun")
@@ -63,7 +65,7 @@ int main(int argc, char **argv) {
                 game.preview = true;
         }
         game.init(game.seeds(), 1, false, story);
-        if (story) {
+        if (story && (!menu || reveal)) {
             game.act(game.hud.hasSave ? ContinueRun : Play);
             game.entryWipe = .45f;
         }
