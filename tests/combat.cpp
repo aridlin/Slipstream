@@ -172,6 +172,83 @@ void rockets() {
     assert(blast.run.cash == blast.run.bounty(Run::Mission));
 }
 
+void rocketJumps() {
+    // All timing is relative to the real catch and release, without seeding
+    // a launch velocity, faking a hit or skipping any stages of the draw.
+    enum Timing { NoJump, Early, AtSnap, AtRelease };
+    auto shoot = [](Timing when, float pitch = -1.47f, float run = 0, bool slide = false) {
+        Game g = stage(1);
+        g.pitch = pitch;
+        for (int tick = 0; tick < 90; ++tick) {
+            Input input;
+            input.rocket = tick == 0;
+            input.jump = (when == Early && tick == 0) || (when == AtSnap && (g.flags & Snap)) ||
+                         (when == AtRelease && g.summon > 0 && g.summon <= timestep);
+            input.f = run;
+            input.dive = slide && tick >= 34;
+            g.step(input);
+            if (g.flags & Detonation)
+                break;
+        }
+        assert((g.flags & Detonation) && (g.flags & Leap) && (g.flags & Boost));
+        assert(!g.run.loaded && !g.rocket.active && g.fleet[0].wreck >= 0);
+        assert(!g.dead && g.floor < 0 && !g.hang && !g.buffer && !g.slideTime && g.charged);
+        return g;
+    };
+    const Game basic = shoot(NoJump);
+    const Game snap = shoot(AtSnap);
+    const Game peak = shoot(AtRelease);
+    assert(basic.velocity.y > 14 && snap.velocity.y > basic.velocity.y + 3);
+    assert(peak.velocity.y > 21 && peak.velocity.y > snap.velocity.y);
+    assert(shoot(Early).velocity.y < snap.velocity.y && peak.rocketJumpWindow == 0);
+    assert(glm::length(vec2(basic.velocity.x, basic.velocity.z)) < .1f);
+    assert(glm::length(basic.carry) < 2);
+
+    // Check ascent and the actual ballistic apex over a moving, shattered deck.
+    auto height = [](Game g) {
+        float y = g.p.y;
+        for (int tick = 0; g.velocity.y > 0 && tick < 170; ++tick) {
+            g.step({});
+            assert(!g.dead && g.floor < 0 && !(g.flags & (Touch | Leap)));
+        }
+        assert(g.velocity.y <= 0);
+        return g.p.y - y;
+    };
+    assert(height(peak) > 2 * height(basic));
+
+    Game late = basic;
+    assert(late.rocketJumpWindow > 0);
+    for (int tick = 0; tick < 4; ++tick)
+        late.step({});
+    Input jump;
+    jump.jump = true;
+    late.step(jump);
+    assert(late.velocity.y > 18 && late.velocity.y < peak.velocity.y && late.rocketJumpWindow == 0);
+    assert(!late.buffer && (late.flags & Boost));
+    const float speed = late.velocity.y;
+    late.step({});
+    late.step(jump);
+    assert(late.velocity.y < speed && !(late.flags & Boost));
+    late = basic;
+    for (int tick = 0; tick < 16; ++tick)
+        late.step({});
+    late.step(jump);
+    assert(late.rocketJumpWindow == 0 && late.velocity.y < basic.velocity.y && !(late.flags & Boost));
+
+    // Keep an existing sprint or slide, and let an angled shot add speed
+    // in the opposite direction. A straight shot leaves the air dash usable.
+    auto runner = shoot(AtRelease, -1.47f, 1);
+    auto sliding = shoot(AtRelease, -1.47f, 1, true);
+    auto backward = shoot(AtRelease, -.94f, -1);
+    assert(runner.velocity.z < -15 && sliding.velocity.z < runner.velocity.z - 2);
+    assert(sliding.velocity.y > 20 && backward.velocity.z > 21);
+    Input dash;
+    dash.dash = true;
+    dash.f = 1;
+    runner.step(dash);
+    assert((runner.flags & Burst) && runner.velocity.z < -30 && runner.velocity.y > 20);
+}
+
 void recover() {
     auto g = stage(4);
     g.trigger = 8;
@@ -323,6 +400,7 @@ int main() {
     snatch(4);
     snatch(5);
     rockets();
+    rocketJumps();
     recover();
     checkCrash(Hornet, 0, false);
     checkCrash(Hornet, 2, true);
@@ -413,5 +491,5 @@ int main() {
     Run profile;
     profile.begin(7, {24, 1, 6});
     assert(profile.saves == 1 && profile.capacity == 4 && profile.scrap == 2);
-    puts("Grabbing, RPG, salvage, boarding, damage, gear, shop and extraction passed");
+    puts("Grabbing, RPG, rocket jumps, salvage, boarding, damage, gear, shop and extraction passed");
 }

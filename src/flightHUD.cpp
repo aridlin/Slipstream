@@ -58,31 +58,9 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         return vec2(cx + cx * q.x / q.w, 405 - 405 * q.y / q.w);
     };
 
-    // Cut the hearts and armour from one outline each. Their dark keylines
-    // survive bright cloud cover, including a white custom accent.
-    if (g.weapon) {
-        float w = width - 30;
-        rect(w - 12 - c.capacity * 32, 82, 12 + c.capacity * 32, c.shields ? 52 : 33, ink);
-        for (int i = 0; i < c.capacity; i++) {
-            const vec2 p(w - 22 - i * 32, 98);
-            vec2 prev = p + vec2(0, -3.2f);
-            for (int j = 1; j <= 48; j++) {
-                float a = j * .130899694f;
-                vec2 next =
-                    p + vec2(11 * powf(sinf(a), 3.f),
-                             -(13 * cosf(a) - 5 * cosf(a * 2) - 2 * cosf(a * 3) - cosf(a * 4)) * .64f);
-                quad(p, prev, next, p, i < c.hearts ? mark : t.shadow);
-                prev = next;
-            }
-        }
-        for (int j = 0; j < c.shields; j++) {
-            vec2 a(w - 22 - j * 32, 114);
-            quad(a + vec2(-8, 1), a + vec2(8, 1), a + vec2(7, 9), a + vec2(-7, 9), paper);
-            quad(a + vec2(-7, 9), a + vec2(7, 9), a + vec2(0, 15), a + vec2(0, 15), paper);
-        }
-    }
-
-    const float topRow = g.weapon ? (c.shields ? 141.f : 120.f) : 83.f;
+    if (g.weapon)
+        vitals(g, t);
+    const float topRow = g.weapon ? 132.f : 83.f;
     const float lifeX = width - 255;
     const auto slow = key(Settings::TimeSlip);
     const bool airborne = g.floor < 0 && g.mantle < 0 && g.ride < 0;
@@ -210,6 +188,26 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         } else
             rect(x - 3, 46, 6, 14, mark);
     }
+    // The two vanes meet at the audible catch, then lift toward the
+    // reticle. The jump window is readable even when effects are muted.
+    if (g.pitch < -1.02f && g.floor >= 0 && g.summon > 0 && !g.hitCue.remaining) {
+        float close = ease((Game::summonTime - g.summon) / (Game::summonTime - .18f));
+        bool ready = g.summon <= .18f;
+        float lift = ease(1 - g.summon / .18f);
+        for (int j = 0; j < 2; ++j) {
+            vec2 tip(cx, 449 + j * 13 + (1 - close) * 22 - lift * 12);
+            float span = 15 + (1 - close) * 21;
+            for (float pad : {3.f, 0.f}) {
+                float half = span + pad;
+                auto top = tip - vec2(0, pad);
+                auto inside = tip + vec2(0, 6 + pad);
+                auto a = tip + vec2(-half, 10), b = tip + vec2(half, 10);
+                auto color = pad ? ink : ready ? mark : paper;
+                quad(top, b, b + vec2(0, 7 + pad), inside, color);
+                quad(top, inside, a + vec2(0, 7 + pad), a, color);
+            }
+        }
+    }
     const float row = g.weapon ? 706 : 756;
     const float launcherX = width - 342;
     rect(launcherX, row - 20, 312, 40, ink);
@@ -302,7 +300,7 @@ void HUD::rewindHUD(Game &g, Renderer &r) {
     const float cx = width / 2, u = r.rewindPhase, wave = sinf(3.14159265f * u);
     // Opposing blades close over the edges like a film shutter. Skip the
     // streaks and lens movement when the player chose the smooth sky.
-    if (!r.sky.smooth) {
+    if (!r.sky.smooth()) {
         for (int i = 0; i < 78; i++) {
             float a = 2.399963f * i;
             vec2 dir{cosf(a), sinf(a)}, normal{-dir.y, dir.x};

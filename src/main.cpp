@@ -131,6 +131,7 @@ struct App {
 #include "bank.inc"
 #include "atmtest.inc"
 #include "rewindtest.inc"
+#include "damagetest.inc"
     void interact() {
         if (game.mantle == game.boxCraft && game.atBox && !game.pulling &&
             !(game.run.completed & Run::Power)) {
@@ -582,6 +583,7 @@ struct App {
     }
     void physics() {
         if (game.dead) {
+            game.hitCue.remaining = max(0.f, game.hitCue.remaining - timestep);
             wait -= timestep;
             if (wait <= 0)
                 setMode(Mode::Lost);
@@ -971,9 +973,9 @@ struct App {
         g.started = true;
         g.yaw = .55f + taxi->pose.yaw;
         g.pitch = -.37f;
-        world.sky.smooth = true;
+        world.sky.mode = Sky::Smooth;
         frame("work/taxi.png");
-        world.sky.smooth = false;
+        world.sky.mode = Sky::Horizon;
         begin(seed, diff);
         setMode(Mode::Menu);
         notes = 0;
@@ -1309,6 +1311,8 @@ int main(int argc, char **argv) {
             std::cout << "Rookfall ending reached Slipstream flight\n";
         } else if (record == "opening")
             a.verifyOpening();
+        else if (record == "damage")
+            a.verifyDamage();
         else if (record == "rewind")
             a.verifyRewind();
         else if (record == "atm")

@@ -247,7 +247,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         fov = 63;
     } else {
         feet = g.p;
-        float motion = sky.smooth ? .36f : 1.f;
+        float motion = sky.smooth() ? .36f : 1.f;
         float phase = g.gait * (6.283185f / 4.7f);
         float walk = (1 - g.slidePose) * (1 - g.airborne) * ease(g.speed / 14.f);
         float bob = .033f * sinf(2 * phase - .6f) * walk * motion;
@@ -293,7 +293,12 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                               : g.diving ? 4.f
                                          : 0.f));
     }
-    if (!menu && !g.shop && !sky.smooth) {
+    if (!menu && !g.shop && !sky.smooth()) {
+        // Roll about the sightline. Never move the reticle off its target.
+        if (g.hitCue.remaining > 0 && rewindPhase < 0) {
+            float side = glm::dot(g.hitCue.direction, vec3(camera[0]));
+            camera = camera * Z(.036f * side * g.hitCue.flinch());
+        }
         // Use the strongest nearby pressure wave. Simultaneous kills give a
         // single kick with a damped return to aim.
         float kick = 0, age = 0;
@@ -310,7 +315,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         fov += 4.6f * kick;
         camera = camera * X(.033f * kick * sinf(46 * age)) * Z(.018f * kick * sinf(72 * age));
     }
-    if (rewindPhase >= 0 && !sky.smooth)
+    if (rewindPhase >= 0 && !sky.smooth())
         fov += 10 * sinf(3.14159265f * rewindPhase);
     vp = glm::perspective(glm::radians(fov), ratio, .055f, 610.f) * glm::transpose(camera) * T(-eye);
     glViewport(0, 0, w, h);
@@ -326,7 +331,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     glUniform3fv(glGetUniformLocation(prog, "camera"), 1, glm::value_ptr(eye));
     glUniform3fv(glGetUniformLocation(prog, "feet"), 1, glm::value_ptr(feet));
     glUniform1f(glGetUniformLocation(prog, "pixel"), h >= 970 ? 2 : 1);
-    glUniform1i(glGetUniformLocation(prog, "softSky"), sky.smooth);
+    glUniform1i(glGetUniformLocation(prog, "softSky"), sky.smooth());
     bindMaterials();
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, plate);

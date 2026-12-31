@@ -441,20 +441,16 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         const auto &c = g.run;
         int length = int(g.fleet.size()) - 1;
         float rush = max(sat(g.dashFX / .35f), g.ride >= 0 ? .75f : sat((g.speed - 17) / 12) * .5f);
-        if (rush > 0 || g.perfectFX > 0 || g.damage > .7f) {
+        if (rush > 0 || g.perfectFX > 0) {
             for (int j = 0; j < 60; j++) {
                 float a = j * 2.399963f, u = fmodf(j * .351f + g.time * (2 + j % 3), 1.f);
                 vec2 dir(cosf(a), sinf(a)), side(dir.y, -dir.x);
                 float r0 = min(cx / max(.001f, abs(dir.x)), 405 / max(.001f, abs(dir.y)));
-                float strength = max(rush, max(g.perfectFX * 1.6f, sat((g.damage - .7f) * 2.5f)));
+                float strength = max(rush, g.perfectFX * 1.6f);
                 vec2 b = vec2(cx, 405) + dir * r0 * (.76f + u * .36f);
                 vec2 v = dir * (strength * (28 + float(j % 6) * 12));
                 vec2 n = side * strength * (1.f + (j % 4));
-                quad(b, b + v + n, b + 1.6f * v, b + v - n,
-                     g.damage > .7f ? shadow
-                     : j % 3        ? white
-                                    : accent,
-                     .77f);
+                quad(b, b + v + n, b + 1.6f * v, b + v - n, j % 3 ? white : accent, .77f);
             }
         }
         rect(30, 26, 287, 51, black);
@@ -606,6 +602,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 call = "DECK LOCK   /   " + jump + " JUMP";
             else if (g.rescueFX > 0)
                 call = "RESCUE LINE";
+            else if (g.pitch < -1.02f && g.floor >= 0 && (c.loaded || g.summon > 0))
+                call = g.summon > 0 && g.summon < .18f ? jump + " NOW    /    ROCKET JUMP"
+                                                       : "ROCKET JUMP    /    " + key(Settings::Rocket) +
+                                                             " THEN " + jump + " AT THE SNAP";
             else if (g.last >= length - 1) {
                 call = g.floor == length ? "RUN INSIDE"
                        : c.beacon()      ? "BOARD THE BEACON TRANSPORT"
@@ -773,6 +773,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         else
             flightHUD(g, r);
     }
+    if (mode == Mode::Running && r.opening < 0 && g.hitCue.remaining > 0)
+        damageHUD(g, r);
     if (resetProgress > 0)
         resetMeter(r);
     if (!command.empty()) {

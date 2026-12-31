@@ -656,6 +656,11 @@ struct Suit {
             if (!third) {
                 origin += y * (.052f * g.weight - .051f * g.rush - .032f * g.tuck) +
                           f * (.032f * g.lean - .05f * g.rush);
+                if (g.hitCue.remaining > 0 && r.rewindPhase < 0) {
+                    const float deflect = g.hitCue.flinch() * (r.sky.smooth() ? .42f : 1.f);
+                    const float side = glm::dot(g.hitCue.direction, unit(vec3(rows[0])));
+                    origin -= (x * (.056f * side) + y * .081f + f * .037f) * deflect;
+                }
                 if (grab)
                     origin -= f * .104f + y * .04f;
             }

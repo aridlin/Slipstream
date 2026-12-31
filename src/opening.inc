@@ -103,7 +103,7 @@ struct Departure {
         fov += max(0.f, 1.5f - r.w / float(r.h)) * 20.f;
         r.eye = ship.pose.world(eye);
         orientation = mat4(ship.pose.rot) * mat4(glm::transpose(mat3(glm::lookAt(eye, focus, up)))) *
-                      Z(r.sky.smooth ? 0 : roll);
+                      Z(r.sky.smooth() ? 0 : roll);
     }
     void draw(Renderer &r) const {
         auto space = ship.pose.model();

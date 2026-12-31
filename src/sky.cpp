@@ -18,14 +18,13 @@ struct Random {
     }
 };
 
-// A panorama of three snow belts. Ridge and fracture maps share a horizontal
-// period. Each broad facet breaks into smaller valleys as it runs downhill.
+// Three independent, wraparound panoramas. Each ring stores premultiplied
+// brightness and coverage so the snow line filters cleanly against the sky.
+// The nearest shoulders drift faster than the peaks on the far horizon.
 GLuint makeMountains() {
-    constexpr int width = 8192, height = 576;
+    constexpr int width = 8192, height = 512, layers = 3, mask = width - 1;
     using Strip = std::array<float, width>;
-    // Coverage lets the low-contrast mode filter the skyline without a
-    // black fringe from empty sky texels. Standard mode reads rg as before.
-    std::vector<uint8_t> pixels(width * height * 3);
+    std::vector<uint8_t> pixels(width * height * layers * 2);
     Random rng{81451};
     auto ridge = [&](int size, float amplitude) {
         Strip strip{}, stops;
@@ -34,63 +33,95 @@ GLuint makeMountains() {
                 stops[i] = rng.next() - .5f;
             for (int i = 0; i < width; i++)
                 strip[i] +=
-                    std::lerp(stops[i / p], stops[((i + p) % width) / p], float(i % p) / p) * amplitude;
+                    std::lerp(stops[i / p], stops[((i + p) & mask) / p], float(i % p) / p) * amplitude;
             amplitude *= .54f;
         }
         return strip;
     };
-    for (int layer = 0; layer < 3; layer++) {
-        auto peak = ridge(256, 165.f);
-        auto fold = ridge(128, 70.f);
-        auto crag = ridge(32, 23.f);
-        for (int x = 0; x < width; x++) {
-            // Reserve open space behind the playable route. The two nearest
-            // summits frame the center in the initial forward-facing view.
-            float axis = float(std::min(x, width - x));
-            float a = std::clamp((axis - 220.f) / 620.f, 0.f, 1.f);
-            peak[x] = 354 - 69 * layer + (.49f + .65f * a) * peak[x] + a * 54;
-            if (layer == 1)
-                peak[x] += std::max(0.f, 140.f - std::abs(axis - (x < width / 2 ? 850.f : 676.f)) * .86f);
+    auto sat = [](float v) { return std::clamp(v, 0.f, 1.f); };
+    for (int layer = 0; layer < layers; ++layer) {
+        auto peak = ridge(512, 108.f + 15.f * layer);
+        auto fold = ridge(128, 74.f);
+        auto crag = ridge(32, 18.f);
+        Strip crests{};
+        // A saddle behind the route keeps distant aircraft legible. The
+        // skyline rises toward the sides, leaving breaks between massifs.
+        auto summit = [&](int center, float top, float left, float right) {
+            for (int x = 0; x < width; ++x) {
+                int dx = ((x - center + width / 2) & mask) - width / 2;
+                crests[x] = std::max(crests[x], top - std::abs(dx) * (dx < 0 ? left : right));
+            }
+        };
+        if (layer == 0) {
+            summit(-420, 366, .24f, .27f);
+            summit(596, 337, .32f, .16f);
+        } else if (layer == 1) {
+            summit(-871, 379, .46f, .40f);
+            summit(-772, 405, .49f, .53f);
+            summit(-622, 356, .62f, .40f);
+            summit(648, 345, .46f, .71f);
+            summit(778, 398, .47f, .67f);
+            summit(922, 354, .55f, .35f);
+        } else {
+            summit(-1105, 334, .31f, .40f);
+            summit(1134, 327, .43f, .24f);
         }
-        for (int x = 0; x < width; x++) {
+        for (int p = 1160; p < width - 1024; p += 450 + int(370 * rng.next())) {
+            float right = .23f + .45f * rng.next();
+            float left = .2f + .42f * rng.next();
+            summit(p, 317 - 39 * layer + 96 * rng.next(), left, right);
+        }
+        for (int x = 0; x < width; ++x) {
+            float axis = float(std::min(x, width - x));
+            float side = sat((axis - 170) / 640);
+            float slope = 308 - 64 * layer + side * 35 + (.44f + .52f * side) * peak[x];
+            peak[x] = std::max(slope, crests[x] + .24f * peak[x]) + .26f * fold[x] + .58f * crag[x];
+        }
+        for (int x = 0; x < width; ++x) {
             int top = std::min(height - 1, int(peak[x]));
-            for (int y = top; y >= 0; y--) {
-                int depth = top - y;
-                int u =
-                    (x + width + int(depth * .54f + crag[(y + x) % width] * .48f + fold[x] * depth * .002f)) %
-                    width;
-                int t = (x + width - int(depth * .78f + crag[(u + depth) % width])) % width;
-                float gradient = peak[(u + 11) % width] - peak[(u + width - 11) % width];
-                float face = gradient + .54f * (fold[t] - fold[u]);
-                float snowline = 34 + crag[t] + .39f * fold[u] + .35f * (top - 347);
-                bool light = face < 0;
-                bool snow = depth < snowline + (light ? 16.f : -15.f);
-                float tone;
-                if (snow)
-                    tone = light ? .98f : .84f;
-                else if (light)
-                    tone = gradient < -9 ? .9f : .81f;
-                else
-                    tone = gradient > 12 ? .60f : .73f;
-                tone -= layer * .08f;
-                // Low glacial haze dissolves the roots of each massif.
-                float fog = std::clamp((depth - 60.f) / 148.f, 0.f, 1.f);
-                tone = std::lerp(tone, .81f, fog * .9f);
-                auto idx = (y * width + x) * 3;
-                pixels[idx] = uint8_t(std::clamp(tone, .2f, 1.f) * 255.f);
-                pixels[idx + 1] = light ? 4 : 3;
-                pixels[idx + 2] = 255;
+            for (int y = top; y >= 0; --y) {
+                float depth = float(top - y);
+                // Trace the buttresses downhill from the crest, then cut
+                // across them with smaller, oppositely sloping ravines.
+                float bend = depth * (.51f + .0028f * fold[x]) + .38f * crag[(x + y) & mask];
+                int u = (x + int(bend)) & mask;
+                int v = (x - int(.74f * depth + crag[(u - y) & mask])) & mask;
+                float face = .42f * (peak[(u + 30) & mask] - peak[(u - 30) & mask]) +
+                             .91f * (peak[(u + 8) & mask] - peak[(u - 8) & mask]) +
+                             .24f * (fold[v] - fold[u]) + .7f * crag[v];
+                float snowline = 22 + .42f * (top - 286) + .48f * fold[u] + crag[v];
+                bool sunlit = face < 0;
+                bool snow = depth < snowline + (sunlit ? 21.f : -12.f);
+                float tone = snow     ? (sunlit ? .994f : .737f)
+                             : sunlit ? (face < -14 ? .824f : .733f)
+                                      : (face > 14 ? .348f : .515f);
+                // Broken ribs emerge through steep snowfields. A few thin
+                // snow chutes also run far down into the shaded rock.
+                float rib = .38f * (fold[(u - 12) & mask] - fold[(u + 15) & mask]) +
+                            1.65f * (crag[v] - crag[(v + 5) & mask]);
+                if (snow && depth > 7 && (sunlit ? rib > 12 : rib > 7))
+                    tone -= sunlit ? .117f : .171f;
+                else if (!snow && !sunlit && rib < -13)
+                    tone += .17f;
+                // Separate the ranges with sheets of luminous valley mist.
+                float fog = sat(std::max((depth - 43) / 160, (242.f - y) / 177.f));
+                float contrast = (.36f + .30f * layer) * (1.f - .92f * fog * fog * (3 - 2 * fog));
+                tone = std::lerp(.917f, tone, contrast);
+                auto idx = ((layer * height + y) * width + x) * 2;
+                pixels[idx] = uint8_t(sat(tone) * 255);
+                pixels[idx + 1] = 255;
             }
         }
     }
     GLuint result;
     glGenTextures(1, &result);
-    glBindTexture(GL_TEXTURE_2D, result);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, result);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RG8, width, height, layers, 0, GL_RG, GL_UNSIGNED_BYTE,
+                 pixels.data());
+    glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     return result;
 }
 
@@ -173,12 +204,13 @@ void main(){
 )GLSL";
 
 const char *frag = R"GLSL(#version 330 core
-uniform sampler2D plates,ridges;
+uniform sampler2D plates;
+uniform sampler2DArray ridges;
 uniform sampler3D cloudMap;
 uniform vec3 eye;
 uniform vec3 sun;
 uniform float pixel,drift;
-uniform bool softSky;
+uniform bool softSky,fullPrint;
 in vec3 ray;
 
 out vec4 color;
@@ -203,69 +235,113 @@ float dots(float coverage,float low,float high) {
 }
 
 void main(){
-    float gray;
     vec3 v=normalize(ray);
-    float y=v.y;
-    float disc=distance(v,sun);
+    float y=v.y,disc=distance(v,sun);
+    float angle=atan(v.x,-v.z)/6.283185307;
+    float gray;
     if(softSky){
         // No screen-space coverage patterns anywhere in this mode.
         gray=mix(.925,.76,smoothstep(.015,.72,y));
         float solar=mix(.49,.69,smoothstep(-.17,.02,y-sun.y));
         gray=mix(solar,gray,smoothstep(.156,.160,disc));
     }else{
-        gray=dots(.56*smoothstep(.06,.68,y),.51,.95);
-        if(disc<.158)
-            gray=press(.61-.45*(1.-smoothstep(-.17,.02,y-sun.y)),1);
-    }
-    // Slight forward drift shifts the distant skyline outwards. A second,
-    // faster depth layer comes from the turbulent cloud volume.
-    float angle=atan(v.x,-v.z)/6.283185307+drift*v.x;
-    float h=(y+.34)*2.26;
-    if(h<1.){
-        if(softSky){
-            vec3 g=textureLod(ridges,vec2(angle,h),1.65).rgb;
-            float rock=.36+.51*g.r/max(g.b,.001);
-            gray=mix(gray,rock,g.b);
-        }else{
-            vec2 g=texture(ridges,vec2(angle,h)).rg;
-            if(g.r>.01)gray=press(g.r,int(g.g*255.+.5));
+        // A pale, unprinted sky leaves the press pattern concentrated on
+        // the disc. Use the same horizontal ink plate as the aircraft.
+        gray=fullPrint?dots(.56*smoothstep(.06,.68,y),.51,.95):
+            mix(.948,.695,smoothstep(-.02,.76,y));
+        if(!fullPrint)gray=mix(gray,1.,.62*exp(-13.*abs(disc-.16)));
+        if(disc<.158){
+            float shade=mix(.18,.66,smoothstep(-.16,.135,y-sun.y));
+            gray=press(shade,1);
+        }
+        // Thin high cirrus cross the face of the sun independently of
+        // the much faster deck of clouds under the player's feet.
+        if(!fullPrint&&y>.012&&y<.56){
+            vec2 uv=vec2(angle+.000006*eye.z,y*1.63+.061*v.x);
+            float veil=textureLod(cloudMap,vec3(uv,.48),0.).r;
+            veil*=textureLod(cloudMap,vec3(uv*2.+.325,.53),0.).r;
+            float amount=veil*smoothstep(.012,.14,y)*(1.-smoothstep(.31,.56,y));
+            gray=mix(gray,.985,amount*.41);
         }
     }
-    if(softSky)
-        gray=mix(gray,.72-.14*smoothstep(.33,.90,-y),smoothstep(.24,.35,-y));
-    else if(y<-.33)gray=press(.70-.21*smoothstep(.33,.90,-y),1);
+
+    // Mip level comes from the projected ray footprint, avoiding a seam
+    // where the azimuth wraps from +pi to -pi.
+    float footprint=max(length(dFdx(v)),length(dFdy(v)));
+    float lod=log2(max(.001,footprint*1140.))+(softSky?.96:-.38);
+    float h=(y+.40)*1.5;
+    if(h<1.){
+        for(int i=0;i<3;i++){
+            float stride=i==0?.23:i==1?.72:1.55;
+            float pan=angle+drift*v.x*stride;
+            vec2 rock=textureLod(ridges,vec3(pan,h,float(i)),lod).rg;
+            if(rock.g<=.001)continue;
+            float value=rock.r/rock.g;
+            if(softSky)value=mix(.824,value,.57);
+            else{
+                // Short pen strokes sit on the shaded rock alone. Keep
+                // the snow and the gaps between ranges clean and bright.
+                float ink=press(value,value>.72?4:3);
+                float hatch=fullPrint?1.:.37*(1.-smoothstep(.59,.87,value));
+                value=mix(value,ink,hatch);
+            }
+            gray=mix(gray,value,rock.g);
+        }
+    }
+    if(fullPrint){
+        if(y<-.33)gray=press(.70-.21*smoothstep(.33,.90,-y),1);
+    }else{
+        float lower=softSky?.72-.14*smoothstep(.33,.90,-y):
+                            .68-.21*smoothstep(.25,.94,-y);
+        gray=mix(gray,lower,smoothstep(.22,.40,-y));
+    }
     // Integrate light through a fixed layer below the aircraft. Progress
     // through a stable world volume creates parallax at every view angle.
     float down=-v.y;
     float top=32.+eye.y;
     if(down>.035){
+        // A deeper sheet of stratus is visible through holes in the
+        // nearer deck. Its slower motion makes the height legible in a dive.
+        if(!softSky&&!fullPrint&&down>.20){
+            vec2 ground=eye.xz+v.xz*((top+152.)/down);
+            vec2 bank=textureLod(cloudMap,vec3(ground/860.,.505),0.).rg;
+            float cover=textureLod(cloudMap,vec3(ground.yx/367.,.44),0.).r;
+            gray=mix(gray,.52+.32*bank.g,(.55*bank.r+.19*cover)*smoothstep(.20,.60,down));
+        }
         float trans=1.,lum=0.;
-        // In the smooth mode, take half-steps to suppress grazing-angle
-        // bands that the screen-tone pattern would otherwise mask.
-        int steps=softSky?64:32;
+        // The unprinted modes use smaller steps to avoid horizontal
+        // bands at grazing angles. Correct opacity for the sample count.
+        int steps=fullPrint?32:(softSky||down<.21)?64:48;
         float stepSize=1./float(steps);
         for(int i=0;i<steps;i++){
-            float h=(float(i)+.5)*stepSize;
-            float t=(top+h*52.)/down;
+            float depth=(float(i)+.5)*stepSize;
+            float t=(top+depth*52.)/down;
             if(t>620.||trans<.025)break;
             vec2 pos=eye.xz+v.xz*t;
             pos.x+=22.*sin(pos.y*.0082);
-            vec2 cell=textureLod(cloudMap,vec3(pos/480.,h),0.).rg;
-            float wisps=textureLod(cloudMap,vec3(pos.yx/87.,.61+.28*h),0.).r;
+            vec2 cell=textureLod(cloudMap,vec3(pos/480.,depth),0.).rg;
+            float wisps=textureLod(cloudMap,vec3(pos.yx/87.,.61+.28*depth),0.).r;
             float a=clamp(cell.r*(.82+.58*wisps)-.023,0.,1.)*(1.-smoothstep(325.,620.,t))*.49;
-            if(softSky)a=1.-sqrt(1.-a);
-            lum+=a*trans*cell.g;
+            if(steps==64)a=1.-sqrt(1.-a);
+            else if(!fullPrint)a=(2./3.)*a/(1.-.20*a);
+            float light=cell.g;
+            if(!fullPrint&&!softSky)light+=.106*(wisps-.42)*smoothstep(.15,.55,down);
+            lum+=a*trans*light;
             trans*=1.-a;
         }
         if(trans<.96){
             float value=mix(lum/(1.-trans),.89,1.-smoothstep(.09,.28,down));
             float coverage=smoothstep(.11,.40,1.-trans);
-            if(softSky){
+            if(fullPrint){
+                float cloud=value>.598?dots(clamp((.977-value)*2.44,0.,1.),.60,.99):press(value,1);
+                gray=mix(gray,cloud,dots(coverage,1.,0.));
+            }else if(softSky){
                 float cloud=mix(.54,.945,smoothstep(.37,.99,value));
                 gray=mix(gray,cloud,coverage);
             }else{
-                float cloud=value>.598?dots(clamp((.977-value)*2.44,0.,1.),.60,.99):press(value,1);
-                gray=mix(gray,cloud,dots(coverage,1.,0.));
+                float cloud=mix(.425,.993,smoothstep(.36,1.,value));
+                float edge=smoothstep(.035,.72,1.-trans);
+                gray=mix(gray,cloud,edge);
             }
         }
     }
@@ -310,6 +386,7 @@ void Sky::init() {
     glUniform1i(glGetUniformLocation(shader, "cloudMap"), 2);
     glActiveTexture(GL_TEXTURE0);
     mountains = makeMountains();
+    glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
     clouds = makeClouds();
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindTexture(GL_TEXTURE_3D, 0);
@@ -329,16 +406,15 @@ void Sky::draw(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition,
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_3D, clouds);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, mountains);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, mountains);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, atlas);
     auto loc = [&](const char *n) { return glGetUniformLocation(shader, n); };
     glUniformMatrix4fv(loc("unproject"), 1, GL_FALSE, glm::value_ptr(unproject));
     glm::vec3 dir = glm::normalize(menu ? glm::vec3(.49f, .156f, -1.f) : glm::vec3(.39f, .125f, -1.f));
     glUniform3fv(loc("sun"), 1, glm::value_ptr(dir));
-    glUniform1i(loc("softSky"), smooth);
+    glUniform1i(loc("softSky"), smooth());
+    glUniform1i(loc("fullPrint"), mode == Halftone);
     glUniform1f(loc("pixel"), float(std::max(1, std::min(w / 1320, h / 890) + 1)));
     glUniform1f(loc("drift"), .012f * std::sin(travel * .0016f));
     glUniform3f(loc("eye"), cameraPosition.x, 24.f * std::tanh(cameraPosition.y / 24.f), -travel);
@@ -349,7 +425,7 @@ void Sky::draw(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition,
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_3D, 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, 0);
     glDepthMask(GL_TRUE);

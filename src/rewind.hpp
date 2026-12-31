@@ -7,6 +7,7 @@ struct Rewind {
     static constexpr int hz = 72, capacity = hz * 6;
     std::vector<Game> ring = std::vector<Game>(capacity);
     Game lastSafe;
+    HurtCue fatal;
     int head = 0, count = 0, skip = 0, target = 0, remaining = 0;
     float phase = 0, seconds = 0;
     bool active = false, fallback = false;
@@ -45,6 +46,7 @@ struct Rewind {
         count = min(capacity, count + 1);
     }
     void start(Game &g) {
+        fatal = g.run.hearts ? HurtCue{} : g.hitCue;
         remaining = g.run.lives - 1;
         active = true;
         phase = 0;
@@ -70,9 +72,14 @@ struct Rewind {
         phase = min(1.f, phase + dt / (.87f + .22f * min(4.f, seconds)));
         int back = int(ease(phase) * target + .5f);
         g = ago(back);
+        // Keep the cause of this rewind on screen, never a prior impact
+        // pulled out of history. Falling off with health left has no cue.
+        fatal.remaining = max(0.f, fatal.remaining - dt);
+        g.hitCue = fatal;
         if (phase >= 1) {
             if (fallback)
                 g = lastSafe;
+            g.hitCue = {};
             g.damage = max(g.damage, .55f);
             g.flags = 0;
             // Do not play snapshots from a discarded timeline on a second fall.

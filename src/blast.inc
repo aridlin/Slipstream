@@ -5,6 +5,7 @@ struct HeavyBlast {
     Renderer &r;
     vec3 centre;
     float age, size, seed;
+    bool launch;
     static constexpr float tau = 6.283185307f;
     Vertex point(vec3 q, float tone) const { return {centre + q * size, {0, 0, 1}, {tone, 3, 0}}; }
     void face(Vertex a, Vertex b, Vertex c) const {
@@ -58,22 +59,31 @@ struct HeavyBlast {
         float fade = 1 - sat(age / .35f);
         if (!fade)
             return;
-        float radius = .65f + 7.65f * (1 - fade * fade);
-        for (int k = 0; k < 2; k++) {
-            mat3 tilt = mat3(Y(seed * .25f) * X(k ? 1.18f : .21f) * Z(k ? .26f : -.13f));
+        for (int k = 0; k < (launch ? 3 : 2); k++) {
+            // Keep the flame small at the boots, but let the pressure ring
+            // race across the entire deck as the runner clears it.
+            const bool deck = k == 2;
+            const float visibility = deck ? 1 - ease((age - .085f) / .145f) : fade;
+            if (!visibility)
+                continue;
+            const float radius = deck ? (.32f + 3.8f * (1 - expf(-8.f * age))) / size
+                                      : .65f + 7.65f * (1 - fade * fade);
+            const float width = deck ? visibility * .46f / size : fade;
+            mat3 tilt = deck ? mat3(1.f)
+                             : mat3(Y(seed * .25f) * X(k ? 1.18f : .21f) * Z(k ? .26f : -.13f));
             for (int i = 0; i < 80; i++) {
-                if ((i * 3 + k * 13) % 31 < int(10 * (1 - fade)))
+                if ((i * 3 + k * 13) % 31 < int(10 * (1 - visibility)))
                     continue;
                 auto radial = [&](int j) {
                     float a = tau * j / 80;
                     return tilt * vec3(cosf(a), 0, sinf(a));
                 };
                 vec3 a = radial(i), b = radial(i + 1);
-                float thick = (.17f + .13f * sinf(.61f * i + age * 8)) * fade;
+                float thick = (.17f + .13f * sinf(.61f * i + age * 8)) * width;
                 strip(point(a * (radius - thick), 2), point(b * (radius - thick), 2), point(b * radius, 3),
                       point(a * radius, 3));
-                strip(point(a * radius, 3), point(b * radius, 3), point(b * (radius + .083f * fade), 3),
-                      point(a * (radius + .083f * fade), 3));
+                strip(point(a * radius, 3), point(b * radius, 3), point(b * (radius + .083f * width), 3),
+                      point(a * (radius + .083f * width), 3));
             }
         }
     }
@@ -168,6 +178,8 @@ void drawBlast(Renderer &r, const Game &g) {
         // A rocket jump may begin within a metre of the eye. Keep the
         // hot centre below the player and leave space to see the landing.
         float scale = min(sqrtf(b.scale / 1.65f), distance * .094f);
-        HeavyBlast{r, b.p, b.age, scale, i * 1.57f}.draw();
+        const bool launch = g.takeoffFX > 0 && g.blastFX > 0 && g.floor < 0 &&
+                            b.p == g.blastPoint && distance < 15.f;
+        HeavyBlast{r, b.p, b.age, scale, i * 1.57f, launch}.draw();
     }
 }

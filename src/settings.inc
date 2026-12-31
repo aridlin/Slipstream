@@ -28,7 +28,9 @@ void loadTheme() {
     std::ifstream file(themePath);
     std::string name, rgb, sky;
     file >> name >> rgb >> sky;
-    world.sky.smooth = sky == "SMOOTH";
+    // Legacy profiles wrote HALFTONE on every settings save, even when
+    // nobody picked a sky. PRINT records an explicit choice in this version.
+    world.sky.mode = sky == "SMOOTH" ? Sky::Smooth : sky == "PRINT" ? Sky::Halftone : Sky::Horizon;
     size_t index = 0;
     for (size_t i = 0; i < std::size(themes); ++i)
         if (name == themes[i].name)
@@ -48,7 +50,9 @@ void saveTheme() {
     char rgb[8];
     std::snprintf(rgb, sizeof rgb, "%06X", world.theme().accent);
     std::ofstream out(tmp);
-    out << world.theme().name << ' ' << rgb << (world.sky.smooth ? " SMOOTH\n" : " HALFTONE\n");
+    constexpr const char *skyModes[] = {"HORIZON", "SMOOTH", "PRINT"};
+    static_assert(std::size(skyModes) == Sky::ModeCount);
+    out << world.theme().name << ' ' << rgb << ' ' << skyModes[world.sky.mode] << '\n';
     hud.settings.write(out);
     out.close();
     if (!out || std::rename(tmp.c_str(), themePath.c_str()) != 0)
@@ -140,7 +144,7 @@ bool settingsKey(SDL_Keycode k) {
         return true;
     }
     if (k == SDLK_F2) {
-        world.sky.smooth = !world.sky.smooth;
+        world.sky.cycle();
         saveTheme();
         return true;
     }
@@ -229,9 +233,15 @@ void verifySettings() {
     };
     auto &s = hud.settings;
     keydown(SDLK_F1);
-    require(s.open && mode == Mode::Menu);
+    require(s.open && mode == Mode::Menu && world.sky.mode == Sky::Horizon);
+    s.pointer(world, 1440, 537, 224, true);
+    require(world.sky.mode == Sky::Halftone);
+    s.pointer(world, 1440, 358, 224, true);
+    require(world.sky.smooth());
+    s.pointer(world, 1440, 179, 224, true);
+    require(world.sky.mode == Sky::Horizon);
     keydown(SDLK_F2);
-    require(world.sky.smooth);
+    require(world.sky.smooth());
     s.pointer(world, 1440, 320, 630, true);
     s.pointer(world, 1440, 330, 450, true);
     require(world.customActive && s.dragging == Settings::Shade);
@@ -328,16 +338,28 @@ void verifySettings() {
     keydown(SDLK_ESCAPE);
     require(!s.open && mode == Mode::Menu && running);
     world.setTheme(0);
-    world.sky.smooth = false;
+    world.sky.mode = Sky::Horizon;
     loadTheme();
-    require(world.customActive && world.theme().accent == 0xdb267d && world.sky.smooth);
+    require(world.customActive && world.theme().accent == 0xdb267d && world.sky.smooth());
     frame("work/smooth-sky.png");
     require(s.paste(world, "#000000") && world.theme().accent == 0);
     require(s.paste(world, "#FFFFFF") && world.theme().accent == 0xffffff);
     require(!s.paste(world, "XXXXXX"));
     keydown(SDLK_t);
-    require(!world.customActive && world.themeIndex == 0 && world.sky.smooth);
+    require(!world.customActive && world.themeIndex == 0 && world.sky.smooth());
     keydown(SDLK_F2);
     loadTheme();
-    require(!world.sky.smooth && world.themeIndex == 0);
+    require(world.sky.mode == Sky::Halftone && world.themeIndex == 0);
+    frame("work/print-sky.png");
+    keydown(SDLK_F2);
+    loadTheme();
+    require(world.sky.mode == Sky::Horizon);
+    frame("work/horizon-sky.png");
+    for (auto legacy : {"HALFTONE", "SMOOTH"}) {
+        std::ofstream(themePath) << world.theme().name << " 000000 " << legacy << '\n';
+        loadTheme();
+        require(world.sky.mode == (std::string(legacy) == "SMOOTH" ? Sky::Smooth : Sky::Horizon));
+    }
+    world.sky.mode = Sky::Horizon;
+    saveTheme();
 }

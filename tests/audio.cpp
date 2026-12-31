@@ -5,7 +5,70 @@
 #include <cstdio>
 
 struct AudioTest {
+    static void impacts() {
+        // Use the packed sounds and the real callback, independent of SDL devices.
+        auto render = [](int lost, bool armor, float side, int flags, bool mute = false) {
+            Sound::Mixer m;
+            Game g;
+            g.flags = flags;
+            g.hitCue.direction = {side, 0, 0};
+            g.hitCue.lost = lost;
+            g.hitCue.armor = armor;
+            m.enabled = m.inGame = true;
+            m.master = .83f;
+            if (mute)
+                m.effectLevel = m.effectTarget = 0;
+            m.damage.start(g);
+            if (flags & Detonation)
+                m.detonate();
+            std::vector<float> result(rate);
+            // The visual cue persists, but later contacts must not restart these sounds.
+            m.render(result.data(), rate / 10);
+            g.flags = Contact;
+            m.damage.start(g);
+            m.render(result.data() + 2 * (rate / 10), rate / 2 - rate / 10);
+            return result;
+        };
+        auto energy = [](const auto &clip, int begin, int end, int channel) {
+            double s = 0;
+            for (int i = begin * 48; i < end * 48; ++i) {
+                float v = clip[2 * i + channel];
+                s += v * v;
+            }
+            return sqrt(s / ((end - begin) * 48));
+        };
+        double tails[3]{};
+        for (int cue : {0, 1, 2}) {
+            auto right = render(cue, !cue, 1, Impact), left = render(cue, !cue, -1, Impact);
+            auto burst = render(cue, !cue, 1, Impact | Detonation | Blast);
+            double peak = 0, underBlast = 0;
+            for (size_t i = 0; i < right.size(); ++i) {
+                assert(std::isfinite(right[i]) && std::isfinite(burst[i]));
+                peak = std::max(peak, std::abs(double(right[i])));
+                underBlast = std::max(underBlast, std::abs(double(burst[i])));
+            }
+            tails[cue] = energy(right, 190, 290, 1);
+            assert(peak < .93 && underBlast < .95);
+            std::printf("Damage %d RMS R/L %.4f/%.4f, late %.4f, peak %.3f, with blast %.3f\n", cue,
+                        energy(right, 0, 120, 1), energy(right, 0, 120, 0), tails[cue], peak, underBlast);
+            assert(energy(right, 0, 15, 1) > .05);
+            assert(energy(right, 0, 50, 1) > 1.5 * energy(right, 0, 50, 0));
+            assert(energy(left, 0, 50, 0) > 1.5 * energy(left, 0, 50, 1));
+            assert(energy(burst, 0, 50, 1) > 1.4 * energy(burst, 0, 50, 0));
+            assert(energy(right, 481, 500, 0) == 0);
+        }
+        // Shattering armour dissipates first, heavy damage has a second thump.
+        assert(tails[0] < tails[1] * .45 && tails[2] > tails[1] * 1.12);
+        for (float v : render(0, false, 1, Impact))
+            assert(v == 0);
+        for (float v : render(1, false, 1, Contact | Foot))
+            assert(v == 0);
+        for (float v : render(1, false, 1, Impact, true))
+            assert(v == 0);
+    }
+
     static void run(std::FILE *out) {
+        impacts();
         std::vector<std::vector<float>> clips;
         for (int kind = Hornet; kind <= Gunship; ++kind) {
             Game game;

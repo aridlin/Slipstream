@@ -49,12 +49,14 @@ Press **A** at a shop or supply stop to open the **BKO Bank Olski** ATM. Deposit
 
 The first two flights are clear. From flight 3, listen for a quadcopter climbing from the clouds, a propeller-driven Kite on the horizon, or the twin buzz of a Brood descending to release its two drones. A fighter pass signals missile separation. The direction and distance of each sound follow the aircraft.
 
+When you take a hit, the crescent around your crosshair points towards the attacker. A broken heart shows how much health you lost. Two thumps mean two hearts. A metallic crack and a split shield mean a plate took the hit and your health is intact.
+
 - Armoured Kites take eight rivets. Gunships take sixteen and fire repeated bursts after a short tracking period. Changing direction during a burst or sliding under the gunner’s aim helps. An EMP interrupts heavy targets.
 
 - Drones can break a light frame under you. Flying wings, tiltrotors, air taxis and helicopter cargo are vulnerable.
 - A missile keeps turning back after a miss. It costs two hearts and can destroy any occupied crossing platform. The extraction aircraft stays intact. If the deck breaks, there’s a short window to jump clear.
 - Jump above a close-passing Kite or missile and hold **E** to ride it to the next deck. Press **Space** to launch early. Boarding charges a spare burst.
-- **F** calls the RPG through a portal. Aim as it snaps into your left hand. Press F again for an airburst. A close hit destroys even a fresh gunship. A deck shot can rocket-jump you and destroy your own aircraft in the same blast. The launcher automatically consumes **three scrap** for the next round.
+- **F** calls the RPG through a portal. Aim as it snaps into your left hand. Press F again for an airburst. A close hit destroys even a fresh gunship. For a **rocket jump**, aim at your boots, press **F**, then tap **Space** as the launcher snaps into your hand. Jumping just before the shot gives the most height. Angle the shot to push yourself the other way. You keep your running or sliding speed and can air burst at the top. The blast can destroy your aircraft. The launcher automatically consumes **three scrap** for the next round.
 - Jump toward a falling part and hold **right mouse** to grab it. A small drone yields one scrap and a larger wreck yields two. Gunships yield three. Catch a live FPV and press **left mouse** to tear it apart for three scrap. You can also hang beneath passing Kites and missiles. Scrap is separate from the shop wallet.
 - Your standard riveter is automatic. The scattergun can clear multiple close targets and the rail lance pierces a line. Each new purchase replaces the equipped weapon.
 
@@ -62,7 +64,7 @@ The first two flights are clear. From flight 3, listen for a quadcopter climbing
 
 ## Settings and accessibility
 
-Open **Settings** from the main menu or pause screen, or press **F1**. Choose **Smooth** for the grayscale sky without halftone dots. **F2** switches sky modes in flight. Smooth mode also removes the rewind streaks and field-of-view effect. Pick a custom accent with the colour field or enter a six-digit hex value. Controls supports key or mouse remapping for 21 actions and separate look sensitivity. Audio has master, effects and music levels.
+Open **Settings** from the main menu or pause screen, or press **F1**. The default **Horizon** sky pairs smooth clouds with a dithered sun and distant ridges. **Smooth** removes sky patterns, reduces the hit reaction and removes the rewind streaks and field-of-view effect. **Halftone** restores the printed clouds. Press **F2** to cycle through the three skies in flight. Pick a custom accent with the colour field or enter a six-digit hex value. Controls supports key or mouse remapping for 21 actions and separate look sensitivity. Audio has master, effects and music levels.
 
 **Settings → Data** offers optional stage summaries and a separate choice to link runs with a random local identifier. Both start off. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
 
@@ -92,7 +94,7 @@ Choose **Theme** on the main menu or pause screen, or press **T** at any time to
 | N in the menu | Pick a new seed |
 | Enter, C | Continue a saved run when available |
 | J | Start a new run over the current save |
-| F1, F2 | Settings, toggle smooth sky |
+| F1, F2 | Settings, cycle sky modes |
 | T | Cycle the colour theme |
 | B, M, F11 | Toggle music, all audio, fullscreen |
 
@@ -132,7 +134,7 @@ make -j4
 
 For a user-local application menu entry and icon, run `make install PREFIX="$HOME/.local"` after building.
 
-The tests use SDL’s offscreen video driver with an OpenGL context and dummy audio. Run `make test` to check moving-deck contact, shallow and deep catches, weapon and boarding behavior, score playback, seeded navigation, a thirty-stage replay on all three difficulties, the opening scene, stereo flybys, beacon restores, shop transitions, settings, cable matching, rewind, banking, PLIK and profile reload. Test data and captures go to `work/`.
+The tests use SDL’s offscreen video driver with an OpenGL context and dummy audio. Run `make test` to check moving-deck contact, shallow and deep catches, rocket jump timing, damage direction, armour, weapon and boarding behavior, score playback, seeded navigation, a thirty-stage replay on all three difficulties, the opening scene, stereo flybys, beacon restores, shop transitions, settings, cable matching, rewind, banking, PLIK and profile reload. Test data and captures go to `work/`.
 
 ```sh
 work/pilot 1 100

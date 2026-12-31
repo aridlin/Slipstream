@@ -14,7 +14,7 @@ struct Missile {
 std::array<Wreckage, 12> parts{};
 int nextPart = 0;
 Missile rocket{};
-float blastFX = 0;
+float blastFX = 0, rocketJumpWindow = 0;
 vec3 blastPoint{}, rocketHeading{}, grabPoint{}, lootPoint{}, tether{};
 static constexpr float summonTime = .42f;
 float summon = 0;

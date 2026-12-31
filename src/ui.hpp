@@ -41,6 +41,8 @@ struct HUD {
     Settings settings;
     Wiring wires;
     void flightHUD(Game &g, Renderer &r);
+    void damageHUD(const Game &, const Renderer &);
+    void vitals(const Game &, const Theme &);
     void gripHUD(Game &g, Renderer &r);
     bool contracts = false;
     float resetProgress = 0;

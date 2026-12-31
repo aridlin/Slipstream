@@ -89,7 +89,7 @@ int percent(float level) {
     return int(level * 100.f + .5f);
 }
 Hit skyChoice(int i) {
-    return {i * 268.f, 202, 260, 48};
+    return {i * 179.f, 202, 170, 40};
 }
 Hit preset(int i) {
     return {i * 107.f, 352, 100, 40};
@@ -356,9 +356,9 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
         } else {
             if (field.has(x, y))
                 editing = true;
-            for (int i : {0, 1})
+            for (int i = 0; i < Sky::ModeCount; ++i)
                 if (skyChoice(i).has(x, y))
-                    r.sky.smooth = i == 1;
+                    r.sky.mode = Sky::Mode(i);
             for (int i = 0; i < int(std::size(themes)); ++i)
                 if (preset(i).has(x, y)) {
                     r.setTheme(i);
@@ -540,17 +540,23 @@ void Settings::draw(HUD &ui, Renderer &r) {
     ui.text(x + span - 118, 183, "[F2]  CYCLE", 17, p.ink);
 
     // Keep active choices unambiguous in every hue, including black and white.
-    for (int i : {0, 1}) {
+    constexpr const char *names[] = {"HORIZON", "SMOOTH", "HALFTONE"};
+    constexpr const char *details[] = {"Smooth clouds with a printed sun and mountains",
+                                       "No sky patterns and less camera movement",
+                                       "Print texture across the whole sky"};
+    static_assert(std::size(names) == Sky::ModeCount && std::size(details) == Sky::ModeCount);
+    for (int i = 0; i < Sky::ModeCount; ++i) {
         auto b = skyChoice(i);
-        bool active = r.sky.smooth == (i == 1);
+        bool active = r.sky.mode == i;
         frame(b, active ? p.ink : over(b) ? p.disabled : p.paper, p.ink);
-        ui.center(x + b.x + b.w * .5f, b.y + 30, i ? "SMOOTH" : "HALFTONE", 19, active ? p.paper : p.ink);
+        ui.center(x + b.x + b.w * .5f, b.y + 26, names[i], 17, active ? p.paper : p.ink);
         if (active) {
-            vec2 tip{x + b.x + 30, b.y + 29};
-            ui.line(tip + vec2(-7, -7), tip + vec2(1, 1), 3, legibleAccent(p));
-            ui.line(tip, tip + vec2(13, -14), 3, legibleAccent(p));
+            vec2 tip{x + b.x + 19, b.y + 25};
+            ui.line(tip + vec2(-6, -6), tip + vec2(1, 1), 3, legibleAccent(p));
+            ui.line(tip, tip + vec2(12, -13), 3, legibleAccent(p));
         }
     }
+    ui.center(x + span * .5f, 265, details[r.sky.mode], 15, p.ink);
     ui.rect(x, 275, span, 2, p.ink);
     ui.text(x, 320, "ACCENT", 34, p.ink, true);
     frame(field, p.paper, p.ink, editing ? 4 : 2);

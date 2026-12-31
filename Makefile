@@ -18,7 +18,7 @@ work/obj/render.o: assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/runner.o: assets/runner.bin
 work/obj/combat.o: src/pursuit.inc
 work/obj/flight.o: src/panel.inc src/climbing.inc
-work/obj/main.o: src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/atmtest.inc assets/Slipstream.png
+work/obj/main.o: src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
 work/obj/threats.o: src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
@@ -62,6 +62,7 @@ test: outputs/Slipstream work/check work/pilot work/score work/sfx work/campaign
 	outputs/Slipstream --verify runner
 	outputs/Slipstream --verify checkpoint
 	outputs/Slipstream --verify rewind
+	outputs/Slipstream --verify damage
 	outputs/Slipstream --verify atm
 	outputs/Slipstream --verify opening
 

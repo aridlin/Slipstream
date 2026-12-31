@@ -120,12 +120,29 @@ struct Enemy {
     }
     bool mountable() const { return kind == Kite || kind == Dart; }
     float remaining() const { return duration - age; }
-    const char *name() const {
+    const char *name() const { return nameOf(kind); }
+    static const char *nameOf(int kind) {
         return kind == Gunship    ? "GUNSHIP"
                : kind == Kite     ? "KITE"
                : kind == Dart     ? "MISSILE"
                : kind == Splitter ? "BROOD"
                                   : "FPV";
+    }
+};
+// Damage immunity is also granted on a safe recovery. This cue is created
+// only by an accepted hit and survives removal of the attacker.
+struct HurtCue {
+    static constexpr float duration = .98f;
+    float remaining = 0;
+    vec3 direction{};
+    int source = -1, lost = 0;
+    bool armor = false;
+    float age() const { return duration - remaining; }
+    float flinch() const {
+        float t = age();
+        float kick = ease(t / .042f) * (1 - ease((t - .042f) / .16f));
+        float settle = ease((t - .13f) / .09f) * (1 - ease((t - .22f) / .16f));
+        return (kick - .17f * settle) * (armor ? .56f : lost == 2 ? 1.3f : 1.f);
     }
 };
 struct Debris {
@@ -184,7 +201,8 @@ struct Game {
     void rideOn(int index);
     void rideTick(Input i);
     void strike(Enemy &e);
-    void hitRunner(int amount);
+    HurtCue hitCue;
+    void hitRunner(const Enemy &attacker);
     void gunshipTick(Enemy &e);
     void missileApproach(Enemy &e);
     void approach(Enemy &e);

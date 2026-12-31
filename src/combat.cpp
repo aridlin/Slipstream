@@ -202,7 +202,13 @@ bool blastTouches(const Craft &d, vec3 at) {
 } // namespace
 
 void Game::detonate() {
+    // The impact can destroy the supporting deck and eject a hanging player.
+    // Remember how we approached before wreckCraft changes those states.
+    const int deck = floor;
+    const bool freeToJump = ride < 0 && mantle < 0;
+    const bool rising = deck < 0 && velocity.y > 0;
     rocket.active = false;
+    rocketJumpWindow = 0;
     blastFX = .32f;
     blastPoint = rocket.pos;
     explode(rocket.pos, 1.65f);
@@ -216,18 +222,30 @@ void Game::detonate() {
         if (d.wreck < 0 && d.style != 5 && blastTouches(d, rocket.pos))
             wreckCraft(i);
     }
-    // Firing into the deck converts a round into a high jump. A lateral
-    // blast adds to the current run rather than cancelling forward speed.
+    // A close impact at the boots launches vertically. Offset the shot to
+    // steer away from the blast, keeping the run or slide already in progress.
     vec3 delta = p - rocket.pos;
-    float push = 1.f - glm::length(delta) / 5.3f;
-    if (push <= 0 || delta.y < -.35f || ride >= 0 || mantle >= 0)
+    const float power = 1.f - ease((glm::length(delta) - .55f) / 4.75f);
+    if (!freeToJump || delta.y < -.35f || power < .08f)
         return;
-    float force = min(1.f, push * 1.35f);
+    if (deck >= 0) {
+        const auto &d = fleet[deck];
+        carry = (time > 0 ? (p - d.old.world(d.pose.local(p))) / timestep : d.pose.v) - wind;
+        if (power > .70f)
+            rocketJumpWindow = .083f * power;
+    }
     delta.y = 0;
-    velocity += delta * (force * 7.f / max(1.f, glm::length(delta)));
-    velocity.y = max(velocity.y, 8.9f + 5.6f * force);
-    hang = buffer = 0;
+    const float offset = glm::length(delta);
+    if (offset > .30f)
+        velocity += delta * (10.6f * power * ease((offset - .30f) / .95f) / offset);
+    // Launching as a jump leaves the deck adds its rising impulse. An early
+    // jump at the beginning of the draw will already be near its apex.
+    const float boost = rising ? min(7.5f, velocity.y + 1.4f) * ease(takeoffFX / .045f) : 0;
+    velocity.y = max(velocity.y, 14.8f * sqrtf(power) + boost * power);
+    speed = glm::length(vec2(velocity.x, velocity.z));
+    hang = buffer = slideTime = 0;
     floor = -1;
+    grace = max(grace, .12f);
     gliding = diving = false;
     charged = true;
     dashFX = .28f;
@@ -236,12 +254,25 @@ void Game::detonate() {
 }
 void Game::missileTick(Input i) {
     constexpr float dt = timestep;
+    // A press just after impact can still catch the pressure front once.
+    // Finish this grace period before Jump Jets can take a second press.
+    if (rocketJumpWindow > 0) {
+        if (floor >= 0 || mantle >= 0 || ride >= 0 || velocity.y <= 0)
+            rocketJumpWindow = 0;
+        else if (i.jump) {
+            velocity.y += 6.f * ease(rocketJumpWindow / .065f);
+            buffer = rocketJumpWindow = 0;
+            flags |= Boost;
+        } else
+            rocketJumpWindow = max(0.f, rocketJumpWindow - dt);
+    }
     rocketFX = max(0.f, rocketFX - dt);
     if (blastFX > 0) {
         blastFX = max(0.f, blastFX - dt);
         blastPoint += wind * dt;
     }
     if (i.rocket && rocket.active) {
+        rocket.pos += wind * dt;
         detonate();
         return;
     }
@@ -268,12 +299,17 @@ void Game::missileTick(Input i) {
         flags |= Fire | Burst;
         vec3 eye = p + vec3(0, eyeHeight(), 0);
         const auto axes = mat3(Y(yaw) * X(pitch));
-        rocket.pos = eye + axes * vec3(-.205f, -.15f, -.69f);
+        // Converge steep shots on the reticle so the left-hand tube never
+        // shoves a vertical jump sideways. Keep low flying enemies from
+        // stealing a deliberate shot at the deck.
+        const bool feet = pitch < -1.02f && (floor >= 0 || takeoffFX > 0);
+        const float spread = 1.f - ease((-pitch - .90f) / .46f);
+        rocket.pos = eye + axes * vec3(-.205f * spread, -.15f * spread, -.69f);
         rocketHeading = sight();
         // Keep deliberate off-target shots free for airbursts. Only guide
         // launches placed over an incoming enemy's silhouette.
         float best = 1e5f;
-        for (int k = 0; k < int(foes.size()); ++k) {
+        for (int k = 0; !feet && k < int(foes.size()); ++k) {
             const auto &e = foes[k];
             if (e.hp <= 0 || e.mounted() || k == ride)
                 continue;
@@ -291,6 +327,7 @@ void Game::missileTick(Input i) {
     if (!rocket.active)
         return;
     const auto at = rocket.pos;
+    const bool launched = rocket.age == 0;
     rocket.age += dt;
     if (rocket.target >= 0) {
         const auto &e = foes[rocket.target];
@@ -301,7 +338,11 @@ void Game::missileTick(Input i) {
             rocketHeading = glm::normalize(glm::mix(rocketHeading, glm::normalize(delta), .19f));
     }
     vec3 motion = rocketHeading * (dt * 76.f);
-    rocket.pos += wind * dt + motion;
+    // The muzzle already travelled with the fleet in this tick. A second
+    // wind step would put a downward shot half a metre in front of our feet.
+    if (!launched)
+        rocket.pos += wind * dt;
+    rocket.pos += motion;
     rocket.count = min(rocket.count + 1, int(rocket.path.size()));
     for (int k = rocket.count - 1; k > 0; --k)
         rocket.path[k] = rocket.path[k - 1] + wind * dt;
@@ -317,12 +358,16 @@ void Game::missileTick(Input i) {
         if (d.wreck >= 0 || abs(d.pose.p.z - rocket.pos.z) > 18.f)
             continue;
         // Test a half-step as well so that thin wing skins stop a dive shot.
-        for (float sub : {0.f, .5f}) {
-            vec3 q = d.pose.local(rocket.pos - sub * motion);
+        for (float sub : {.5f, 0.f}) {
+            vec3 point = rocket.pos - sub * motion;
+            vec3 q = d.pose.local(point);
             auto hull = profile(d.hull(), q.x, q.z);
             for (int j = 0; j < hull.n; ++j)
-                if (q.y >= hull.parts[j].lo - .14f && q.y <= hull.parts[j].hi + .14f)
-                    impact = true;
+                if (q.y >= hull.parts[j].lo - .14f && q.y <= hull.parts[j].hi + .14f) {
+                    rocket.pos = point;
+                    detonate();
+                    return;
+                }
         }
     }
     if (impact)
@@ -411,7 +456,7 @@ void Game::strike(Enemy &e) {
     if (!shield && onDeck && canWreck(e, id))
         wreckCraft(id);
     if (!shield && direct)
-        hitRunner(e.kind == Dart ? 2 : 1);
+        hitRunner(e);
     explode(e.pos, e.kind == Dart ? 1.75f : 1.f);
     e.hp = 0;
 }
@@ -420,6 +465,7 @@ void Game::combat(Input i) {
     auto fade = [](float &f) { f = max(0.f, f - timestep); };
     fade(cool);
     fade(damage);
+    fade(hitCue.remaining);
     fade(hitFX);
     fade(shotFX);
     fade(pulseFX);
@@ -655,6 +701,7 @@ void Game::step(Input i) {
         yaw = plane.pose.yaw;
         pitch = -.25f;
         damage = 1;
+        hitCue = {};
         charged = true;
         kicked = false;
         speed = hang = dashLeft = buffer = roll = 0;

@@ -136,6 +136,75 @@ struct Hit {
     double pos = 0, stride = 0;
     float gain = 0, pan = 0;
     int delay = 0;
+    void mix(float &left, float &right) {
+        if (!clip)
+            return;
+        if (delay) {
+            --delay;
+            return;
+        }
+        float value = gain * clip->read(pos, 0);
+        left += value * (1.f - pan);
+        right += value * (1.f + pan);
+        pos += stride;
+        if (pos >= clip->frames)
+            clip = nullptr;
+    }
+};
+
+// The hit on the player needs to survive simultaneous detonations and
+// gunfire. Reserve these four voices instead of competing for effect slots.
+struct DamageCue {
+    std::array<Hit, 4> layers{};
+    int age = 0, length = 0;
+    void start(const Game &game) {
+        const auto &cue = game.hitCue;
+        if (!(game.flags & Impact) || (!cue.armor && cue.lost <= 0))
+            return;
+        const vec3 right(cosf(game.yaw), 0, -sinf(game.yaw));
+        const float side = .47f * clamp(glm::dot(cue.direction, right), -1.f, 1.f);
+        // Cue points are seconds into the original 32 kHz recordings,
+        // just before contact. In particular boom has 173 ms of pre-roll.
+        auto take = [](const Clip &clip, double offset, float gain, float pitch, float pan,
+                       float delay = 0.f) {
+            return Hit{&clip, offset * 32000, increment * pitch, gain, pan, int(delay * rate)};
+        };
+        age = 0;
+        if (cue.armor) {
+            // Hard latch opening followed by three lighter fragments
+            // scattering across the ears. No low body blow on a block.
+            length = rate * 32 / 100;
+            layers = {take(nailer, .041, .65f, 1.72f, side), take(foot1, .014, .72f, 2.1f, side * .6f, .016f),
+                      take(nailer, .043, .4f, 2.25f, -side * .6f - .29f, .062f),
+                      take(foot3, .016, .54f, 1.61f, .41f, .112f)};
+        } else {
+            // A close crack in the direction of the strike, a centred
+            // chest thump and the slower recoil. A heavy hit lands twice.
+            const bool heavy = cue.lost > 1;
+            length = rate * 48 / 100;
+            layers = {take(crack, .018, .65f, .91f, side),
+                      take(foot4, .016, .85f, heavy ? .49f : .64f, side * .72f, .009f),
+                      take(boom, .168, .56f, 1.38f, side * .28f, .043f),
+                      heavy ? take(boom, .169, .71f, 1.05f, side * .16f, .176f)
+                            : take(foot2, .012, .51f, .69f, -side * .25f, .131f)};
+        }
+    }
+    // Return the brief reduction in score level. The world recovers
+    // smoothly while the recorded tail decays, even at low frame rates.
+    float mix(float &left, float &right) {
+        if (age >= length)
+            return 0;
+        const float attack = sat(float(age) / (rate * .002f));
+        const float duck = attack * ease(float(length - age) / (length * .78f));
+        const float gain = attack * ease(float(length - age) / (rate * .08f));
+        float l = 0, r = 0;
+        for (auto &layer : layers)
+            layer.mix(l, r);
+        left = left * (1 - .76f * duck) + l * gain;
+        right = right * (1 - .76f * duck) + r * gain;
+        ++age;
+        return duck * .59f;
+    }
 };
 } // namespace aircraft_audio
 using namespace aircraft_audio;
@@ -144,6 +213,7 @@ struct Sound::Mixer {
     Music music;
     SDL_AudioDeviceID device = 0;
     std::array<Hit, 32> hits{};
+    DamageCue damage;
     std::array<ThreatVoice, std::tuple_size_v<decltype(Game::foes)>> threats{};
     float duck = 0;
     void track(const Game &g) {
@@ -167,16 +237,27 @@ struct Sound::Mixer {
         hits[head++ % hits.size()] = {&sound, 0, increment * pitchScale, gain, pan, int(delay * rate)};
     }
 
+    void detonate() {
+        duck = 1;
+        hit(crack, .45f, .69f, -.12f);
+        hit(boom, .59f, .9f, .06f, .012f);
+        hit(boom, .38f, .54f, -.05f, .051f);
+        hit(nailer, .19f, .62f, .62f, .109f);
+        hit(crack, .13f, .47f, -.51f, .217f);
+    }
+
     double reversePosition = 0;
     float rewindMix = 0, rewindTarget = 0;
     float scoreLevel = 1, scoreTarget = 1, effectLevel = 1, effectTarget = 1;
-    void blend(float &left, float &right) {
+    void blend(float &left, float &right, float reduction = 0) {
         float l = 0, r = 0;
         music.mix(l, r);
         scoreLevel += (scoreTarget - scoreLevel) * .004f;
         effectLevel += (effectTarget - effectLevel) * .004f;
-        left = left * effectLevel + l * scoreLevel * (1.f - .39f * duck);
-        right = right * effectLevel + r * scoreLevel * (1.f - .39f * duck);
+        // Suppress hit-driven music ducking when the player mutes effects.
+        const float musicGain = scoreLevel * (1.f - max(.39f * duck, reduction * sat(effectLevel * 4)));
+        left = left * effectLevel + l * musicGain;
+        right = right * effectLevel + r * musicGain;
     }
     void render(float *out, int frames) {
         const float goal = enabled && inGame ? .83f : 0.f;
@@ -184,6 +265,7 @@ struct Sound::Mixer {
             std::fill_n(out, frames * 2, 0.f);
             for (auto &h : hits)
                 h.clip = nullptr;
+            damage = {};
             burst = targetBurst = duck = 0;
             for (auto &t : threats)
                 t.main.gain = t.layer.gain = 0;
@@ -234,23 +316,12 @@ struct Sound::Mixer {
             if (rotorPos >= heli.frames)
                 rotorPos -= heli.frames;
 
-            for (auto &h : hits) {
-                if (!h.clip)
-                    continue;
-                if (h.delay) {
-                    --h.delay;
-                    continue;
-                }
-                float value = h.gain * h.clip->read(h.pos, 0);
-                left += value * (1.f - h.pan);
-                right += value * (1.f + h.pan);
-                h.pos += h.stride;
-                if (h.pos >= h.clip->frames)
-                    h.clip = nullptr;
-            }
+            for (auto &h : hits)
+                h.mix(left, right);
+            const float reduction = damage.mix(left, right);
             left *= master;
             right *= master;
-            blend(left, right);
+            blend(left, right, reduction);
             *out++ = std::clamp(left, -1.f, 1.f);
             *out++ = std::clamp(right, -1.f, 1.f);
         }
@@ -422,19 +493,13 @@ void Sound::battle(const Game &game) {
                     mixer->hit(boom, .34f, 1.32f, -.16f);
             }
         }
-        if (flags & Detonation) {
-            mixer->duck = 1;
-            mixer->hit(crack, .45f, .69f, -.12f);
-            mixer->hit(boom, .59f, .9f, .06f, .012f);
-            mixer->hit(boom, .38f, .54f, -.05f, .051f);
-            mixer->hit(nailer, .19f, .62f, .62f, .109f);
-            mixer->hit(crack, .13f, .47f, -.51f, .217f);
-        } else if (flags & Blast) {
+        if (flags & Detonation)
+            mixer->detonate();
+        else if (flags & Blast) {
             mixer->hit(crack, .27f, .52f, -.08f);
             mixer->hit(boom, .59f, 1.12f, .07f);
         }
-        if (flags & Impact)
-            mixer->hit(touchdown, .56f, .62f, .2f);
+        mixer->damage.start(game);
         if (flags & (Pulse | Spring | Board))
             mixer->targetBurst = 1;
         if (flags & Pulse)

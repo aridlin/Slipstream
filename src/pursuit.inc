@@ -1,11 +1,23 @@
-void Game::hitRunner(int amount) {
+void Game::hitRunner(const Enemy &attacker) {
     if (damage > 0 || ride >= 0 || dead || (run.has(Insulator) && dashLeft > 0))
         return;
     flags |= Impact;
-    if (run.shields > 0)
+    vec3 toward = attacker.pos - p - vec3(0, .84f, 0);
+    // An FPV committed to the centre of the suit may finish a few
+    // centimetres past it. Use its incoming path for a direct collision.
+    if (glm::length(vec2(toward.x, toward.z)) < .65f) {
+        if (attacker.kind == Hornet || attacker.kind == Kite)
+            toward = attacker.start - attacker.pos;
+        else if (glm::length(attacker.entry) > .01f)
+            toward = -attacker.entry;
+    }
+    if (glm::length(toward) > .001f)
+        toward = glm::normalize(toward);
+    int lost = run.shields ? 0 : min(run.hearts, attacker.kind == Dart ? 2 : 1);
+    hitCue = {HurtCue::duration, toward, attacker.kind, lost, run.shields > 0};
+    if (hitCue.armor)
         --run.shields;
-    else
-        run.hearts = max(0, run.hearts - amount);
+    run.hearts -= lost;
     damage = 1.1f;
     chain = 0;
     bounce = .18f;
@@ -79,5 +91,5 @@ void Game::gunshipTick(Enemy &e) {
         flags |= Volley;
     vec3 miss = e.shot - centre;
     if (glm::length(vec2(miss.x, miss.z)) < .61f && abs(miss.y) < .96f - .36f * slidePose)
-        hitRunner(1);
+        hitRunner(e);
 }
