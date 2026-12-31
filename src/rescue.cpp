@@ -480,8 +480,8 @@ void drawRescue(Renderer &r, const Craft &carrier, float t, int stage) {
     r.draw(b.locker, space);
     if (glm::distance(r.eye, carrier.pose.p) > 64.f)
         return;
-    if (stage != 6) {
-        r.draw(stage == 4 ? b.chutes : b.medical, space);
+    if (stage != stages) {
+        r.draw(stage % 4 == 0 ? b.chutes : b.medical, space);
         return;
     }
     r.draw(b.base, space);

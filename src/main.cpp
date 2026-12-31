@@ -1,4 +1,5 @@
 #include "sound.hpp"
+#include "telemetry.hpp"
 #include "checkpoint.hpp"
 #include "bank.hpp"
 #include "rewind.hpp"
@@ -33,6 +34,27 @@ static void iconFor(SDL_Window *window) {
 }
 struct App {
     Rewind rewind;
+    Telemetry telemetry;
+    float entryWipe = 0;
+    bool resetPressed = false, resetPointer = false;
+    void cancelReset() {
+        resetPressed = resetPointer = false;
+        hud.resetProgress = 0;
+    }
+    bool advanceReset(float delta, bool held) {
+        if (!held || !resetPressed || hud.atm.open || hud.wires.open || hud.settings.open ||
+            !hud.command.empty() || (mode == Mode::Running && (rewind.active || game.dead))) {
+            cancelReset();
+            return false;
+        }
+        // One positive edge per attempt. A stalled frame cannot complete a hold.
+        hud.resetProgress += clamp(delta, 0.f, .1f) / .8f;
+        if (hud.resetProgress < 1)
+            return false;
+        cancelReset();
+        restartRun();
+        return true;
+    }
     SDL_Window *window = nullptr;
     SDL_GLContext gl = nullptr;
     Game game;
@@ -51,7 +73,7 @@ struct App {
     bool muted = false, running = true, full = false, testing = false;
     float tm = 0, wait = 0, acc = 0, frameTime = .01f;
     uint64_t key() const { return uint64_t(game.run.root) * 3 + game.difficulty; }
-    void init(uint32_t seed, int diff, bool check) {
+    void init(uint32_t seed, int diff, bool check, bool story = false) {
         testing = check;
         SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
         if (check) {
@@ -92,8 +114,8 @@ struct App {
             muted = true;
         }
         if (!check) {
-            if (char *dir = SDL_GetPrefPath("Aridlin", "Slipstream")) {
-                scorePath = std::string(dir) + "times-v2.txt";
+            if (char *dir = SDL_GetPrefPath("Aridlin", story ? "Slipstream-story" : "Slipstream")) {
+                scorePath = std::string(dir) + "times-30.txt";
                 logPath = std::string(dir) + "beacon-v1.txt";
                 themePath = std::string(dir) + "theme.txt";
                 SDL_free(dir);
@@ -110,7 +132,8 @@ struct App {
 #include "atmtest.inc"
 #include "rewindtest.inc"
     void interact() {
-        if (game.mantle == 0 && game.atBox && !game.pulling && !(game.run.completed & Run::Power)) {
+        if (game.mantle == game.boxCraft && game.atBox && !game.pulling &&
+            !(game.run.completed & Run::Power)) {
             hud.wires.begin(game.seed);
             input = {};
             if (!testing) {
@@ -137,11 +160,17 @@ struct App {
         Run r;
         rewind.reset();
         r.begin(seed, log);
+        // Currency is drawn once per fresh attempt, independent of the route.
+        auto &draw = testing ? replayCurrencies : seeds;
+        do {
+            r.tender = draw();
+        } while (bank::currencyIndex(r.tender) == bank::currencyIndex(game.run.tender));
         r.perks = account.upgrades;
         game.stage(r, diff);
         game.attempt = attempt;
     }
     void setMode(Mode m) {
+        cancelReset();
         input = {};
         hud.contracts = false;
         hud.atm.close();
@@ -163,6 +192,7 @@ struct App {
     void finish() {
         auto &run = game.run;
         run.deliver(game.elapsed, game.goal(), game.perfects);
+        telemetry.delivered(game);
         log = run.book;
         if (!logPath.empty()) {
             std::string tmp = logPath + ".tmp";
@@ -193,15 +223,27 @@ struct App {
         clearCheckpoint();
         setMode(Mode::Finish);
     }
+    void restartRun() {
+        begin(game.run.root, game.difficulty, game.attempt + 1);
+        telemetry.start(game);
+        setMode(Mode::Running);
+        saveCheckpoint();
+    }
     void act(int id) {
         switch (id) {
         case ContinueRun:
-            if (mode == Mode::Menu && hud.hasSave)
+            if (mode == Mode::Menu && hud.hasSave) {
                 resumeCheckpoint();
+                if (mode != Mode::Menu)
+                    telemetry.start(game, true);
+            }
             break;
         case Play:
             if (mode == Mode::Menu) {
+                if (!testing)
+                    world.opening = 0;
                 begin(game.run.root, game.difficulty);
+                telemetry.start(game);
                 setMode(Mode::Running);
                 saveCheckpoint();
             } else if (mode == Mode::Paused)
@@ -214,14 +256,17 @@ struct App {
         case New:
             begin(seeds(), game.difficulty);
             if (mode != Mode::Menu) {
+                telemetry.start(game);
                 setMode(Mode::Running);
                 saveCheckpoint();
             }
             break;
         case Retry:
-            begin(game.run.root, game.difficulty, game.attempt + 1);
-            setMode(Mode::Running);
-            saveCheckpoint();
+            if (mode == Mode::Lost && hud.hasSave && savedRun.anchored) {
+                setMode(Mode::Menu);
+                act(ContinueRun);
+            } else
+                restartRun();
             break;
         case PrevTheme:
         case NextTheme:
@@ -236,6 +281,8 @@ struct App {
         case BuyC:
         case Shuffle:
             if (mode == Mode::Shop && game.run.buy(id - BuyA)) {
+                if (id != Shuffle)
+                    telemetry.purchase();
                 notes |= Purchase;
                 saveCheckpoint();
             }
@@ -252,6 +299,7 @@ struct App {
             r.stage++;
             int attempt = game.attempt;
             game.stage(r, game.difficulty);
+            telemetry.next(game);
             game.attempt = attempt;
             setMode(Mode::Running);
             saveCheckpoint();
@@ -277,6 +325,7 @@ struct App {
             saveTheme();
             break;
         case Home:
+            telemetry.leave();
             begin(game.run.root, game.difficulty);
             setMode(Mode::Menu);
             break;
@@ -313,7 +362,60 @@ struct App {
         }
         return true;
     }
+    void skipOpening() {
+        world.opening = -1;
+        entryWipe = .32f;
+        input = {};
+        acc = 0;
+        sound.land(.65f);
+        SDL_GetRelativeMouseState(nullptr, nullptr);
+    }
+    void advanceOpening(float dt) {
+        float a = world.opening, b = a + min(dt, .095f);
+        auto cue = [&](float at) { return a < at && b >= at; };
+        if (cue(1.47f) || cue(9.25f))
+            sound.dash();
+        if (cue(3.9f) || cue(5.5f))
+            sound.grab();
+        for (float t : {7.43f, 7.69f, 7.94f, 8.18f, 8.42f, 8.66f, 8.90f, 9.12f})
+            if (cue(t))
+                sound.step();
+        if (cue(11.55f))
+            sound.land(1.f);
+        world.opening = b;
+        if (b >= 12.82f)
+            skipOpening();
+    }
+    void verifyOpening() {
+        if (!testing)
+            throw std::runtime_error("Only available offscreen");
+        act(Play);
+        world.opening = 0;
+        bool full = SDL_getenv("SLIPSTREAM_INTRO_FRAMES");
+        if (full)
+            std::filesystem::create_directories("work/intro");
+        for (int j = 0; j < 390; ++j) {
+            if (full || j % 6 == 0)
+                frame(std::string(full ? "work/intro/" : "work/opening-") + std::to_string(j) + ".png");
+            advance(1.f / 30);
+        }
+        if (world.opening >= 0 || !game.time || game.started || glGetError() != GL_NO_ERROR)
+            throw std::runtime_error("Opening transition failed");
+        world.opening = 2;
+        keydown(SDLK_SPACE);
+        if (world.opening >= 0 || input.jump)
+            throw std::runtime_error("Opening skip leaked a jump");
+        std::cout << "Departure, clean handoff and skip input passed\n";
+    }
     void keydown(SDL_Keycode k) {
+        if (world.opening >= 0) {
+            if (k == SDLK_SPACE || k == SDLK_RETURN || k == SDLK_ESCAPE ||
+                hud.settings.match(k) == Settings::Jump)
+                skipOpening();
+            if (k == SDLK_m)
+                act(Mute);
+            return;
+        }
         if (rewind.active && mode == Mode::Running) {
             if (k == SDLK_ESCAPE)
                 setMode(Mode::Paused);
@@ -354,8 +456,8 @@ struct App {
             runKey(k);
             return;
         }
-        if (mode != Mode::Menu && mode != Mode::Shop && k == SDLK_r) {
-            act(Retry);
+        if (mode != Mode::Menu && mode != Mode::Shop && hud.settings.match(k) == Settings::Restart) {
+            resetPressed = true;
             return;
         }
         if (mode == Mode::Shop || mode == Mode::Supplies) {
@@ -403,8 +505,19 @@ struct App {
     void events() {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
+            if ((e.type == SDL_KEYUP && hud.settings.match(e.key.keysym.sym) == Settings::Restart) ||
+                (e.type == SDL_MOUSEBUTTONUP &&
+                 ((resetPointer && e.button.button == SDL_BUTTON_LEFT) ||
+                  hud.settings.match(-int(e.button.button)) == Settings::Restart)) ||
+                (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST))
+                cancelReset();
             if (e.type == SDL_QUIT)
                 running = false;
+            if (world.opening >= 0) {
+                if (e.type == SDL_KEYDOWN && !e.key.repeat)
+                    keydown(e.key.keysym.sym);
+                continue;
+            }
             if (hud.atm.open) {
                 hud.atm.event(e, window, game, [&](bko::Action action, int value) {
                     bool ok = transact(action, value);
@@ -450,10 +563,17 @@ struct App {
                     hud.command.clear();
                 continue;
             }
-            if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT && mode != Mode::Running)
-                act(hud.hot);
-            else if (e.type == SDL_MOUSEBUTTONDOWN && mode == Mode::Running)
-                runKey(-int(e.button.button));
+            if (e.type == SDL_MOUSEBUTTONDOWN) {
+                if (mode == Mode::Running)
+                    runKey(-int(e.button.button));
+                else if (mode == Mode::Paused && hud.hot == Retry && e.button.button == SDL_BUTTON_LEFT)
+                    resetPressed = resetPointer = true;
+                else if (e.button.button == SDL_BUTTON_LEFT && hud.hot != None)
+                    act(hud.hot);
+                else if (mode != Mode::Menu && mode != Mode::Shop &&
+                         hud.settings.match(-int(e.button.button)) == Settings::Restart)
+                    resetPressed = true;
+            }
             if (e.type == SDL_MOUSEMOTION && mode == Mode::Running) {
                 game.yaw -= e.motion.xrel * hud.settings.mouseScale();
                 game.pitch = clamp(game.pitch - e.motion.yrel * hud.settings.mouseScale(), -1.47f, 1.37f);
@@ -469,8 +589,9 @@ struct App {
         }
         rewind.record(game);
         game.step(input);
+        telemetry.step(game);
         notes |= game.flags;
-        sound.battle(game.flags, game.weapon);
+        sound.battle(game);
         input.pulse = input.fire = input.board = false;
         input.jump = input.dash = input.rocket = input.grab = false;
         if (game.flags & Foot)
@@ -494,13 +615,21 @@ struct App {
         }
         if (game.dead) {
             wait = .4f;
-            clearCheckpoint();
+            if (!restoreBeacon())
+                clearCheckpoint();
         }
         if (game.won)
             finish();
     }
     void advance(float delta) {
         tm += delta;
+        if (resetPressed) {
+            bool held = resetPointer
+                            ? (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) && hud.hot == Retry
+                            : hud.settings.held(Settings::Restart);
+            if (advanceReset(delta, held))
+                return;
+        }
         // Finish the exit before bringing in another character.
         if (world.form == 0)
             world.avatar = selected;
@@ -516,11 +645,20 @@ struct App {
         }
         if (hud.wires.open)
             return;
+        entryWipe = max(0.f, entryWipe - delta);
+        if ((mode == Mode::Shop || mode == Mode::Supplies) &&
+            (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
+            telemetry.shop(delta);
         if (mode == Mode::Shop)
             game.shopTime += delta;
         frameTime = delta;
         if (mode != Mode::Running)
             return;
+        if (world.opening >= 0) {
+            if (testing || (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
+                advanceOpening(delta);
+            return;
+        }
         if (rewind.active) {
             rewind.advance(game, min(delta, .08f));
             return;
@@ -530,7 +668,7 @@ struct App {
         game.pitch =
             clamp(game.pitch + delta * (keys.held(Settings::LookUp) - keys.held(Settings::LookDown)) * 1.9f,
                   -1.47f, 1.37f);
-        acc += min(delta, .095f);
+        acc += game.timeStep(min(delta, .095f), keys.held(Settings::TimeSlip));
         while (acc >= timestep && mode == Mode::Running) {
             acc -= timestep;
             sampleBindings();
@@ -548,6 +686,7 @@ struct App {
                 turb = n;
             }
         }
+        sound.enemies(game);
         int state = mode == Mode::Menu || mode == Mode::Supplies ? 0
                     : mode == Mode::Paused || hud.wires.open     ? 2
                     : mode == Mode::Shop                         ? 3
@@ -557,6 +696,14 @@ struct App {
         world.rewindPhase = rewind.active && mode == Mode::Running ? rewind.phase : -1;
         world.rewindSeconds = rewind.seconds;
         float back = world.rewindPhase < 0 ? 0 : sinf(world.rewindPhase * 3.14159265f);
+        if (world.opening >= 0) {
+            float t = world.opening;
+            back = ease((t - 3.98f) / .33f) * (1 - ease((t - 4.58f) / .5f));
+            turb = .22f + .71f * (1 - ease((t - 1.6f) / .84f)) + .67f * ease((t - 8.52f) / 1.f);
+            throttle = .55f + .4f * sinf(t * 1.72f);
+            prox = .08f;
+        } else if (game.slowed)
+            back = max(.44f, back);
         sound.volumes(hud.settings.master, hud.settings.music * (1 - back * .79f),
                       hud.settings.effects * (1 - back * .22f), back);
         sound.score(game.speed, game.chain, game.last / float(game.fleet.size() - 1), notes, state, hud.quiet,
@@ -572,6 +719,17 @@ struct App {
         SDL_GetMouseState(&x, &y);
         world.render(game, w, h, tm, mode == Mode::Menu);
         hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted, scores[key()]);
+        if (entryWipe > 0) {
+            glEnable(GL_SCISSOR_TEST);
+            glClearColor(.055f, .055f, .055f, 1);
+            for (int i = 0; i < 32; ++i) {
+                float t = ease(entryWipe * 3.f - .35f * ((i * 13) % 32) / 31.f);
+                int covered = int(w * t + .5f);
+                glScissor(i % 2 ? 0 : w - covered, i * h / 32, covered, (i + 1) * h / 32 - i * h / 32);
+                glClear(GL_COLOR_BUFFER_BIT);
+            }
+            glDisable(GL_SCISSOR_TEST);
+        }
         if (!path.empty())
             world.screenshot(path);
         SDL_GL_SwapWindow(window);
@@ -700,15 +858,22 @@ struct App {
         hud.savedStage = 3;
         frame("work/continue.png");
         hud.hasSave = false;
+        begin(1, diff);
         act(Play);
         auto &g = game;
-        g.p = g.fleet[0].pose.world({1.02f, roof(0, 1.02f, g.boxZ), g.boxZ});
+        const int id = g.boxCraft;
+        check(id > 0, "Missing en route repair");
+        const auto &d = g.fleet[id];
+        vec3 stand = g.boxBase + vec3(1.13f, 0, 0);
+        stand.y = roof(d.hull(), stand.x, stand.z);
+        g.floor = g.last = id;
+        g.p = d.pose.world(stand);
         g.started = true;
         for (int i = 0; i < 60; i++) {
             input.grab = true;
             physics();
         }
-        check(g.atBox && g.mantle == 0 && !g.pulling, "Missing service rail");
+        check(g.atBox && g.mantle == id && !g.pulling, "Missing service rail");
         frame("work/panel.png");
         keydown(SDLK_e);
         float time = g.time;
@@ -734,13 +899,41 @@ struct App {
             physics();
         check(g.mantle < 0 && !g.dead, "Failed to vault");
         begin(seed, diff);
+        Input sprint;
+        sprint.f = 1;
+        for (int j = 0; j < 26; ++j)
+            g.step(sprint);
+        sprint.dive = true;
+        for (int j = 0; j < 22; ++j)
+            g.step(sprint);
+        check(g.sliding() && g.slidePose > .8f, "Failed to slide");
+        frame("work/slide.png");
+        begin(seed, diff);
+        g.pitch = .12f;
         keydown(SDLK_f);
         physics();
+        check(g.summon > 0 && !g.rocket.active && g.run.loaded, "Skipped launcher catch");
+        for (int tick = 1; tick < 70 && g.summon > 0; ++tick) {
+            physics();
+            if (tick == 13)
+                frame("work/reach.png");
+            if (tick == 19)
+                frame("work/portal.png");
+            if (tick == 38)
+                frame("work/rpg-catch.png");
+            if (tick == 47)
+                frame("work/aim.png");
+        }
         check(g.rocket.active && !g.run.loaded, "Failed to launch");
         frame("work/rocket.png");
+        for (int tick = 0; tick < 30; ++tick)
+            physics();
         keydown(SDLK_f);
         physics();
         check(!g.rocket.active && g.blastFX > 0, "Airburst failed");
+        for (int tick = 0; tick < 25; ++tick)
+            physics();
+        frame("work/explosion.png");
         g.collect(g.p, 3);
         check(g.run.loaded && !g.run.scrap && !g.run.cash, "Reload failed");
 
@@ -751,7 +944,7 @@ struct App {
         g.run.loaded = false;
         input.jump = true;
         physics();
-        for (int i = 0; i < 600 && g.foes[0].remaining() > .56f; i++)
+        for (int i = 0; i < 1080 && g.foes[0].remaining() > .56f; i++)
             physics();
         input.jump = true;
         for (int i = 0; i < 96 && g.ride < 0; i++) {
@@ -803,7 +996,8 @@ struct App {
             game.weapon = w;
             frame("work/gun" + std::to_string(w) + ".png");
         }
-        game.shotFX = .145f;
+        game.weapon = 1;
+        game.shotFX = .14f;
         frame("work/shot.png");
         game.shotFX = 0;
         game.pulseFX = .32f;
@@ -820,9 +1014,21 @@ struct App {
         act(PrevTheme);
         keydown(SDLK_ESCAPE);
         keydown(SDLK_r);
+        advanceReset(.08f, true);
+        advanceReset(.01f, false);
+        if (game.attempt != 1 || hud.resetProgress || resetPressed)
+            throw std::runtime_error("Restart tap failed to cancel");
+        keydown(SDLK_r);
+        for (int j = 0; j < 7; j++)
+            advanceReset(.1f, true);
+        frame("work/restart-hold.png");
+        if (game.attempt != 1 || !resetPressed)
+            throw std::runtime_error("Premature restart");
+        for (int j = 0; j < 19; j++)
+            advanceReset(.1f, true);
         if (mode != Mode::Running || game.elapsed != 0 || game.attempt != 2)
             throw std::runtime_error("Restart failed");
-        bool seen = false, burst = false;
+        bool seen = false, burst = false, seenRails = false, seenHand = false;
         int count = 0;
         float expected = 0;
         const bool fullReplay = SDL_getenv("SLIPSTREAM_RENDER_ALL") != nullptr;
@@ -835,6 +1041,18 @@ struct App {
                input.dash >> input.dive >> input.grab >> input.fire) {
             physics();
             ++count;
+            if (!seenRails && game.nextHold().craft == 3 &&
+                glm::distance(game.p, game.fleet[3].pose.p) < 21.f) {
+                frame("work/rails.png");
+                seenRails = true;
+            }
+            if (game.mantle >= 0 && game.rung && !game.pulling && !seenHand && game.shiftTime < .035f) {
+                auto pitch = game.pitch;
+                game.pitch = .4f;
+                frame("work/climbing.png");
+                game.pitch = pitch;
+                seenHand = true;
+            }
             if (count == 104)
                 frame("work/takeoff.png");
             if (count == 225) {
@@ -898,6 +1116,30 @@ struct App {
         game.pitch = -.04f;
         game.started = true;
         frame("work/threats.png");
+        auto before = game;
+        game.foes = {};
+        game.trigger = 100;
+        game.run.stage = 4;
+        game.spawn(Dart, 1, 4.f, true);
+        game.pitch = .09f;
+        for (int j = 0; j < 202; ++j) {
+            game.step({});
+            if (j == 150)
+                frame("work/release.png");
+            if (j == 182)
+                frame("work/flyby.png");
+        }
+        game = before;
+        game.foes = {};
+        game.trigger = 100;
+        game.run.stage = 4;
+        game.spawn(Gunship, 1, 4.f);
+        for (int j = 0; j < 281; ++j)
+            game.step({});
+        game.yaw = -.48f;
+        game.pitch = .16f;
+        frame("work/gunship.png");
+        game = before;
         game.foes[0].pos = game.p + vec3(0, 0, -1);
         game.foes[1].hp = game.foes[2].hp = 0;
         game.rideOn(0);
@@ -920,7 +1162,7 @@ struct App {
         std::cout << count << " inputs, " << proof.grabs << " catches, " << proof.dashes << " bursts, finish "
                   << proof.elapsed << " s\n";
     }
-    // The test pilot writes six tapes from an empty log. Re-enter each
+    // The test pilot writes thirty tapes from an empty log. Re-enter each
     // transaction through the very same key handlers used by the window.
     void campaignTest(bool runner) {
         auto require = [](bool pass, const char *note) {
@@ -943,7 +1185,10 @@ struct App {
         bool seenPulse = false, seenShot = false, seenWave = false;
         int ticks = 0;
         auto start = std::chrono::steady_clock::now();
+        std::ifstream choices("work/stage-choices.txt");
         for (int s = 1; s <= stages; s++) {
+            int slot = -1;
+            require(bool(choices >> slot), "Missing purchase tape");
             require(mode == Mode::Running && game.run.stage == s, "Stage transition failed");
             if (runner) {
                 keydown(SDLK_v);
@@ -987,8 +1232,10 @@ struct App {
                 keydown(SDLK_ESCAPE);
                 keydown(SDLK_ESCAPE);
                 require(mode == Mode::Shop && game.run.cash == cost, "Shop pause altered inventory");
-                keydown(s == 3 ? SDLK_3 : SDLK_1);
-                require(cost > game.run.cash, "Purchase failed");
+                if (slot >= 0) {
+                    keydown(SDLK_1 + slot);
+                    require(cost > game.run.cash, "Purchase failed");
+                }
                 frame();
                 keydown(SDLK_RETURN);
             } else {
@@ -1000,8 +1247,8 @@ struct App {
         require(mode == Mode::Finish && log.convoys == 1 && seenPulse && seenShot &&
                     glGetError() == GL_NO_ERROR,
                 "End state failed");
-        std::cout << "Six stages via SDL, " << ticks << " inputs, " << game.run.kills << " intercepts, "
-                  << log.parts << " permanent parts, "
+        std::cout << stages << " stages via SDL, " << ticks << " inputs, " << game.run.kills
+                  << " intercepts, " << log.parts << " permanent parts, "
                   << std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count()
                   << " s wall time\n";
         int delivered = log.parts;
@@ -1012,6 +1259,8 @@ struct App {
                     abs(scores[key()] - game.run.clock) < .01f,
                 "Profile reload failed");
         keydown(SDLK_r);
+        for (int j = 0; j < 10; j++)
+            advanceReset(.1f, true);
         require(game.run.stage == 1 && game.run.scrap == 2 && game.run.hearts == 4 && game.run.upgrades == 0,
                 "Persistent unlocks failed");
     }
@@ -1028,10 +1277,13 @@ int main(int argc, char **argv) {
         App a;
         uint32_t seed = a.seeds();
         int diff = 1;
+        bool story = false;
         std::string record;
         for (int i = 1; i < argc; i++) {
             std::string arg = argv[i];
-            if (arg == "--seed" && i + 1 < argc)
+            if (arg == "--from-rookfall")
+                story = true;
+            else if (arg == "--seed" && i + 1 < argc)
                 seed = std::stoul(argv[++i], nullptr, 16);
             else if (arg == "--difficulty" && i + 1 < argc)
                 diff = std::stoi(argv[++i]);
@@ -1042,8 +1294,22 @@ int main(int argc, char **argv) {
                 return 0;
             }
         }
-        a.init(seed, diff, !record.empty());
-        if (record == "rewind")
+        a.init(seed, diff, !record.empty(), story);
+        if (story || record == "story") {
+            a.act(a.hud.hasSave ? ContinueRun : Play);
+            a.entryWipe = .45f;
+        }
+        if (record == "story") {
+            for (int j = 0; j < 35; j++) {
+                a.advance(1.f / 60);
+                a.frame();
+            }
+            if (a.mode != Mode::Running || a.entryWipe > 0 || glGetError() != GL_NO_ERROR)
+                throw std::runtime_error("Story transition failed");
+            std::cout << "Rookfall ending reached Slipstream flight\n";
+        } else if (record == "opening")
+            a.verifyOpening();
+        else if (record == "rewind")
             a.verifyRewind();
         else if (record == "atm")
             a.verifyATM();

@@ -2,6 +2,7 @@
 #include <cstdint>
 
 // SDL owns the playback thread. No audio device is touched before open().
+struct Game;
 class Sound {
   public:
     Sound() = default;
@@ -9,18 +10,20 @@ class Sound {
     Sound &operator=(const Sound &) = delete;
     ~Sound();
     bool open();
-    void volumes(float master,float music,float effects,float reverse=0);
+    void volumes(float master, float music, float effects, float reverse = 0);
     void mute(bool muted);
     void update(float dt, float speed, bool airborne, float heliProximity01, bool active);
     void turbine(float jetProximity01, float throttle01);
+    void enemies(const Game &game);
     void step();
     void land(float force01);
     void dash();
     void grab();
-    void battle(int flags, int weapon);
+    void battle(const Game &game);
     void score(float speed, int chain, float progress, int flags, int state, bool off, uint32_t seed);
 
   private:
+    friend struct AudioTest;
     struct Mixer;
     Mixer *mixer = nullptr;
     float nextStep = 0;

@@ -1,3 +1,5 @@
+#include "packed.hpp"
+#include "climbrails.hpp"
 #include "render.hpp"
 #include "materials.hpp"
 #include "vehicles.hpp"
@@ -13,8 +15,8 @@
 #include <png.h>
 #include <random>
 #include <stdexcept>
-INCLUDE_ASSET(aircraft, "airframes.bin");
-INCLUDE_ASSET(rigged, "rig.bin");
+MESH_DATA(aircraft, "airframes.xz");
+MESH_DATA(rigged, "rig.xz");
 INCLUDE_ASSET(plateData, "press.png");
 GLuint shader(const char *v, const char *f) {
     GLuint p = glCreateProgram();
@@ -232,7 +234,9 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     mat4 camera(1);
     float fov = 48;
     following = false;
-    if (menu) {
+    if (opening >= 0)
+        prologueCamera(*this, camera, fov);
+    else if (menu) {
         eye = {};
         if (ratio < 1.38f)
             fov = 62;
@@ -243,11 +247,21 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         fov = 63;
     } else {
         feet = g.p;
-        float bob = g.floor >= 0 ? .035f * sinf(g.stride * 2.13f) * sat(g.speed / 12) : 0;
+        float motion = sky.smooth ? .36f : 1.f;
+        float phase = g.gait * (6.283185f / 4.7f);
+        float walk = (1 - g.slidePose) * (1 - g.airborne) * ease(g.speed / 14.f);
+        float bob = .033f * sinf(2 * phase - .6f) * walk * motion;
         float duck = (g.floor >= 0 && g.dashLeft > 0) ? .44f * sinf(3.14159f * g.dashLeft / .35f) : 0;
+        duck *= 1.f - g.slidePose;
         float bank = g.floor >= 0 ? g.fleet[g.floor].pose.roll * .125f : 0;
         float reach = g.mantle >= 0 ? .026f * sinf(g.grip / g.gripDuration * 3.141593f) : 0;
-        eye = g.p + vec3(0, 1.63f + bob - .145f * g.slam - duck + reach, 0);
+        float transfer = g.mantle >= 0 && g.rung
+                             ? sinf(3.141593f * g.shiftTime / Game::handTime) * (g.stepHand == 1 ? -1 : 1)
+                             : 0;
+        vec3 sway(.017f * walk * sinf(phase) + .043f * transfer + .03f * g.lean,
+                  -.118f * g.weight - (g.rung ? .068f * ease(g.gripAge / .19f) : 0.f),
+                  -.037f * g.rush - .03f * g.tuck);
+        eye = g.p + vec3(0, g.eyeHeight() + .04f + bob - duck + reach, 0) + mat3(Y(g.yaw)) * sway * motion;
         // The camera stays outside the fin even while the deck banks into
         // the player's shoulder. Keep head clearance in the local frame.
         int near = (g.mantle >= 0 ? g.mantle : g.floor);
@@ -259,8 +273,12 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                 eye += pose.rot[0] * offset * ease(e.z - 6.45f) * ease(14.f - e.z);
             }
         }
-        camera = Y(g.yaw) * X(g.pitch + g.slam * .031f - reach + .028f * ease(g.shotFX / .16f)) *
-                 Z(g.roll + bank + sinf(g.time * 51) * g.bounce * .047f);
+        camera =
+            Y(g.yaw) *
+            X(g.pitch + motion * (g.weight * .024f - reach +
+                                  (g.weapon == 1 ? .019f * g.recoil() : .028f * ease(g.shotFX / .16f)))) *
+            Z(motion * (-.082f * g.slidePose + .62f * g.roll + .028f * g.lean + bank + .024f * transfer +
+                        .007f * walk * sinf(phase)));
         if (chase && avatar == Avatar::Sonic && form > 0 && g.pitch > -1.11f) {
             const vec3 origin = g.p + vec3(0, 1.59f, 0);
             const vec3 back = -g.sight() * (3.85f + .24f * ease(g.dashFX / .35f));
@@ -270,10 +288,27 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                 camera = Y(g.yaw) * X(g.pitch) * Z(.38f * g.roll);
             }
         }
-        fov = 72 + sat(g.speed / 18) * 6 + ease(g.dashFX / .35f) * 8 +
-              (g.gliding  ? 2.f
-               : g.diving ? 4.f
-                          : 0.f);
+        fov = 72 + motion * (sat(g.speed / 18) * 6 + g.rush * 8 + g.slidePose * 5 +
+                             (g.gliding  ? 2.f
+                              : g.diving ? 4.f
+                                         : 0.f));
+    }
+    if (!menu && !g.shop && !sky.smooth) {
+        // Use the strongest nearby pressure wave. Simultaneous kills give a
+        // single kick with a damped return to aim.
+        float kick = 0, age = 0;
+        for (auto &b : g.sparks) {
+            if (b.scale < 1.6f || b.age >= .36f)
+                continue;
+            float pressure = sat(1.09f - glm::distance(eye, b.p) / 58.f) * ease(b.age / .024f) *
+                             (1.f - ease(b.age / .36f));
+            if (pressure > kick) {
+                kick = pressure;
+                age = b.age;
+            }
+        }
+        fov += 4.6f * kick;
+        camera = camera * X(.033f * kick * sinf(46 * age)) * Z(.018f * kick * sinf(72 * age));
     }
     if (rewindPhase >= 0 && !sky.smooth)
         fov += 10 * sinf(3.14159265f * rewindPhase);
@@ -296,6 +331,12 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, plate);
     strip.clear();
+    if (opening >= 0) {
+        prologueDraw(*this);
+        glBindVertexArray(0);
+        glDisable(GL_DEPTH_TEST);
+        return;
+    }
     if (menu) {
         float scale = clamp(ratio / 1.76f, .82f, 1.67f);
         mat4 m = T({6.94f * scale, .08f + sinf(t * .79f) * .3f, -29.f - .7f * cosf(.39f * t)}) *
@@ -330,6 +371,12 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                 m = T({0, -u * (3.4f + 11 * u), u * 9}) * m * Z(u * 1.43f) * X(-u * .76f);
                 if (d.heli()) {
                     draw(planes[9], m);
+                    if (d.climb) {
+                        auto falling = d;
+                        falling.pose.p = vec3(m[3]);
+                        falling.pose.rot = mat3(m);
+                        drawClimbRails(*this, falling);
+                    }
                     rotorcraft(m * T({0, 10, 0}), t);
                 } else if (d.finned())
                     jet(3 + d.style, m, t, .6f, .2f, 0);
@@ -350,6 +397,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                     drawBazaar(*this, d, g.shop ? g.shopTime : t, g);
                 else
                     drawRescue(*this, d, g.shop ? now : t, g.run.stage);
+                if (g.run.beacon())
+                    drawBeacon(*this, d, g.shop ? now : t);
             } else if (d.style == 6) {
                 drawTaxi(*this, d, t);
             } else if (d.style == 3 || d.style == 4) {
@@ -358,6 +407,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                     trail(d, t);
             } else if (d.heli()) {
                 draw(planes[9], m);
+                if (d.climb)
+                    drawClimbRails(*this, d);
                 rotorcraft(d.chopper(t), t);
             } else {
                 jet(3 + d.style, m, t, r.flap, r.turn, r.throttle);
@@ -379,7 +430,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
             if (!e.hp)
                 continue;
             drawThreat(*this, e, t, k == g.ride);
-            if (e.kind == Dart) {
+            if (e.kind == Dart && !e.mounted()) {
                 auto axis = mat3(Y(e.yaw) * X(e.pitch) * Z(e.bank));
                 for (int j = 0; j < 20; j++) {
                     float a = 2.1f + j * .52f;
@@ -393,9 +444,10 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         }
         drawPanel(*this, g);
         drawSalvage(*this, g);
+        drawBlast(*this, g);
         if (g.shotFX > .075f) {
             float len = g.weapon == 2 ? .812f : g.weapon == 3 ? .98f : .899f;
-            vec3 muzzle = eye + mat3(camera) * vec3(.281f, -.161f, -len);
+            vec3 muzzle = eye + mat3(camera) * vec3(-.281f, -.161f, -len);
             if (following)
                 muzzle = g.p + mat3(Y(g.yaw)) * chaseGun + g.sight() * (len - .5f);
             float v = 1 - (g.shotFX - .075f) / .085f;
@@ -408,7 +460,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                            .021f, 2);
         }
         for (const auto &b : g.sparks)
-            if (b.age < 1.f) {
+            if (b.age < 1.f && b.scale < 1.6f) {
                 float u = b.age;
                 for (int j = 0; j < 54; j++) {
                     float a = j * 2.399963f, r = 1.6f + fmodf(j * 8.17f, 8.f);

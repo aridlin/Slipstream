@@ -1,9 +1,10 @@
 #include "flight.hpp"
 #include <cstdio>
+#include <fstream>
 #include <cstdlib>
 #include <string>
 
-// This pilot may search on copies. Every accepted six-stage route then has to
+// This pilot may search on copies. Every accepted thirty-stage route then has to
 // finish again from a blank logbook using only the recorded controls and choices.
 namespace {
 struct Frame {
@@ -31,7 +32,7 @@ void drive(Game &g, Tape &tape, float heading, Input input = {}) {
     if (g.weapon) {
         float nearest = 100;
         for (const auto &e : g.foes) {
-            if (e.hp <= 0)
+            if (e.hp <= 0 || e.mounted())
                 continue;
             vec3 delta = e.pos - g.p;
             float range = glm::length(delta);
@@ -46,8 +47,20 @@ void drive(Game &g, Tape &tape, float heading, Input input = {}) {
             }
         }
     }
-    input.grab = g.floor < 0 && g.velocity.y < 3.6f && g.ride < 0;
-    if (g.mantle >= 0) { input.fire=true; input.dive=false; }
+    // Reach for a rung while still rising too fast to grab an ordinary lip.
+    const bool rails = g.last + 1 < int(g.fleet.size()) && g.fleet[g.last + 1].climb > 0;
+    input.grab = g.floor < 0 && g.ride < 0 && (rails || g.velocity.y < 3.6f);
+    if (g.mantle >= 0) {
+        input.fire = !g.weapon;
+        input.grab = true;
+        input.dive = false;
+        if (g.weapon)
+            input.jump = !g.pulling && !g.shiftTime;
+        else if (g.rung) {
+            input.grab = g.stepHand == 2 || !g.shiftTime;
+            input.fire = g.stepHand == 1 || !g.shiftTime;
+        }
+    }
     const float limit = 5.4f * timestep;
     float diff = std::remainder(heading - g.yaw, 6.283185307f);
     Frame f{g.time, g.yaw + clamp(diff, -limit, limit), g.pitch + clamp(pitch - g.pitch, -limit, limit),
@@ -69,8 +82,10 @@ struct Approach {
 float jump(Game &g, Tape &tape, int id, Approach a) {
     auto &from = g.fleet[id];
     auto &dest = g.fleet[id + 1];
-    // Walk to the takeoff mark, avoiding the fin.
-    for (int i = 0; i < 2 || from.pose.local(g.p).z > a.launch; i++) {
+    // Space during an armed vault can launch us on the very next tick.
+    // The simulation expires one tick of the buffer before testing it.
+    const bool vault = g.buffer > timestep;
+    for (int i = 0; !vault && (i < 2 || from.pose.local(g.p).z > a.launch); i++) {
         if (g.dead || g.floor != id || i >= 300)
             return -100;
         drive(g, tape, runway(g, id));
@@ -88,7 +103,7 @@ float jump(Game &g, Tape &tape, int id, Approach a) {
         vec3 delta = aim(eta) - g.p;
         float vx = delta.x / max(.15f, eta) - g.carry.x;
         Input input;
-        input.jump = i == 0;
+        input.jump = i == 0 && !vault;
         input.dash = i == burst;
         input.hold = true;
         input.dive = -delta.z < a.dive && delta.y < -.25f;
@@ -120,18 +135,23 @@ bool planStage(Game &g, Leg &leg) {
     for (int id = 0; id < last; id++) {
         Game best;
         Tape winner;
+        // Stop once we have a clean, usable landing. Hunting for a perfect
+        // centre line wastes the whole search on wide wings and climbing rails.
+        constexpr float goodLanding = 11.f;
         float score = -100;
         auto &from = g.fleet[id];
         auto &dest = g.fleet[id + 1];
         float sign = from.base.x > dest.base.x ? 1.f : -1.f;
-        for (float dash : {-1.f, .5f, .35f, .7f, .17f, 0.f, .85f}) {
+        for (float dash : {-1.f, .55f, .32f, .74f, .17f, 0.f, .9f}) {
             for (float offset : {0.f, 1.6f, -.8f, 3.8f, 6.f}) {
+                if (offset && g.buffer > timestep)
+                    break; // The buffered vault fixes the launch point.
                 if (from.compact() && offset > 3.9f)
                     continue;
                 for (float side : {sign, -sign}) {
                     if (dest.compact() && side != sign)
                         continue;
-                    for (float dive : {-8.f, 5.f, 9.f}) {
+                    for (float dive : {5.f, -8.f, 10.f}) {
                         Game test = g;
                         Tape trial;
                         Approach route{(from.compact() ? -2.65f : -10.25f) + offset, dash, dive, side};
@@ -141,16 +161,16 @@ bool planStage(Game &g, Leg &leg) {
                             winner = std::move(trial);
                             best = std::move(test);
                         }
-                        if (score > 15.5f)
+                        if (score > goodLanding)
                             break;
                     }
-                    if (score > 15.5f)
+                    if (score > goodLanding)
                         break;
                 }
-                if (score > 15.5f)
+                if (score > goodLanding)
                     break;
             }
-            if (score > 15.5f)
+            if (score > goodLanding)
                 break;
         }
         if (winner.empty())
@@ -173,8 +193,8 @@ bool roundTrip(Tape &tape, const std::string &path) {
     }
     for (auto &f : tape) {
         auto &i = f.input;
-        std::fprintf(out, "%.9g %.9g %.9g %.9g %.9g %d %d %d %d %d %d %d %d\n", f.time, f.yaw, f.pitch, i.x, i.f,
-                     i.jump, i.hold, i.dash, i.dive, i.fire, i.pulse, i.board, i.grab);
+        std::fprintf(out, "%.9g %.9g %.9g %.9g %.9g %d %d %d %d %d %d %d %d\n", f.time, f.yaw, f.pitch, i.x,
+                     i.f, i.jump, i.hold, i.dash, i.dive, i.fire, i.pulse, i.board, i.grab);
     }
     if (std::fclose(out) != 0)
         return false;
@@ -188,8 +208,8 @@ bool roundTrip(Tape &tape, const std::string &path) {
         int jump, hold, dash, dive, fire, pulse, board, grab;
         Frame read;
         if (std::fscanf(in, "%f %f %f %f %f %d %d %d %d %d %d %d %d", &read.time, &read.yaw, &read.pitch,
-                        &read.input.x, &read.input.f, &jump, &hold, &dash, &dive, &fire, &pulse,
-                        &board, &grab) != 13) {
+                        &read.input.x, &read.input.f, &jump, &hold, &dash, &dive, &fire, &pulse, &board,
+                        &grab) != 13) {
             ok = false;
             break;
         }
@@ -212,7 +232,7 @@ bool deliver(Game &g, Leg &leg, bool replay) {
     run.deliver(g.elapsed, g.goal(), g.perfects);
     if (run.stage == stages)
         return run.book.convoys == 1;
-    if (run.stage == 2 || run.stage == 4) {
+    if (run.stage % 2 == 0) {
         run.supply(true);
         if (replay)
             std::printf("  choose MEDICAL (key 1), %d/%d hearts, %d cash\n", run.hearts, run.capacity,
@@ -229,6 +249,10 @@ bool deliver(Game &g, Leg &leg, bool replay) {
                     break;
                 }
             }
+        }
+        if (leg.shopSlot < 0 && run.stage > 5) {
+            ++run.stage;
+            return true;
         }
         if (leg.shopSlot < 0 || run.offers[leg.shopSlot] != leg.upgrade || !run.buy(leg.shopSlot))
             return false;
@@ -266,6 +290,21 @@ bool campaign(unsigned seed, int difficulty, const char *prefix) {
             if (!roundTrip(route[i].tape, std::string(prefix) + "-" + std::to_string(i + 1) + ".txt"))
                 return false;
 
+    if (prefix) {
+        const auto path = std::string(prefix) + "-choices.txt";
+        std::ofstream choices(path);
+        for (auto &leg : route)
+            choices << leg.shopSlot << '\n';
+        choices.close();
+        if (!choices)
+            return false;
+        std::ifstream saved(path);
+        for (auto &leg : route) {
+            const int planned = leg.shopSlot;
+            if (!(saved >> leg.shopSlot) || leg.shopSlot != planned)
+                return false;
+        }
+    }
     Run fresh;
     fresh.begin(seed, {});
     std::printf("FRESH REPLAY seed %u difficulty %d empty logbook\n", seed, difficulty);

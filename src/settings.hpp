@@ -12,7 +12,7 @@ unsigned accentText(const Theme &theme);
 unsigned legibleAccent(const Theme &theme);
 
 struct Settings {
-    enum View { Display, Controls, Audio } view = Display;
+    enum View { Display, Controls, Audio, Data, Views } view = Display;
     enum Drag { Idle, Shade, Hue, Sensitivity, Master, Music, Effects } dragging = Idle;
     enum Bind {
         Forward,
@@ -35,6 +35,7 @@ struct Settings {
         Restart,
         Pause,
         Contracts,
+        TimeSlip,
         Count
     };
     // Negative codes represent SDL mouse button numbers. Both Shift keys
@@ -42,11 +43,13 @@ struct Settings {
     using Map = std::array<SDL_Keycode, Count>;
     static constexpr Map defaults{SDLK_w,  SDLK_s,    SDLK_a, SDLK_d, SDLK_SPACE, SDLK_LSHIFT, SDLK_LCTRL,
                                   -3,      SDLK_e,    -1,     SDLK_f, SDLK_q,     SDLK_LEFT,   SDLK_RIGHT,
-                                  SDLK_UP, SDLK_DOWN, SDLK_v, SDLK_r, SDLK_p,     SDLK_TAB};
+                                  SDLK_UP, SDLK_DOWN, SDLK_v, SDLK_r, SDLK_p,     SDLK_TAB,    SDLK_x};
     Map keys = defaults;
     int capture = -1, conflict = -1;
     bool reserved = false, resetting = false;
     bool fullscreen = false, muted = false, musicOff = false;
+    bool sharing = false;
+    std::string playerId;
     float sensitivity = 1, master = 1, music = 1, effects = 1;
     bool pending() const { return capture >= 0 || resetting; }
     void cancel();

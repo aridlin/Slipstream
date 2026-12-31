@@ -7,7 +7,7 @@
 
 // Every crossing helps rebuild a beacon for the next pilot.
 // Only completed deliveries enter the permanent log.
-constexpr int stages = 6, beaconParts = 24;
+constexpr int stages = 30, interval = 5, beaconParts = 24;
 struct Logbook {
     int parts = 0, convoys = 0, bestStage = 0;
 };
@@ -49,16 +49,24 @@ inline const char *gunName(int w) {
     return w == 2 ? "SCATTER" : w == 3 ? "RAIL" : "RIVETER";
 }
 inline const char *stageName(int n) {
-    constexpr const char *names[] = {"DAWN POST",   "THE NARROWS", "HORNET PASS",
-                                     "BLACK KITES", "FIREBREAK",   "LAST LIGHT"};
-    return names[std::clamp(n - 1, 0, 5)];
+    constexpr const char *names[] = {
+        "DAWN POST",    "THE NARROWS", "HORNET PASS", "BLACK KITES", "FIREBREAK",    "ECHO LINE",
+        "HIGH WIRE",    "CROSSFIRE",   "COLD FRONT",  "CLOCK TOWER", "GLASS RIVER",  "EMPTY SEATS",
+        "LOW CEILING",  "DEAD AIR",    "SECOND HAND", "WIND SHEAR",  "RED LEDGER",   "SPLIT SIGNAL",
+        "NIGHT SHIFT",  "RELAY ZERO",  "RUNWAY 70",   "TAIL CHASE",  "BLIND SPOT",   "IRON RAIN",
+        "THE LAST ARC", "AFTERIMAGE",  "CLOSED SKY",  "NO RETURN",   "THE GAUNTLET", "LAST LIGHT"};
+    static_assert(std::size(names) == stages);
+    return names[std::clamp(n - 1, 0, stages - 1)];
 }
 struct Run {
-    uint32_t root = 0;
+    uint32_t root = 0, tender = 0;
     Logbook book{};
     int stage = 1, scrap = 0, earned = 0, deposited = 0, hearts = 3, capacity = 3, gun = 1, kills = 0,
         rides = 0;
     int lives = 2;
+    int leg() const { return (stage - 1) % interval + 1; }
+    int sector() const { return (stage - 1) / interval + 1; }
+    bool beacon() const { return leg() == interval && stage < stages; }
     // Contracts earn whole dollars. BKO moves exact grosz in and out of the
     // wallet. The remainder is always smaller than the value of one dollar.
     int cash = 0, drones = 0, initialDrones = 0, completed = 0, initialRides = 0;
@@ -69,7 +77,7 @@ struct Run {
         change = amount % bank::groszPerDollar;
     }
     bool canPay(int price) const { return price >= 0 && cash >= price; }
-    std::string balance() const { return bank::price(root, cash, change); }
+    std::string balance() const { return bank::price(tender, cash, change); }
     int rerollLimit() const { return perks & (1 << bko::Shipments) ? 3 : 2; }
     int rerollCost() const {
         if (reshuffles == 0 && (perks & (1 << bko::First)))
@@ -85,14 +93,14 @@ struct Run {
         loaded = true;
         return true;
     }
-    std::string money(int n) const { return bank::price(root, n); }
+    std::string money(int n) const { return bank::price(tender, n); }
     enum Job { Express = 1, Mission = 2, Power = 4 };
     void newLeg() {
         completed = earned = 0;
         initialDrones = drones;
         initialRides = rides;
     }
-    int bounty(Job id) const { return id == Express ? 7 : id == Power ? 5 : 3 + stage / 2; }
+    int bounty(Job id) const { return id == Express ? 7 : id == Power ? 5 : 3 + std::min(5, stage / 2); }
     void settle(Job id) {
         if (completed & id)
             return;
@@ -100,16 +108,46 @@ struct Run {
         earned += bounty(id);
         cash += bounty(id);
     }
-    int objective() const { return stage == 1 ? 2 : stage == 2 ? 3 : stage == 5 ? 1 : stage == 6 ? 4 : 2; }
+    int objective() const {
+        return stage == 1 ? 2 : stage == 2 ? 3 : leg() == 5 ? 1 : stage % 6 == 0 ? 4 : 2;
+    }
     int progress(int perfect) const {
-        return stage < 3 ? perfect : stage == 5 ? rides - initialRides : drones - initialDrones;
+        return stage < 3 ? perfect : leg() == 5 ? rides - initialRides : drones - initialDrones;
     }
     const char *mission() const {
-        return stage < 3 ? "Clean landings" : stage == 5 ? "Ride a drone" : "Down drones";
+        return stage < 3 ? "Clean landings" : leg() == 5 ? "Ride a drone" : "Down drones";
     }
-    void checkContracts(int perfect) {
+    // The third payout slot retains its original bit in saved runs. Rotate
+    // a six-job sheet from the root seed, dealing each job once per six flights.
+    enum SideJob { Rewire, ClimbCargo, LaunchDeck, CatchLedge, BurstRun, Reserve };
+    static constexpr int jobs = Reserve + 1;
+    SideJob sideJob() const {
+        uint32_t ticket = root > 1 ? (root - 1) * 0x9e3779b9u : 0;
+        ticket ^= ticket >> 16;
+        int direction = ticket & 0x80000000u ? -1 : 1;
+        return SideJob((int(ticket % jobs) + jobs + direction * ((stage - 1) % jobs)) % jobs);
+    }
+    const char *sideName() const {
+        constexpr const char *names[] = {"Rewire",      "Climb sling loads", "Spring launch",
+                                         "Grab ledges", "Use bursts",        "Earn spare burst"};
+        return names[sideJob()];
+    }
+    int sideTarget() const {
+        constexpr int goals[] = {1, 2, 1, 2, 3, 1};
+        return goals[sideJob()];
+    }
+    int sideProgress(int climbed, int grabs, int springs, int dashes, int reserves) const {
+        if (completed & Power)
+            return sideTarget();
+        const int counters[] = {0, climbed, springs, grabs, dashes, reserves};
+        return std::clamp(counters[sideJob()], 0, sideTarget());
+    }
+    void checkContracts(int perfect, int climbed = 0, int grabs = 0, int springs = 0, int dashes = 0,
+                        int reserves = 0) {
         if (progress(perfect) >= objective())
             settle(Mission);
+        if (sideProgress(climbed, grabs, springs, dashes, reserves) >= sideTarget())
+            settle(Power);
     }
     int shields = 0;
     void supply(bool firstAid) {
@@ -126,7 +164,7 @@ struct Run {
     bool has(int a) const { return (upgrades & (1 << a)) != 0; }
     void begin(uint32_t s, Logbook b) {
         *this = Run{};
-        root = s;
+        root = tender = s;
         book = b;
         if (book.parts >= 6)
             scrap = 2;
@@ -156,7 +194,7 @@ struct Run {
             pool[i] = pool[--n];
         }
     }
-    int cost(int id) const { return stock[id].price + stage - 1; }
+    int cost(int id) const { return stock[id].price + std::min(stage - 1, 4 + sector()); }
     bool buy(int slot) {
         if (slot == 3) {
             if (reshuffles >= rerollLimit() || !canPay(rerollCost()))
@@ -197,6 +235,8 @@ struct Run {
     }
     void deliver(float seconds, float target, int perfect) {
         clock += seconds;
+        if (beacon())
+            lives = 2;
         int bonus = seconds <= target ? 6 : seconds <= target * 1.21f ? 4 : seconds <= target * 1.5f ? 2 : 0;
         checkContracts(perfect);
         if (seconds <= target * 1.5f)

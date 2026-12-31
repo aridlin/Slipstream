@@ -76,6 +76,64 @@ static void curvedContact() {
     assert(touches > 0);
 }
 
+// Replays of ungripped contacts. The head and boots must stay outside
+// every solid interval, even where an engine sits underneath a wing.
+static void sweptContacts() {
+    struct Path {
+        int style;
+        float bank;
+        vec3 foot, velocity;
+    };
+    const Path paths[] = {
+        {0, -.383f, {-.411f, -.039f, 9.494f}, {12.861f, -19.823f, -7.04f}},  // fin base
+        {0, .159f, {5.504f, -1.581f, -3.464f}, {-21.52f, -25.622f, .1f}},    // exposed engine
+        {0, -.359f, {4.744f, -3.362f, .763f}, {25.541f, 9.545f, 2.727f}},    // rising under wing
+        {0, -.247f, {4.961f, -2.562f, 11.998f}, {14.331f, 6.671f, -3.006f}}, // underside of tail
+        {3, .364f, {-4.914f, -.788f, 7.394f}, {5.779f, -9.717f, -5.015f}},   // nacelle to wing seam
+        {3, -.428f, {-1.25f, -3.558f, 6.992f}, {23.903f, 3.286f, -15.859f}},
+        {-1, -.144f, {3.055f, -3.479f, 3.749f}, {7.643f, -4.823f, -14.965f}},
+        {4, .06f, {-4.125f, -.662f, 2.832f}, {19.745f, -8.536f, 2.889f}},
+        {6, .08f, {.4f, -.89f, 5.f}, {0, -14, 0}}};
+    for (auto path : paths)
+        for (float side : {-1.f, 1.f}) {
+            auto g = banked(side * path.bank);
+            auto &d = g.fleet.front();
+            d.style = path.style;
+            d.old = d.pose = d.at(0);
+            vec3 mirror{side, 1, 1};
+            g.p = d.pose.world(path.foot * mirror);
+            g.velocity = path.velocity * mirror;
+            g.floor = -1;
+            bool contact = false;
+            for (int j = 0; j < 40 && !g.dead; ++j) {
+                g.tick({});
+                assert(g.mantle < 0 && !g.grabs);
+                contact |= (g.flags & (Touch | Bump)) != 0;
+                vec3 q = d.pose.local(g.p);
+                auto c = profile(d.hull(), q.x, q.z);
+                for (int k = 0; k < c.n; ++k)
+                    assert(q.y >= c.parts[k].hi - .004f || q.y + 1.79f <= c.parts[k].lo + .004f);
+            }
+            assert(contact);
+        }
+    // A sustained drop onto the engine must settle, not merely slow down.
+    for (int style : {0, 3}) {
+        auto g = banked(0);
+        auto &d = g.fleet.front();
+        d.style = style;
+        vec3 foot = style == 0 ? vec3(5.28f, -1.5f, -4.1f) : vec3(4.85f, -.45f, 8.2f);
+        g.p = d.pose.world(foot);
+        g.floor = -1;
+        g.velocity.y = -25;
+        for (int j = 0; j < 100; j++)
+            g.tick({});
+        assert(g.floor == 0 && !g.grabs && !g.dead);
+        auto q = d.pose.local(g.p);
+        auto c = profile(d.hull(), q.x, q.z);
+        assert(c.n == 1 && abs(c.parts[0].hi - q.y) < .003f);
+    }
+}
+
 static void movingTakeoff() {
     Game g = banked(.33f);
     auto &plane = g.fleet.front();
@@ -91,8 +149,10 @@ static void movingTakeoff() {
 }
 static void panelHold() {
     Game g = banked(.13f);
+    g.boxCraft = 0;
+    g.boxBase = {0, 0, -6.6f};
     auto &plane = g.fleet.front();
-    g.p = plane.pose.world({1.02f, roof(0, 1.02f, Game::boxZ), Game::boxZ});
+    g.p = plane.pose.world({1.02f, roof(0, 1.02f, (-6.6f)), (-6.6f)});
     g.tick({});
     assert(g.nearBox() && g.mantle < 0);
     Input hand;
@@ -101,7 +161,7 @@ static void panelHold() {
         g.tick(hand);
     assert(g.mantle == 0 && g.atBox && !g.pulling && g.floor < 0);
     vec3 q = plane.pose.local(g.p);
-    assert(q.x > 2.32f && abs(q.z - Game::boxZ) < .01f);
+    assert(q.x > 2.32f && abs(q.z - (-6.6f)) < .01f);
     assert(profile(0, q.x, q.z).n == 0);
     hand.fire = true;
     for (int j = 0; j < 70; j++)
@@ -117,20 +177,22 @@ static void panelHold() {
 
     // Grab a neighbouring section and traverse to the hatch one-handed.
     Game h = banked(0);
+    h.boxCraft = 0;
+    h.boxBase = {0, 0, -6.6f};
     auto &d = h.fleet.front();
     d.update(timestep);
     h.time = timestep;
     h.floor = -1;
     h.yaw = 1.57079633f;
     h.velocity = {-12, -6, 0};
-    h.p = d.pose.world({2.05f, -1.52f, Game::boxZ + 1.45f});
-    h.contacts(d.old.world({2.18f, -1.48f, Game::boxZ + 1.45f}), hand);
+    h.p = d.pose.world({2.05f, -1.52f, (-6.6f) + 1.45f});
+    h.contacts(d.old.world({2.18f, -1.48f, (-6.6f) + 1.45f}), hand);
     assert(h.mantle == 0 && !h.atBox);
     hand.x = 1;
     for (int j = 0; j < 95; j++)
         h.tick(hand);
     assert(h.atBox && h.mantle == 0 && !h.pulling);
-    assert(abs(d.pose.local(h.p).z - Game::boxZ) < .02f);
+    assert(abs(d.pose.local(h.p).z - (-6.6f)) < .02f);
 }
 
 static Game cargo(vec3 q, bool aboard = false) {
@@ -208,6 +270,7 @@ static void extraction() {
 int main() {
     extraction();
     curvedContact();
+    sweptContacts();
     movingTakeoff();
     panelHold();
     Game idle;

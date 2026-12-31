@@ -21,6 +21,8 @@ void applySwitches() {
         sound.mute(muted);
     }
     hud.quiet = s.musicOff;
+    if (!testing && !themePath.empty())
+        telemetry.configure(s.sharing, s.playerId, themePath + ".balance");
 }
 void loadTheme() {
     std::ifstream file(themePath);
@@ -86,7 +88,7 @@ void runKey(SDL_Keycode k) {
         setMode(Mode::Paused);
         break;
     case Settings::Restart:
-        act(Retry);
+        resetPressed = true;
         break;
     }
 }
@@ -155,8 +157,8 @@ bool settingsKey(SDL_Keycode k) {
         saveTheme();
     } else if (k == SDLK_TAB) {
         s.sync(world);
-        int delta = (SDL_GetModState() & KMOD_SHIFT) ? 2 : 1;
-        s.view = Settings::View((s.view + delta) % 3);
+        int delta = (SDL_GetModState() & KMOD_SHIFT) ? Settings::Views - 1 : 1;
+        s.view = Settings::View((s.view + delta) % Settings::Views);
         saveTheme();
     } else if (k == SDLK_F11) {
         s.fullscreen = !full;
@@ -255,28 +257,28 @@ void verifySettings() {
     require(!full);
     press(460, 103);
     require(s.view == Settings::Controls);
-    press(298, 490);
+    press(298, 466);
     require(s.capture == Settings::Grab);
     keydown(SDLK_F1);
     require(s.reserved && s.open);
     keydown(SDLK_g);
     require(!s.pending() && s.label(Settings::Grab) == "G");
-    press(298, 490);
-    press(320, 570);
+    press(298, 466);
+    press(320, 540);
     require(s.conflict == Settings::Fire && s.label(Settings::Grab) == "G");
     frame("work/binding-conflict.png");
     keydown(SDLK_ESCAPE);
     require(s.open && !s.pending() && s.label(Settings::Fire) == "LMB");
-    press(298, 490);
-    press(320, 570);
+    press(298, 466);
+    press(320, 540);
     keydown(SDLK_RETURN);
     require(s.label(Settings::Fire) == "G" && s.label(Settings::Grab) == "LMB");
     runKey(-SDL_BUTTON_LEFT);
     runKey(SDLK_g);
     require(input.grab && input.fire);
     input = {};
-    press(298, 490);
-    press(297, 490, SDL_BUTTON_X1);
+    press(298, 466);
+    press(297, 466, SDL_BUTTON_X1);
     press(548, 625);
     require(s.label(Settings::Grab) == "MOUSE 4" && s.mouseScale() > .003f);
     frame("work/controls.png");
@@ -298,6 +300,27 @@ void verifySettings() {
     require(s.resetting);
     keydown(SDLK_RETURN);
     require(s.master == 1 && s.music == 1 && s.effects == 1 && !hud.quiet);
+    keydown(SDLK_TAB);
+    require(s.view == Settings::Data && !s.sharing && s.playerId.empty());
+    press(590, 448);
+    require(!s.sharing && s.playerId.empty());
+    frame("work/data-options.png");
+    press(590, 193);
+    require(s.sharing && s.playerId.empty() && !telemetry.enabled());
+    press(590, 448);
+    std::string id = s.playerId;
+    require(Telemetry::validId(id));
+    s.sharing = false;
+    s.playerId.clear();
+    loadTheme();
+    require(s.sharing && s.playerId == id && !telemetry.enabled());
+    press(490, 448);
+    require(s.sharing && s.playerId.empty());
+    press(590, 448);
+    require(Telemetry::validId(s.playerId) && s.playerId != id);
+    press(490, 193);
+    loadTheme();
+    require(!s.sharing && s.playerId.empty() && !telemetry.enabled());
     press(460, 103);
     press(160, 700);
     press(579, 700);

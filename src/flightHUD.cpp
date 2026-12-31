@@ -1,5 +1,43 @@
 #include "ui.hpp"
 
+namespace {
+// Short perspective view down the launcher. Leave the muzzle empty until
+// the third scrap piece chambers a new round.
+void launcher(HUD &ui, vec2 origin, bool loaded, const Theme &t) {
+    auto p = [&](float x, float y) { return origin + vec2(x, y - .185f * x); };
+    auto face = [&](vec2 a, vec2 b, vec2 c, vec2 d, unsigned color) { ui.quad(a, b, c, d, color); };
+    auto bright = legibleAccent(t);
+    // Bell, tube, wooden sleeve, sight, guard and swept pistol grip.
+    face(p(0, -6), p(13, -3), p(13, 3), p(0, 5), t.paper);
+    face(p(2, -3), p(5, -2), p(5, 2), p(2, 3), t.ink);
+    face(p(12, -3), p(55, -4), p(55, 4), p(12, 3), t.paper);
+    face(p(11, -4), p(29, -4), p(31, 4), p(12, 4), bright);
+    face(p(10, 0), p(54, 0), p(54, 2), p(11, 2), t.shadow);
+    face(p(31, 3), p(38, 3), p(35, 12), p(29, 11), t.paper);
+    face(p(45, 3), p(50, 3), p(49, 10), p(45, 10), t.paper);
+    ui.line(p(34, 8), p(41, 7), 2, t.paper);
+    ui.line(p(41, 7), p(42, 3), 2, t.paper);
+    face(p(30, -3), p(31, -8), p(40, -8), p(37, -3), t.paper);
+    ui.line(p(48, -4), p(48, -10), 2, t.paper);
+    if (!loaded)
+        return;
+    face(p(56, -2), p(63, -6), p(67, 0), p(56, 2), bright);
+    face(p(63, -6), p(70, -6), p(84, 0), p(65, 0), bright);
+    face(p(56, 2), p(65, 0), p(84, 0), p(65, 6), t.paper);
+    ui.line(p(69, -5), p(67, 4), 2, t.ink);
+    ui.line(p(82, 0), p(87, 0), 2, bright);
+}
+void scrapPiece(HUD &ui, vec2 p, const Theme &t, bool filled) {
+    unsigned c = filled ? legibleAccent(t) : t.shadow;
+    // A folded skin fragment, with a rivet hole and a torn lower edge.
+    auto pt = [&](float x, float y) { return p + vec2(x, y); };
+    ui.quad(pt(-8, -5), pt(2, -10), pt(6, 0), pt(-5, 5), c);
+    ui.quad(pt(-5, 5), pt(6, 0), pt(1, 8), pt(-2, 6), c);
+    ui.quad(pt(2, -10), pt(7, -6), pt(8, 4), pt(6, 0), filled ? t.paper : c);
+    ui.quad(pt(-3, -4), pt(-1, -5), pt(0, -3), pt(-2, -2), t.ink);
+}
+} // namespace
+
 void HUD::flightHUD(Game &g, Renderer &r) {
     const auto &t = r.theme();
     const auto &c = g.run;
@@ -45,67 +83,181 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     }
 
     const float topRow = g.weapon ? (c.shields ? 141.f : 120.f) : 83.f;
-    float lifeX = width - 165;
-    rect(lifeX, topRow, 135, 28, ink);
-    for (int j = 0; j < 2; j++) {
+    const float lifeX = width - 255;
+    const auto slow = key(Settings::TimeSlip);
+    const bool airborne = g.floor < 0 && g.mantle < 0 && g.ride < 0;
+    const bool canEcho = airborne && !g.extra && !g.charged && c.stage >= 6 && g.echoReady && g.yb >= .25f;
+    rect(lifeX, topRow, 225, 69, ink);
+    for (int j = 0; j < 2; ++j) {
         vec2 p{lifeX + 11 + j * 11, topRow + 14};
-        quad(p, p + vec2(10, -7), p + vec2(10, 7), p, c.lives ? mark : t.shadow);
+        quad(p, p + vec2(10, -7), p + vec2(10, 7), p, j < c.lives ? mark : t.shadow);
     }
-    text(lifeX + 41, topRow + 19, "REWIND " + std::to_string(c.lives), 15, paper);
-
-    bool expanded = contracts || (!g.started && g.mantle < 0);
-    float y = (g.weapon && g.floor >= 0 && g.fleet[g.floor].weak()) ? 120.f : 84.f;
-    float w = expanded ? 355 : 214;
-    rect(30, y, w, expanded ? 142 : 33, ink, .96f);
-    text(43, y + 22, key(Settings::Contracts) + "  CONTRACTS", 15, paper);
-    int total = __builtin_popcount(unsigned(c.completed));
-    text(30 + w - 46, y + 22, std::to_string(total) + "/3", 15, mark);
-    if (expanded) {
-        auto job = [&](int row, Run::Job id, std::string title) {
-            float top = y + 50 + row * 34;
-            bool paid = c.completed & id;
-            if (paid) {
-                line({43, top - 5}, {47, top - 1}, 3, mark);
-                line({47, top - 1}, {55, top - 12}, 3, mark);
-            }
-            std::string price = paid ? "PAID" : "+" + c.money(c.bounty(id));
-            text(61, top, title, 15, paid ? mark : paper);
-            text(30 + w - 15 - price.size() * 9, top, price, 15, mark);
+    text(lifeX + 41, topRow + 19, "REWIND " + std::to_string(c.lives) + "/2", 14, paper);
+    std::string destination = c.sector() == 6 ? "EXIT 30"
+                                              : "BEACON " + std::string(c.sector() == 1 ? "0" : "") +
+                                                    std::to_string(c.sector() * interval);
+    text(lifeX + 140, topRow + 19, destination, 14, c.beacon() ? mark : paper);
+    text(lifeX + 10, topRow + 55, "Yb", 27, mark, true);
+    const std::string slowHint = canEcho
+                                     ? (g.slowed ? "" : slow + " + ") + key(Settings::Dash) + " ECHO BURST"
+                                 : g.slowed  ? "TIME SLOWED"
+                                 : g.yb <= 0 ? "LAND TO RECHARGE"
+                                 : airborne  ? "HOLD " + slow + " TO SLOW TIME"
+                                             : "IN AIR   /   HOLD " + slow;
+    text(lifeX + 45, topRow + 42, slowHint, min(14.f, 279.f / slowHint.size()),
+         g.slowed || canEcho ? mark : paper);
+    for (int k = 0; k < 4; ++k) {
+        float a = lifeX + 45 + k * 43.f;
+        auto fill = [&](float n, unsigned col) {
+            if (n > 0)
+                quad({a + 3, topRow + 50}, {a + 3 + 39 * n, topRow + 50}, {a + 39 * n, topRow + 60},
+                     {a, topRow + 60}, col);
         };
-        job(0, Run::Express, "Board by " + timeText(g.goal() * 1.5f));
-        job(1, Run::Mission,
-            std::string(c.mission()) + " " + std::to_string(min(c.objective(), c.progress(g.perfects))) +
-                "/" + std::to_string(c.objective()));
-        job(2, Run::Power, "Rewire first plane");
+        fill(1, t.shadow);
+        fill(sat(4 * g.yb - k), g.slowed ? paper : mark);
+    }
+
+    // Each contract keeps a compact objective and live progress even when
+    // the payout column is folded. Numbers follow the route from aircraft 1.
+    const int deck = g.boxCraft;
+    const bool rewire = c.sideJob() == Run::Rewire;
+    const bool panel = rewire && deck >= 0 && deck < int(g.fleet.size());
+    const bool lost = !panel || g.fleet[deck].wreck >= 0;
+    const bool wing = panel && g.fleet[deck].style == 3;
+    const bool sideDone = c.completed & Run::Power;
+    const auto number = "#" + std::to_string(deck + 1);
+    const float y = (g.weapon && g.floor >= 0 && g.fleet[g.floor].weak()) ? 120.f : 84.f;
+    float w = contracts ? 446.f : 287.f;
+    rect(30, y, w, contracts ? 168 : 122, ink, .95f);
+    text(43, y + 21, "CONTRACTS  " + std::to_string(__builtin_popcount(unsigned(c.completed))) + "/3", 15,
+         paper);
+    auto hint = "[" + key(Settings::Contracts) + "] " + (contracts ? "LESS" : "MORE");
+    float hintSize = min(14.f, (w - 162.f) / (.6f * hint.size()));
+    text(30 + w - 12 - hint.size() * .6f * hintSize, y + 21, hint, hintSize, mark);
+    rect(43, y + 30, w - 26, 1, paper, .38f);
+    auto job = [&](int row, Run::Job id, std::string title, std::string progress, bool failed = false) {
+        float top = y + 54 + row * 28;
+        bool paid = c.completed & id;
+        if (paid) {
+            line({42, top - 5}, {47, top - 1}, 3, mark);
+            line({46, top - 1}, {55, top - 13}, 3, mark);
+        } else if (failed) {
+            line({43, top - 11}, {53, top - 1}, 2, paper);
+            line({43, top - 1}, {53, top - 11}, 2, paper);
+        } else {
+            vec2 p(48, top - 6);
+            quad(p + vec2(0, -5), p + vec2(5, 0), p + vec2(0, 5), p + vec2(-5, 0), mark);
+        }
+        text(63, top, title, 16, paid ? mark : paper);
+        text(303 - progress.size() * 9.6f, top, progress, 16, failed ? paper : mark);
+        if (contracts) {
+            std::string pay = paid ? "PAID" : failed ? "-" : "+" + c.money(c.bounty(id));
+            text(30 + w - 13 - pay.size() * 9.f, top, pay, 15, paid ? mark : paper);
+        }
+    };
+    float left = g.goal() * 1.5f - g.elapsed;
+    job(0, Run::Express, "Board cargo in", left < 0 ? "EXPIRED" : timeText(left), left < 0);
+    job(1, Run::Mission, c.mission(),
+        std::to_string(min(c.objective(), c.progress(g.perfects))) + "/" + std::to_string(c.objective()));
+    int progress = c.sideProgress(g.climbed, g.grabs, g.springs, g.dashes, g.reserves);
+    std::string side = c.sideName();
+    if (panel)
+        side += std::string(wing ? " wing " : " plane ") + number;
+    bool missed = rewire && lost && !sideDone;
+    job(2, Run::Power, side,
+        missed ? "LOST" : std::to_string(progress) + "/" + std::to_string(c.sideTarget()), missed);
+    if (contracts) {
+        rect(43, y + 122, w - 26, 1, paper, .38f);
+        std::string help;
+        switch (c.sideJob()) {
+        case Run::Rewire:
+            help = lost ? "The aircraft was destroyed."
+                        : std::string(wing ? "Right wingtip" : "Right side near nose") + "   " + grip +
+                              " hang   " + key(Settings::Board) + " repair";
+            break;
+        case Run::ClimbCargo:
+            help = "Climb the cargo hanging under helicopters.";
+            break;
+        case Run::LaunchDeck:
+            help = "Jump from a spring deck or air taxi.";
+            break;
+        case Run::CatchLedge:
+            help = "Hold " + grip + " to catch an edge in midair.";
+            break;
+        case Run::BurstRun:
+            help = "Use " + key(Settings::Dash) + " to burst. Land to recharge.";
+            break;
+        case Run::Reserve:
+            help = g.extra ? "Use the spare burst, then refill the flow bar."
+                           : "Chain fast landings to fill the flow bar.";
+            break;
+        }
+        if (sideDone)
+            help = rewire ? "Power restored." : "Contract paid.";
+        text(43, y + 150, help, min(15.f, 695.f / help.size()), paper);
+    }
+    // The marker is centered over the matching node of the route strip.
+    if (panel && width > 1030 && g.fleet.size() > 1) {
+        float x = cx - 156 + 312.f * deck / (g.fleet.size() - 1);
+        rect(x - 22, 10, 44, 23, ink);
+        quad({x - 8, 32}, {x + 8, 32}, {x, 42}, {x, 42}, ink);
+        center(x, 27, number, 16, sideDone || lost ? paper : mark);
+        if (lost && !sideDone)
+            line({x - 15, 28}, {x + 15, 14}, 2, paper);
+        else if (sideDone) {
+            line({x - 5, 52}, {x, 57}, 4, ink);
+            line({x - 1, 57}, {x + 6, 47}, 4, ink);
+        } else
+            rect(x - 3, 46, 6, 14, mark);
     }
     const float row = g.weapon ? 706 : 756;
-    rect(width - 282, row - 19, 252, 39, ink);
-    text(width - 267, row + 6, key(Settings::Rocket) + (g.rocket.active ? "  BURST" : "  RPG"), 16, paper);
-    auto label = g.reloadFX > 0 ? "RELOADED" : c.loaded ? "READY" : std::to_string(c.scrap) + "/3 SCRAP";
-    text(width - 143, row + 6, label, 16, mark);
+    const float launcherX = width - 342;
+    rect(launcherX, row - 20, 312, 40, ink);
+    launcher(*this, {launcherX + 11, row + 6}, c.loaded || g.summon > 0, t);
+    std::string action = key(Settings::Rocket) + (g.rocket.active ? " BURST"
+                                                  : !c.loaded     ? " RPG SCRAP"
+                                                                  : " RPG");
+    text(launcherX + 107, row + 6, action, min(17.f, 153.f / action.size()), paper);
+    std::string status = g.summon > 0 ? "DRAWING" : g.reloadFX > 0 ? "RELOADED" : c.loaded ? "READY" : "";
+    if (!status.empty())
+        center(launcherX + 254, row + 6, status, 16, mark);
+    else {
+        for (int k = 0; k < 3; ++k)
+            scrapPiece(*this, {launcherX + 211 + 20.f * k, row}, t, c.scrap > k);
+        text(launcherX + 266, row + 6, std::to_string(c.scrap) + "/3", 16, paper);
+    }
     if (g.lootFX > 0)
         ribbon(cx, 495 - 75 * (.42f - g.lootFX), "+" + std::to_string(g.lootAmount) + " SCRAP", true);
 
-    if (!g.last && g.floor == 0 && !(c.completed & Run::Power)) {
-        const auto &m = g.fleet[0].pose;
-        auto at = project(m.world({1.47f, .36f, g.boxZ}));
-        if (g.nearBox())
-            ribbon(cx, 520, grip + "  HANG AT POWER BOX", true);
-        else if (at.x > 15 && at.x < width - 15 && at.y > 185 && at.y < 572) {
-            for (float s : {-1.f, 1.f})
-                line(at + vec2(s * 9, -9), at, 5, ink);
-            ribbon(at.x, at.y - 29, "POWER", true);
+    if (!lost && !sideDone && !g.atBox && g.mantle < 0) {
+        const auto &m = g.fleet[deck].pose;
+        float distance = glm::distance(g.p, g.panel());
+        bool on = g.floor == deck;
+        if (g.nearBox()) {
+            ribbon(cx, 520, "HOLD " + grip + "  /  HANG AT POWER BOX", true);
+        } else if (on || (distance < 94 && g.last <= deck)) {
+            auto at = project(m.world(g.boxBase + vec3(1.47f, .25f, 0)));
+            if (at.x > 0 && at.x < width && at.y > 105 && at.y < 707) {
+                // Place the label clear of the aiming reticle and draw a
+                // tapered pointer to the actual cabinet, even while banking.
+                float h = (abs(at.x - cx) < 93 && abs(at.y - 405) < 65) ? 100.f : 58.f;
+                float labelY = max(at.y - h, 101.f);
+                if (at.x < w + 101 && labelY < y + 192)
+                    labelY = y + (contracts ? 198 : 150);
+                float dir = labelY < at.y ? 1.f : -1.f;
+                line({at.x, labelY}, at, 4, ink);
+                quad(at + vec2(-10, -13 * dir), at + vec2(10, -13 * dir), at, at, ink);
+                quad(at + vec2(-5, -11 * dir), at + vec2(5, -11 * dir), at + vec2(0, -4 * dir),
+                     at + vec2(0, -4 * dir), mark);
+                ribbon(at.x, labelY, "POWER " + number + "  " + std::to_string(int(distance + .5f)) + "M",
+                       true);
+            } else if (on)
+                ribbon(cx, 520, wing ? "POWER BOX  /  RIGHT WINGTIP" : "POWER BOX  /  RIGHT SIDE NEAR NOSE",
+                       true);
         }
     }
     if (g.mantle >= 0 && !g.pulling) {
-        bool repair = g.atBox && !(c.completed & Run::Power);
-        std::string action = repair ? key(Settings::Board) + "  REWIRE"
-                                    : (g.hands == 1 ? grip : key(Settings::Fire)) + "  PULL UP";
-        if (g.atBox && !repair)
-            action = "POWER RESTORED";
-        ribbon(cx, 584, action + "     " + jump + "  VAULT     RELEASE  DROP", true);
-        rect(cx - 104, 606, 208, 10, ink);
-        rect(cx - 101, 609, 202 * sat(1 - g.gripAge / 6.f), 4, mark);
+        gripHUD(g, r);
     } else if (g.clinging && g.ride >= 0) {
         auto desc = g.foes[g.ride].kind == Hornet ? key(Settings::Fire) + "  RIP APART     " : "";
         ribbon(cx, 576, desc + jump + "  LAUNCH     RELEASE  DROP", true);
@@ -124,14 +276,22 @@ void HUD::flightHUD(Game &g, Renderer &r) {
                     }
                 reachable |= can;
             }
-        if (reachable)
+        if (reachable) {
             ribbon(cx, 558, grip + "  SCAVENGE", true);
-        else
-            for (auto &e : g.foes)
-                if (g.grabbable(e)) {
-                    ribbon(cx, 558, grip + "  GRAB " + e.name(), true);
-                    break;
-                }
+            return;
+        }
+        bool board = false;
+        for (auto &e : g.foes) {
+            if (g.grabbable(e)) {
+                ribbon(cx, 558, grip + "  GRAB " + e.name(), true);
+                return;
+            }
+            board |= g.inReach(e);
+        }
+        if (!board)
+            gripHUD(g, r);
+    } else if (g.floor >= 0 && g.mantle < 0) {
+        gripHUD(g, r);
     }
 }
 
@@ -164,7 +324,7 @@ void HUD::rewindHUD(Game &g, Renderer &r) {
     }
     text(cx - 132, 646, "REWIND", 47, t.paper, true, -.04f);
     text(cx + 44, 632, "-" + timeText(ease(u) * r.rewindSeconds), 21, mark);
-    text(cx + 44, 654, std::to_string(g.run.lives) + " REMAINING", 14, t.paper);
+    text(cx + 44, 654, std::to_string(g.run.lives) + "/2 CHARGES", 14, t.paper);
     for (int k = 0; k <= 60; k++) {
         float x = cx + 199 - k * 6.8f;
         rect(x, 665, 2.7f, k % 5 ? 7 : 15, (k / 60.f <= ease(u)) ? mark : t.paper);

@@ -45,7 +45,7 @@ void boarding(int s, bool jump) {
     i.jump = true;
     g.step(i);
     assert(g.foes[0].kind == (s == 4 ? Kite : Dart));
-    for (int j = 0; j < 600 && g.foes[0].remaining() > .56f; j++)
+    for (int j = 0; j < 1450 && g.foes[0].remaining() > .56f; j++)
         g.step({});
     i.board = true;
     g.step(i);
@@ -74,7 +74,7 @@ void snatch(int which) {
     Input input;
     input.jump = true;
     g.step(input);
-    for (int j = 0; j < 600 && g.foes[0].remaining() > .56f; ++j)
+    for (int j = 0; j < 1450 && g.foes[0].remaining() > .56f; ++j)
         g.step({});
     input.grab = true;
     g.step(input);
@@ -105,18 +105,44 @@ void snatch(int which) {
 void rockets() {
     Input f;
     f.rocket = true;
+    auto launch = [&](Game &v) {
+        v.step(f);
+        assert(v.summon > 0 && !v.rocket.active && v.run.loaded);
+        for (int tick = 0; tick < 66 && v.summon > 0; tick++)
+            v.step({});
+        assert(!v.summon);
+    };
     // The launcher is usable before the starting gun arrives.
     auto g = stage(1);
     g.pitch = -1.38f;
-    g.step(f);
+    launch(g);
     for (int j = 0; j < 8 && g.rocket.active; ++j)
         g.step({});
     assert(!g.run.loaded && !g.rocket.active && g.blastFX > 0 && !g.weapon);
     assert(g.started && g.floor < 0 && g.velocity.y > 12 && (g.flags & Leap));
+    assert(g.fleet[0].wreck >= 0 && (g.flags & Detonation));
+    auto deck = stage(1);
+    auto &craft = deck.fleet[0];
+    deck.rocket.pos = deck.p + craft.pose.rot[1] * 4.8f;
+    deck.detonate();
+    assert(craft.wreck < 0 && deck.floor == 0);
+    deck.rocket.pos = deck.p + craft.pose.rot[1] * 1.6f;
+    deck.detonate();
+    assert(craft.wreck >= 0 && deck.floor == -1 && deck.hang > 0);
+    deck.rocket.pos = deck.fleet.back().pose.p;
+    deck.detonate();
+    assert(deck.fleet.back().wreck < 0);
+    auto weak = stage(1);
+    auto &small = weak.fleet[2];
+    small.style = 4;
+    small.climb = 0;
+    weak.rocket.pos = small.pose.world({0, roof(small.hull(), 0, 0) + 3.35f, 0});
+    weak.detonate();
+    assert(small.wreck >= 0 && weak.floor == 0);
     auto air = stage(1);
     air.pitch = .15f;
     air.run.scrap = 4;
-    air.step(f);
+    launch(air);
     assert(air.run.loaded && air.run.scrap == 1 && air.reloadFX > 0 && air.rocket.active);
     for (int j = 0; j < 17; ++j)
         air.step({});
@@ -126,13 +152,14 @@ void rockets() {
     // Two targets in the blast settle a single contract and leave two cores.
     Game blast = stage(3);
     blast.trigger = 8;
-    blast.yaw = blast.pitch = 0;
+    blast.yaw = 0;
+    blast.pitch = .17f;
     for (float side : {-1.f, 1.f}) {
         blast.spawn(Hornet, side, 2.4f);
         auto &e = blast.foes[side < 0 ? 0 : 1];
-        e.pos = e.start = blast.p + vec3(side, .99f, -19.f);
+        e.pos = e.start = blast.p + vec3(side, 5.3f, -26.f);
     }
-    blast.step(f);
+    launch(blast);
     assert(blast.rocket.active && blast.rocket.target >= 0 && !blast.run.loaded);
     for (int j = 0; j < 90 && blast.rocket.active; ++j)
         blast.step({});
@@ -150,6 +177,7 @@ void recover() {
     g.trigger = 8;
     g.run.loaded = false;
     g.spawn(Kite, 1.f, 2.f);
+    g.foes[0].hp = 3; // A previously damaged airframe.
     g.foes[0].pos = g.p + vec3(0, 1.6f, -3.f);
     Input i;
     i.pulse = true;
@@ -177,8 +205,120 @@ void recover() {
     assert(!bonus.run.scrap && bonus.run.loaded && bonus.reloadFX > 0);
     assert(bonus.lootAmount == 3 && !bonus.run.cash);
 }
+
+// Armour changes the time to kill, without changing the riveter's damage.
+void heavyThreats() {
+    Game g = stage(4);
+    g.trigger = 99;
+    g.spawn(Kite, 1, 1.5f);
+    assert(g.foes[0].duration >= 4.f && g.foes[0].hp == 8);
+    g.foes[0].pos = g.foes[0].start = g.p + vec3(3, 3, -8);
+    Input i;
+    i.pulse = true;
+    g.step(i);
+    assert(g.foes[0].hp == 5 && g.foes[0].stagger > 0 && !g.run.kills);
+
+    Game missile = stage(5);
+    missile.trigger = 99;
+    missile.spawn(Dart, 1, 1.5f);
+    auto &m = missile.foes[0];
+    for (int tick = 0; tick < 640; ++tick)
+        missile.step({});
+    assert(!missile.dead && m.hp > 0 && m.age > 4.f);
+    // Dodge across the old line, then wait. The same projectile must turn,
+    // reacquire the deck and hit the runner on the new course.
+    missile.p = missile.fleet[0].pose.world({-8, roof(0, -8, 0), 0});
+    for (int tick = 0; tick < 600 && m.hp > 0; ++tick)
+        missile.step({});
+    assert(!m.hp && missile.run.hearts == 1 && missile.fleet[0].wreck >= 0);
+
+    auto flight = stage(4);
+    flight.trigger = 99;
+    flight.spawn(Gunship, 1, 2);
+    auto &heli = flight.foes[0];
+    bool fired = false, warning = false, miss = false;
+    for (int tick = 0; tick < 380; ++tick) {
+        flight.step({});
+        if (heli.locked && !heli.volley)
+            warning = true;
+        if (!heli.muzzle)
+            continue;
+        fired = true;
+        miss |= glm::distance(heli.shot, flight.p + vec3(0, .89f, 0)) > 2;
+    }
+    assert(warning && fired && miss && heli.hp == 16 && flight.run.hearts == 2);
+    // A single well-aimed round must bring a full strength gunship down.
+    auto intercept = stage(4);
+    intercept.trigger = 99;
+    intercept.spawn(Gunship, -1, 2);
+    auto &e = intercept.foes[0];
+    for (int tick = 0; tick < 210 && e.hp; ++tick) {
+        auto delta = e.pos - intercept.p - vec3(0, 1.59f, 0);
+        intercept.yaw = atan2f(-delta.x, -delta.z);
+        intercept.pitch = atan2f(delta.y, glm::length(vec2(delta.x, delta.z)));
+        Input launch;
+        launch.rocket = tick == 20;
+        intercept.step(launch);
+    }
+    assert(!e.hp && intercept.run.kills == 1 && !intercept.run.drones && !intercept.run.loaded &&
+           !intercept.rocket.active && intercept.run.hearts == 3);
+    auto abort = stage(4);
+    Input draw;
+    draw.rocket = true;
+    abort.step(draw);
+    assert(abort.summon > 0);
+    abort.attach(0, {2, -1, 4}, {1, 0, 4}, {1.91f, -1, 4});
+    Input grip;
+    grip.grab = true;
+    abort.step(grip);
+    assert(!abort.summon && abort.run.loaded && !abort.rocket.active);
+}
 } // namespace
 int main() {
+    heavyThreats();
+    for (float side : {-1.f, 1.f}) {
+        for (int kind = Hornet; kind <= Gunship; ++kind) {
+            auto g = stage(5);
+            g.trigger = 99;
+            auto &foe = *g.spawn(kind, side, 3, true);
+            assert(foe.arrival > 0 && !foe.locked);
+            if (kind == Hornet)
+                assert(foe.pos.y < g.p.y - 20);
+            if (kind == Kite)
+                assert(foe.pos.z < g.p.z - 150);
+            if (kind == Dart)
+                assert(foe.mounted() && glm::distance(foe.pos, foe.fighter) < 5);
+            int booms = 0;
+            for (int j = 0; j < 440; ++j) {
+                vec3 from = foe.pos;
+                g.step({});
+                booms += bool(g.flags & Flyby);
+                if (foe.arrival > 0)
+                    assert(glm::distance(from, foe.pos) < 2.5f && !foe.locked && !foe.volley);
+            }
+            assert(foe.arrival == 0 && !foe.mounted() && booms == (kind == Dart));
+        }
+    }
+    {
+        auto g = stage(6);
+        assert(g.timeStep(.10f, true) == .10f && !g.slowed);
+        g.floor = -1;
+        g.p.y += 4;
+        assert(abs(g.timeStep(.1f, true) - .035f) < .001f && g.slowed);
+        g.charged = g.extra = false;
+        Input dash;
+        dash.dash = true;
+        g.step(dash);
+        assert(g.flags & Burst);
+        assert(abs(g.yb - .70f) < .001f && !g.echoReady && g.run.lives == 2);
+        g.dashLeft = 0;
+        g.step(dash);
+        assert(!(g.flags & Burst));
+        g.timeStep(1.7f, true);
+        assert(g.yb == 0 && g.timeStep(.1f, true) == .1f && !g.slowed);
+        g.land(1, 0);
+        assert(g.yb == .25f && g.echoReady);
+    }
     snatch(3);
     snatch(4);
     snatch(5);
@@ -213,10 +353,7 @@ int main() {
         fire.fire = true;
         g.step(fire);
         assert((g.flags & Fire) && g.cool > 0 && g.shotFX > 0);
-        if (gun > 1)
-            assert(g.run.kills == 1);
-        else
-            assert(g.foes[0].hp == 3);
+        assert(!g.run.kills && g.foes[0].hp == 8 - (gun == 3 ? 6 : gun == 2 ? 5 : 1));
     }
     auto g = stage(4);
     g.spawn(Hornet, 1, 2.4f);
@@ -271,7 +408,7 @@ int main() {
             }
             assert(r.buy(3) && r.buy(3) && !r.buy(3));
         }
-        assert(r.book.convoys == 1 && r.book.bestStage == 6);
+        assert(r.book.convoys == 1 && r.book.bestStage == stages);
     }
     Run profile;
     profile.begin(7, {24, 1, 6});

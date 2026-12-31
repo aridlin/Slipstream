@@ -1,9 +1,11 @@
+#include "packed.hpp"
 #include "threats.hpp"
 #include "render.hpp"
+#include "itemgeometry.hpp"
 #include <cstring>
 #include <stdexcept>
 
-INCLUDE_ASSET(threatData, "threats.bin");
+MESH_DATA(threatData, "threats.xz");
 namespace {
 // The order matches tooling/threats.py. Hull variants flash on hit, and
 // boarding stripes change from paper to signal orange under the rider.
@@ -160,20 +162,27 @@ ThreatMeshes &threats() {
     static ThreatMeshes models;
     return models;
 }
+#include "gunship.inc"
+#include "arrival.inc"
 } // namespace
 
 void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden) {
     auto &models = threats();
-    const auto base = T(e.pos) * Y(e.yaw) * X(e.pitch) * Z(e.bank);
+    const float scale = e.arrival > 0 ? max(.001f, ease((e.arrivalLength - e.arrival) / .23f)) : 1.f;
+    const auto base = glm::scale(T(e.pos) * Y(e.yaw) * X(e.pitch) * Z(e.bank), vec3(scale));
     Mesh *mesh = !ridden && e.hit > .038f ? models.alternate : models.normal;
     Mesh *paint = ridden ? models.alternate : models.normal;
-    if (e.kind == Kite) {
+    if (e.kind == Gunship) {
+        drawGunship(r, e, base, t);
+    } else if (e.kind == Kite) {
         r.draw(mesh[Wing], base);
         r.draw(paint[WingMark], base);
         r.draw(mesh[Pusher], base * T({0, .037f, 1.971f}) * Z(t * (ridden ? 134.f : 92.f)));
     } else if (e.kind == Dart) {
         r.draw(mesh[Rocket], base);
         r.draw(paint[RocketMark], base);
+        if (e.mounted())
+            return;
         float length = (ridden ? 1.84f : 1.04f) + .22f * sinf(t * 73.f) + .16f * sinf(t * 51.f);
         r.draw(mesh[Burn], glm::scale(base * T({0, 0, 2.117f}), {1, 1, length}));
     } else {
@@ -186,7 +195,7 @@ void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden) {
                 }
         };
         if (e.kind == Hornet) {
-            auto fpv=glm::scale(base,vec3(.69f));
+            auto fpv = glm::scale(base, vec3(.69f));
             quad(fpv, t * 139.f);
             r.draw(models.kit, fpv);
             r.draw(mesh[Charge], fpv);
@@ -211,6 +220,9 @@ void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden) {
 // the small player projectile. Their size, motion and markers distinguish
 // a rotating recovery core from an incoming attack.
 void drawSalvage(Renderer &r, const Game &g) {
+    for (const auto &e : g.foes)
+        if (e.flyTime > 0)
+            drawInterceptor(r, e, g.time);
     auto &mesh = threats().normal;
     const auto &rocket = g.rocket;
     const auto axes = glm::transpose(r.vp);
@@ -247,15 +259,6 @@ void drawSalvage(Renderer &r, const Game &g) {
             quad(a - w, a + w, b + w * .79f, b - w * .79f, j < 3 ? 2 : j % 3 ? 3 : 1);
         }
     }
-    if (g.blastFX > 0) {
-        float age = 1 - g.blastFX / .32f;
-        for (int j = 0; j < 7; ++j) {
-            float phi = .897598f * j + .21f * age;
-            float radius = 8.3f * (1 - (1 - age) * (1 - age));
-            arc(g.blastPoint, radius, .16f * (1 - age), phi, .76f * (1 - age), 2);
-            arc(g.blastPoint, radius + .18f * (1 - age), .054f * (1 - age), phi, .63f * (1 - age), 3);
-        }
-    }
     for (const auto &part : g.parts) {
         if (part.age >= 3.f)
             continue;
@@ -271,6 +274,9 @@ void drawSalvage(Renderer &r, const Game &g) {
             r.draw(mesh[Pusher], pose * Z(5.4f * age));
         } else if (part.kind == Dart) {
             r.draw(mesh[Rocket], glm::scale(pose, {.78f, .78f, .27f}));
+        } else if (part.kind == Gunship) {
+            r.draw(gunship().cannon, pose * T({0, 0, -.38f}));
+            r.draw(gunship().barrels, pose * T({0, 0, -.38f}) * Z(9.f * age));
         } else {
             r.draw(mesh[Rack], pose);
         }
@@ -289,7 +295,7 @@ void drawSalvage(Renderer &r, const Game &g) {
     }
     if (g.lootFX > 0) {
         float t = ease((.42f - g.lootFX) / .225f);
-        vec3 hand = g.p + mat3(Y(g.yaw) * X(g.pitch)) * vec3(-.26f, -.21f, -.6f) + vec3(0, 1.59f, 0);
+        vec3 hand = g.p + mat3(Y(g.yaw) * X(g.pitch)) * vec3(.26f, -.21f, -.6f) + vec3(0, g.eyeHeight(), 0);
         vec3 at = glm::mix(g.lootPoint, hand, t) + vec3(0, .27f * sinf(t * 3.14159f), 0);
         if (t < 1) {
             auto m = glm::scale(T(at) * Y(8.f * t) * Z(5.f * t), vec3(1 - t));
@@ -297,3 +303,5 @@ void drawSalvage(Renderer &r, const Game &g) {
         }
     }
 }
+
+#include "blast.inc"

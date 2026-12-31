@@ -1,3 +1,4 @@
+#include "packed.hpp"
 #include "music.hpp"
 #include <algorithm>
 #include <cmath>
@@ -24,83 +25,7 @@ struct Sample {
     const std::int16_t *wave;
     int frames, root;
 };
-#define EMBED(name)                                                                                          \
-    asm(".pushsection .rodata\n.balign 8\n"                                                                  \
-        "band_" #name ":\n.incbin \"assets/band/" #name ".pcm\"\n"                                           \
-        ".set len_" #name ", . - band_" #name "\n.balign 8\n"                                                \
-        "bandbytes_" #name ":\n.quad len_" #name "\n.popsection\n");                                         \
-    extern "C" const std::int16_t band_##name[];                                                             \
-    extern "C" const std::uint64_t bandbytes_##name;
-EMBED(piano36)
-EMBED(piano42)
-EMBED(piano48)
-EMBED(piano54)
-EMBED(piano60)
-EMBED(piano66)
-EMBED(piano72)
-EMBED(piano78)
-EMBED(piano84)
-EMBED(piano90)
-EMBED(strings36)
-EMBED(strings43)
-EMBED(strings47)
-EMBED(strings53)
-EMBED(strings57)
-EMBED(strings59)
-EMBED(strings62)
-EMBED(strings66)
-EMBED(strings69)
-EMBED(strings72)
-EMBED(strings76)
-EMBED(strings79)
-EMBED(strings83)
-EMBED(spic36)
-EMBED(spic43)
-EMBED(spic47)
-EMBED(spic53)
-EMBED(spic57)
-EMBED(spic59)
-EMBED(spic62)
-EMBED(spic66)
-EMBED(spic69)
-EMBED(spic72)
-EMBED(spic76)
-EMBED(spic79)
-EMBED(spic83)
-EMBED(bass28)
-EMBED(bass34)
-EMBED(bass38)
-EMBED(bass42)
-EMBED(bass45)
-EMBED(bass49)
-EMBED(bass56)
-EMBED(horn36)
-EMBED(horn43)
-EMBED(horn46)
-EMBED(horn50)
-EMBED(horn53)
-EMBED(horn57)
-EMBED(horn60)
-EMBED(horn74)
-EMBED(horn77)
-EMBED(trumpet53)
-EMBED(trumpet57)
-EMBED(trumpet60)
-EMBED(trumpet63)
-EMBED(trumpet67)
-EMBED(trumpet70)
-EMBED(trumpet74)
-EMBED(trumpet77)
-EMBED(trumpet81)
-EMBED(trumpet84)
-EMBED(kick)
-EMBED(snare)
-EMBED(hat)
-EMBED(tom)
-EMBED(ride)
-EMBED(crash)
-#undef EMBED
-#define KEY(name, n) {band_##name, int(bandbytes_##name / 2), n}
+#define KEY(name, n) {packed::band_##name.samples(), packed::band_##name.frames, n}
 const Sample piano[] = {KEY(piano36, 36), KEY(piano42, 42), KEY(piano48, 48), KEY(piano54, 54),
                         KEY(piano60, 60), KEY(piano66, 66), KEY(piano72, 72), KEY(piano78, 78),
                         KEY(piano84, 84), KEY(piano90, 90)};

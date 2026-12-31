@@ -1,13 +1,16 @@
 #include "ui.hpp"
 #include "items.hpp"
+#include "storylines.hpp"
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include <stdexcept>
 INCLUDE_ASSET(barlow, "display.ttf");
 INCLUDE_ASSET(plex, "mono.ttf");
 namespace {
-constexpr float texW = 2048, texH = 2048;
-constexpr float dims[2] = {42, 208};
+constexpr float texW = 2048, texH = 4096;
+// Keep one display face for the slanted wordmark. The common HUD sizes
+// (including 24 points at UHD) use hinted, one-to-one raster strikes.
+constexpr int minStrike = 7, maxStrike = 68, layoutStrike = 42, displaySize = 208;
 const char *labels[3] = {"SPORT", "RUSH", "REDLINE"};
 glm::vec4 rgba(unsigned c, float a = 1) {
     return glm::vec4(channels(c), 255 * a) / 255.f;
@@ -30,41 +33,54 @@ void HUD::init() {
     FT_Library lib;
     if (FT_Init_FreeType(&lib))
         throw std::runtime_error("FreeType unavailable");
+    glyphs.resize(maxStrike + 1);
     int x = 4, y = 4, h = 0;
-    for (int k = 0; k < 2; k++) {
+    for (bool title : {true, false}) {
+        const int gap = title ? 6 : 2;
         FT_Face face;
-        if (FT_New_Memory_Face(lib, k ? barlow : plex, k ? barlow_end - barlow : plex_end - plex, 0, &face))
+        if (FT_New_Memory_Face(lib, title ? barlow : plex, title ? barlow_end - barlow : plex_end - plex, 0,
+                               &face))
             throw std::runtime_error("Font load failed");
-        FT_Set_Pixel_Sizes(face, 0, dims[k]);
-        for (int i = 32; i < 127 + (k == 0); i++) {
-            const auto code = i == 127 ? 0x142 : i;
-            if (!FT_Get_Char_Index(face, code) || FT_Load_Char(face, code, FT_LOAD_RENDER))
-                throw std::runtime_error("Missing glyph");
-            auto p = face->glyph;
-            auto &m = p->bitmap;
-            if (x + m.width + 5 > texW) {
-                y += h + 6;
-                x = 4;
-                h = 0;
+        // Index zero holds display glyphs, all other indices are pixel heights.
+        for (int strike = title ? 0 : minStrike; strike <= (title ? 0 : maxStrike); ++strike) {
+            if (FT_Set_Pixel_Sizes(face, 0, title ? displaySize : strike))
+                throw std::runtime_error("Font size unavailable");
+            for (int i = 32; i < (title ? 127 : 128); ++i) {
+                const auto code = i == 127 ? 0x142 : i;
+                if (!FT_Get_Char_Index(face, code) || FT_Load_Char(face, code, FT_LOAD_RENDER))
+                    throw std::runtime_error("Missing glyph");
+                auto p = face->glyph;
+                auto &m = p->bitmap;
+                if (x + m.width + gap > texW) {
+                    y += h + gap;
+                    x = 4;
+                    h = 0;
+                }
+                if (y + m.rows >= texH)
+                    throw std::runtime_error("Font atlas full");
+                glyphs[strike][i] = {float(p->bitmap_left),
+                                     float(p->bitmap_top),
+                                     float(m.width),
+                                     float(m.rows),
+                                     x / texW,
+                                     y / texH,
+                                     p->advance.x / 64.f};
+                for (unsigned j = 0; j < m.rows; j++)
+                    std::copy_n(m.buffer + m.pitch * j, m.width, map.data() + int(texW) * (y + j) + x);
+                x += m.width + gap;
+                h = max(h, int(m.rows));
             }
-            if (y + m.rows >= texH)
-                throw std::runtime_error("Font atlas full");
-            glyphs[k][i] = {float(p->bitmap_left),
-                            float(p->bitmap_top),
-                            float(m.width),
-                            float(m.rows),
-                            x / texW,
-                            y / texH,
-                            p->advance.x / 64.f};
-            for (unsigned j = 0; j < m.rows; j++)
-                std::copy_n(m.buffer + m.pitch * j, m.width, map.data() + int(texW) * (y + j) + x);
-            x += m.width + 5;
-            h = max(h, int(m.rows));
         }
         FT_Done_Face(face);
     }
     FT_Done_FreeType(lib);
     font = greyTex(texW, texH, map.data(), true);
+    // Display text also appears at button scale. Average those outlines
+    // while keeping the pixel-aligned body strikes on the base level.
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 2);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_NEAREST);
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, -.5f);
+    glGenerateMipmap(GL_TEXTURE_2D);
     prog = shader(R"(#version 330 core
  layout(location=0)in vec2 pos;layout(location=1)in vec2 uv;layout(location=2)in vec4 color;
  uniform float width;out vec2 st;out vec4 ink;
@@ -96,7 +112,15 @@ void HUD::line(vec2 a, vec2 b, float w, unsigned c) {
 }
 void HUD::text(float x, float y, const std::string &str, float size, unsigned color, bool title,
                float angle) {
-    float s = size / dims[title], dx = 0;
+    // Advance on the original virtual grid. Snap each glyph's baseline
+    // separately so rounding cannot accumulate across a long label.
+    const int pixels = int(roundf(size * pixelScale));
+    const int strike = title ? 0 : std::clamp(pixels, minStrike, maxStrike);
+    const bool native = !title && strike == pixels && angle == 0;
+    const float s = native ? 1.f / pixelScale : size / (title ? displaySize : strike);
+    const float baseline = native ? roundf(y * pixelScale) / pixelScale : y;
+    const float step = size * glyphs[layoutStrike]['0'].adv / layoutStrike;
+    float dx = 0;
     for (size_t i = 0; i < str.size(); ++i) {
         unsigned char ch = str[i];
         if (!title && ch == 0xc5 && i + 1 < str.size() && static_cast<unsigned char>(str[i + 1]) == 0x82) {
@@ -104,20 +128,22 @@ void HUD::text(float x, float y, const std::string &str, float size, unsigned co
             ++i;
         } else if (ch < 32 || ch > 126)
             continue;
-        auto g = glyphs[title][int(ch)];
+        const auto &g = glyphs[strike][ch];
+        const float origin = native ? roundf((x + dx) * pixelScale) / pixelScale - x : dx;
         for (int q : {0, 1, 3, 0, 3, 2}) {
             float a = (q & 1) * g.w, b = (q >> 1) * g.h;
-            float u = dx + (a + g.left) * s, v = (b - g.up) * s;
-            rows.push_back(
-                {{x + u - v * angle, y + v + u * angle}, {g.u + a / texW, g.v + b / texH}, rgba(color)});
+            float u = origin + (a + g.left) * s, v = (b - g.up) * s;
+            rows.push_back({{x + u - v * angle, baseline + v + u * angle},
+                            {g.u + a / texW, g.v + b / texH},
+                            rgba(color)});
         }
-        dx += (g.adv - (title ? dims[title] * .023f : 0)) * s;
+        dx += title ? (g.adv - displaySize * .023f) * s : step;
     }
 }
 void HUD::center(float x, float y, const std::string &s, float sz, unsigned c) {
     const auto columns =
         std::count_if(s.begin(), s.end(), [](unsigned char ch) { return (ch & 0xc0) != 0x80; });
-    text(x - glyphs[0]['0'].adv * sz * columns / (2 * dims[0]), y, s, sz, c);
+    text(x - glyphs[layoutStrike]['0'].adv * sz * columns / (2 * layoutStrike), y, s, sz, c);
 }
 bool HUD::button(Action id, Hit b) {
     if (b.has(mouseX, mouseY)) {
@@ -131,6 +157,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     rows.clear();
     hot = None;
     width = 810.f * r.w / r.h;
+    pixelScale = r.h / 810.f;
     mouseX = mx * width;
     mouseY = my * 810.f;
     float cx = width / 2, edge = width * .046f;
@@ -146,7 +173,12 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         bool over = button(action, {x, y, w, 73});
         rect(x + 5, y + 5, w, 73, black);
         box(x, y, w, 73, over ? white : accent);
-        text(x + 21, y + 51, label, 47, over ? black : reversed, true);
+        float advance = 0;
+        for (unsigned char ch : label)
+            if (ch < 127)
+                advance += glyphs[0][ch].adv;
+        float size = min(47.f, (w - 100.f) * displaySize / max(1.f, advance));
+        text(x + 21, y + 37 + .30f * size, label, size, over ? black : reversed, true);
         line({x + w - 66, y + 37}, {x + w - 24, y + 37}, 8, over ? black : reversed);
         for (float d : {1.f, -1.f})
             line({x + w - 41, y + 37 + 14 * d}, {x + w - 23, y + 37}, 7, over ? black : reversed);
@@ -165,7 +197,25 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         quad({x + 55, y + 9}, {x + 66, y + 9}, {x + 66, y + 28}, {x + 46, y + 28}, accent);
         text(x + 74, y + 24, std::string("THEME ") + themeName, 15, black);
     };
-    if (mode == Mode::Menu) {
+    if (r.opening >= 0) {
+        const float t = r.opening;
+        float bars = 75 * (1 - ease((t - 11.78f) / 1.07f));
+        rect(0, 0, width, bars, black);
+        rect(0, 810 - bars, width, bars, black);
+        if (t < 11.75f) {
+            text(32, 45, "SOVA   /   00", 17, legible);
+            text(width - 164, 45, "SPACE   SKIP", 16, white);
+            const char *line = t < 2.45f   ? "UKRAINE     /     WESTBOUND SUPPLY LINE"
+                               : t < 5.86f ? "COMMAND   /   Sova. Put the Ytterbium back."
+                               : t < 9.25f ? "COMMAND   /   That is our entire reserve."
+                                           : "SOVA   /   Then you know where to find me.";
+            center(cx, 780, line, min(21.f, width / 34), white);
+        }
+        if (t < .42f)
+            rect(0, 0, width, 810, black, 1 - ease(t / .42f));
+        if (t >= 12.28f)
+            rect(0, 0, width, 810, black, ease((t - 12.28f) / .48f));
+    } else if (mode == Mode::Menu) {
         float sc = std::min(width / 1440.f, 1.f);
         rect(edge, 36, 212, 34, white);
         for (int j = 0; j < 3; j++) {
@@ -209,6 +259,25 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                  -.065f);
         }
         text(x, y, "STREAM", 190 * sc, accent, true, -.065f);
+        // Keep the machine's two rewind charges distinct from its renewable
+        // in-flight meter and from the permanent salvage milestones.
+        const bool stacked = width < 1220;
+        const float cardW = min(615.f, right - edge - (stacked ? 340.f : 570.f));
+        const float cardX = right - cardW, cardY = stacked ? 480.f : 634.f;
+        if (cardW >= 342) {
+            rect(cardX, cardY, cardW, 88, black);
+            quad({cardX + 5, cardY + 5}, {cardX + 79, cardY + 5}, {cardX + 66, cardY + 83},
+                 {cardX + 5, cardY + 83}, accent);
+            text(cardX + 14, cardY + 25, "70", 15, reversed);
+            text(cardX + 13, cardY + 68, "Yb", 50, reversed, true, -.05f);
+            auto caption = [&](float offset, const std::string &line, unsigned color) {
+                text(cardX + 91, cardY + offset, line, min(16.f, (cardW - 101) / (.61f * line.size())),
+                     color);
+            };
+            caption(24, "You stole your unit's last Ytterbium.", white);
+            caption(50, "It powers your time machine. Two rewinds.", white);
+            caption(76, "Beacons at 05/10/15/20/25 save and refill both.", legible);
+        }
         float bw = 326;
         rect(edge, 441, 326, 33, black);
         const auto parts = g.run.book.parts;
@@ -216,7 +285,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
              parts < 6    ? "6 PARTS    /   START WITH SCRAP"
              : parts < 12 ? "12 PARTS   /   EXTRA HEART"
              : parts < 24 ? "24 PARTS   /   RESCUE LINE"
-                          : "BEACON ONLINE   /   RESCUE LINE",
+                          : "FULL KIT   /   RESCUE LINE",
              15, white);
         box(edge, 488, bw, 48, white);
         for (int j : {0, 1}) {
@@ -227,9 +296,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             center(a + 21, 520, j ? ">" : "<", 24, hovered ? reversed : black);
         }
         center(edge + bw * .5f, 518,
-               std::string(labels[g.difficulty]) + "  /  " + std::to_string((g.fleet.size() - 1) * stages) +
-                   " JUMPS",
-               17, black);
+               std::string(labels[g.difficulty]) + "  /  " + std::to_string(stages) + " STAGES", 17, black);
         bool over = button(New, {edge, 545, bw, 42});
         rect(edge, 545, bw, 42, black);
         text(edge + 14, 572, "SEED " + serial(g.seed), 16, white);
@@ -238,7 +305,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             primary(edge, 600, bw, ContinueRun, "CONTINUE");
             float left = edge + bw + 14;
             rect(left, 600, 219, 33, black);
-            text(left + 10, 623, "[C]   STAGE " + two(savedStage) + " / 06", 16, white);
+            text(left + 10, 623, "[C]   STAGE " + two(savedStage) + " / " + two(stages), 16, white);
             bool start = button(Play, {left, 637, 219, 36});
             box(left, 637, 219, 36, start ? accent : white);
             center(left + 109, 661, "[J]  NEW RUN", 16, start ? reversed : black);
@@ -246,7 +313,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             primary(edge, 600, bw, Play, "START RUN");
         rect(edge, 689, 326, 33, black);
         text(edge + 12, 712,
-             "BEACON  " + two(g.run.book.parts) + "/24    ESCAPES  " + two(g.run.book.convoys), 16, white);
+             "PARTS   " + two(g.run.book.parts) + "/24    ESCAPES  " + two(g.run.book.convoys), 16, white);
         if (best > 0) {
             rect(edge + 336, 689, 192, 33, black);
             text(edge + 348, 712, "BEST  " + timeText(best), 17, white);
@@ -254,9 +321,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(0, 738, width, 72, black);
         std::string keys = key(Settings::Forward) + " " + key(Settings::Left) + " " + key(Settings::Back) +
                            " " + key(Settings::Right) + " MOVE    " + key(Settings::Jump) +
-                           " JUMP / GLIDE    " + key(Settings::Grab) + " GRIP    " + key(Settings::Dash) +
-                           " BURST    " + key(Settings::Dive) + " DIVE    " + key(Settings::Contracts) +
-                           " CONTRACTS    ESC PAUSE";
+                           " JUMP / HOLD TO GLIDE    " + key(Settings::Grab) + " GRIP    " +
+                           key(Settings::Dash) + " BURST    " + key(Settings::Dive) + " SLIDE / DIVE    " +
+                           key(Settings::Contracts) + " CONTRACTS    ESC PAUSE";
         center(cx, 780, keys, min(17.f, (width - 40) / (.61f * keys.size())), white);
     } else if (atm.open) {
         atm.draw(*this, g, r);
@@ -267,23 +334,30 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(a + 8, 45, w, 727, black);
         box(a, 37, w, 727, white);
         rect(a, 37, w, 43, black);
-        text(x, 65, "STAGE " + two(c.stage) + "   /   " + stageName(c.stage), 16, white);
-        text(right - 9.65f * c.balance().size(), 65, c.balance(), 16, legible);
+        auto header = two(c.stage) + "/" + two(stages) + "   " + stageName(c.stage);
+        float balanceSize = min(16.f, (w - 48) * .41f / (.61f * max(size_t(1), c.balance().size())));
+        text(x, 65, header, min(16.f, (w - 48) * .56f / (.61f * header.size())), white);
+        text(right - .61f * balanceSize * c.balance().size(), 65, c.balance(), balanceSize, legible);
         text(x, 146,
              shop  ? "LEV'S SALVAGE"
              : end ? "OVER THE LINE"
                    : "SUPPLY HOLD",
              min(68.f, w * .135f), black, true, -.04f);
         rect(x, 165, w - 48, 2, black);
-        text(x, 197,
-             std::string(g.grade()) + "   " + timeText(g.elapsed) + "   CONTRACTS +" + c.money(c.earned),
-             min(17.f, w * .034f), black);
-        text(x, 228,
-             "BEACON  " + two(c.book.parts) + "/24    +" + two(c.deposited) + "     HP  " + two(c.hearts) +
-                 "/" + two(c.capacity),
-             min(17.f, w * .036f), black);
-        for (int j = 0; j < 24; j++)
-            rect(x + j * (w - 48) / 24, 243, (w - 48) / 24 - 2, 9, j < c.book.parts ? accent : black);
+        auto rowText = [&](float y, const std::string &line, float size = 17.f) {
+            text(x, y, line, min(size, (w - 49) / (.61f * line.size())), black);
+        };
+        rowText(197,
+                std::string(g.grade()) + "   " + timeText(g.elapsed) + "   CONTRACTS +" + c.money(c.earned));
+        std::string health = "HP " + two(c.hearts) + "/" + two(c.capacity);
+        std::string saved = "BEACON SAVED   /   STAGE " + two(c.stage + 1) + "   /   2 REWINDS";
+        rowText(228, c.beacon()
+                         ? saved + "   " + health
+                         : "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" + two(c.deposited) +
+                               "    " + health + "    REWINDS " + std::to_string(c.lives));
+        for (int j = 0; j < beaconParts; j++)
+            rect(x + j * (w - 48) / beaconParts, 243, (w - 48) / beaconParts - 2, 9,
+                 j < c.book.parts ? accent : black);
         auto option = [&](Action action, int k, float y, std::string title, std::string sub,
                           std::string price, bool enabled = true) {
             bool over = enabled && button(action, {x, y, w - 48, 92});
@@ -327,26 +401,27 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                        : "[R]  REROLL  " + (c.rerollCost() ? c.money(c.rerollCost()) : "FREE"),
                    min(16.f, actions * .064f), hover ? reversed : black);
         } else if (!end) {
-            text(x, 306,
-                 c.stage == 2 ? "A crate rattles. There's a note inside."
-                              : "Someone scratched out your call sign.",
-                 min(17.f, w * .032f), black);
-            text(x, 340,
-                 c.stage == 2 ? "'They're sending drones. Load up.'"
-                              : "'The next flight crosses the border.'",
-                 min(17.f, w * .032f), black);
+            if (c.beacon()) {
+                rowText(306, "The beacon locked onto your time machine.");
+                rowText(340, "If you fall, resume at stage " + two(c.stage + 1) + ".");
+            } else if (c.stage == 2) {
+                rowText(306, "A crate rattles. There's a note inside.");
+                rowText(340, "'They're sending drones. Load up.'");
+            } else {
+                rowText(306, "Next flight   /   " + two(c.stage + 1) + "   " + stageName(c.stage + 1));
+                rowText(340, c.sector() == 6 ? "No more beacons before the border."
+                             : c.leg() == 4  ? "Reach the beacon to refill both rewinds."
+                                             : "Next beacon at stage " + two(interval * c.sector()) + ".");
+            }
             option(Heal, 1, 377, c.hearts < c.capacity ? "Field dressing" : "Ablative plate",
                    c.hearts < c.capacity ? "Restore one heart and depart" : "Block damage from the next hit",
                    c.hearts < c.capacity ? "+1 HP" : "+1 AP");
             option(Salvage, 2, 481, "Strip the crate", "Take two RPG scrap and depart", "+2 SC");
             text(x, 612, "RPG SCRAP  " + two(c.scrap), 16, black);
         } else {
-            text(x, 325, "Your radio crackles.", 20, black);
-            text(x, 365, "'You're out of Ukraine, Sova.'", min(20.f, w * .039f), black);
-            text(x, 408,
-                 c.book.parts >= 24 ? "The beacon lights up behind you."
-                                    : "Your old call sign fades into static.",
-                 min(19.f, w * .034f), black);
+            rowText(325, "'You're out of Ukraine, Sova.'", 20);
+            rowText(365, "You lift the Ytterbium out of the machine.", 19);
+            rowText(408, "Your watch ticks forward. Just once.", 19);
             rect(x, 450, w - 48, 2, black);
             text(x, 504, "FLIGHT TIME    " + timeText(c.clock), 20, black);
             text(x, 545, "INTERCEPTS     " + two(c.kills) + "     RIDES   " + two(c.rides), 17, black);
@@ -359,11 +434,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         if (shop) {
             float len = min(508.f, a - 66);
             rect(36, 703, len, 54, black);
-            text(52, 738,
-                 c.stage == 1   ? "'I sell parachutes. You seem optimistic.'"
-                 : c.stage == 3 ? "'The drones don't pay. You do.'"
-                                : "'Last stop, Sova. Make it count.'",
-                 min(17.f, len * .037f), white);
+            const std::string line = story::lev(c.stage);
+            text(52, 738, line, min(17.f, (len - 30) / (.61f * line.size())), white);
         }
     } else if (mode == Mode::Running) {
         const auto &c = g.run;
@@ -394,8 +466,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         text(180, 57, g.elapsed <= target ? std::string(g.grade()) + " " + timeText(target) : "NO MEDAL", 14,
              accent);
         rect(width - 342, 26, 312, 51, black);
-        text(width - 327, 58, "STAGE " + two(c.stage) + " / 06", 17, white);
-        text(width - 45 - 9.2f * c.balance().size(), 58, c.balance(), 15, legible);
+        text(width - 327, 58, "STAGE " + two(c.stage) + " / " + two(stages), 17, white);
+        const auto balance = c.balance();
+        const float currencySize = min(15.f, 227.f / max(1.f, float(balance.size())));
+        text(width - 45 - .61f * currencySize * balance.size(), 58, balance, currencySize, legible);
         if (width > 1030) {
             float a = cx - 156;
             box(a, 49, 312, 8, white);
@@ -404,12 +478,16 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         }
         rect(30, 733, 144, 46, black);
         center(102, 763, std::to_string(int(g.speed * 3.6f + .5f)) + " KM/H", 20, white);
-        box(182, 733, 163, 46, g.extra || g.charged ? accent : white);
-        center(263, 763,
-               g.extra && g.charged   ? "BURST  x2"
-               : g.charged || g.extra ? key(Settings::Dash) + " BURST"
-                                      : "RECHARGE",
-               16, g.charged || g.extra ? reversed : black);
+        const bool canBurst = g.charged || g.extra;
+        const bool airborne = g.floor < 0 && g.mantle < 0 && g.ride < 0;
+        const bool echo = airborne && g.slowed && c.stage >= 6 && !canBurst && g.echoReady && g.yb >= .25f;
+        box(182, 733, 163, 46, canBurst || echo ? accent : white);
+        const auto burst = echo       ? key(Settings::Dash) + " ECHO"
+                           : canBurst ? key(Settings::Dash) + (g.extra && g.charged ? " BURST x2"
+                                                               : airborne           ? " AIR BURST"
+                                                                                    : " BURST")
+                                      : "RECHARGE";
+        center(263, 763, burst, min(16.f, 246.f / burst.size()), canBurst || echo ? reversed : black);
         for (int j = 0; j < 3; j++)
             box(182 + j * 55, 718, 53, 11, g.flow > j * .34f ? accent : white);
         if (g.weapon) {
@@ -430,7 +508,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 for (float s : {-1.f, 1.f})
                     for (float t : {-1.f, 1.f}) {
                         vec2 d(s, t);
-                        float a = 9 + g.shotFX * 43 + (g.weapon == 2 ? 7 : 0);
+                        float a =
+                            9 + (g.weapon == 1 ? 10 * g.recoil() : g.shotFX * 43) + (g.weapon == 2 ? 7 : 0);
+                        if (g.hitFX > 0) {
+                            float radius = 5 + ease(g.hitFX / .13f) * 3;
+                            line(vec2(cx, 405) + d * radius, vec2(cx, 405) + d * (radius + 6), 5, black);
+                            line(vec2(cx, 405) + d * radius, vec2(cx, 405) + d * (radius + 6), 3, accent);
+                            a += 7;
+                        }
                         line(vec2(cx, 405) + d * a, vec2(cx, 405) + d * (a + 5), 5, black);
                         line(vec2(cx, 405) + d * a, vec2(cx, 405) + d * (a + 5), 3,
                              g.hitFX > 0 ? accent : white);
@@ -446,23 +531,39 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     return vec2(-999, -999);
                 return vec2(cx + cx * q.x / q.w, 405 - 405 * q.y / q.w);
             };
-            bool grab = false, lock = false;
+            bool grab = false, lock = false, snag = false;
             for (int j = 0; j < int(g.foes.size()); j++) {
                 const auto &e = g.foes[j];
-                if (!e.hp || j == g.ride)
+                if (!e.hp || (e.kind == Dart && e.arrival > .095f) || j == g.ride)
                     continue;
                 vec2 q = projection(e.pos);
+                snag |= g.grabbable(e);
                 if (g.inReach(e))
                     grab = true;
                 if (e.locked && e.deck >= 0 && (g.floor == e.deck || g.mantle == e.deck) &&
                     g.canWreck(e, e.deck))
                     lock = true;
-                if (q.x < 0 || q.x > width || q.y < 0 || q.y > 810)
+                if (q.x < 0 || q.x > width || q.y < 0 || q.y > 810) {
+                    if (e.kind == Dart || (e.kind == Gunship && e.locked)) {
+                        vec3 local = glm::transpose(mat3(Y(g.yaw) * X(g.pitch))) * (e.pos - r.eye);
+                        vec2 v(local.x, -local.y);
+                        if (glm::length(v) < .05f)
+                            v = {0, 1};
+                        v = glm::normalize(v);
+                        vec2 n(-v.y, v.x), target = vec2(cx, 405) + v * 177.f;
+                        for (float scale : {1.42f, 1.f})
+                            quad(target + v * 18.f * scale, target + (-9.f * v + 10.f * n) * scale,
+                                 target - v * 3.f * scale, target + (-9.f * v - 10.f * n) * scale,
+                                 scale > 1 ? black : legible);
+                    }
                     continue;
+                }
                 float z = glm::distance(e.pos, r.eye);
                 float h = clamp(620 / max(.01f, z), 23.f, 96.f);
                 if (e.kind == Kite)
                     h *= 1.32f;
+                if (e.kind == Gunship)
+                    h *= 2.6f;
                 for (float s : {-1.f, 1.f})
                     for (float t : {-1.f, 1.f}) {
                         vec2 b = q + vec2(h * s, h * .72f * t);
@@ -471,24 +572,44 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                             line(b, b + v, 3, e.locked ? accent : white);
                         }
                     }
+                if (e.kind == Gunship)
+                    q = projection(e.pos + vec3(0, 1.9f, 0));
                 float y = max(110.f, q.y - .72f * h - 32);
                 rect(q.x - 45, y, 90, 25, black);
-                center(q.x, y + 17, e.locked ? "LOCKED" : e.name(), 14, e.locked ? accent : white);
-                rect(q.x - 45, y + 25, 90 * sat(e.remaining() / e.duration), 4, accent);
+                const char *state = e.stagger > 0  ? "STUNNED"
+                                    : e.volley > 0 ? "FIRING"
+                                    : e.locked     ? "LOCKED"
+                                                   : e.name();
+                center(q.x, y + 17, state, 14, e.locked ? legible : white);
+                rect(q.x - 45, y + 25, 90, 7, black);
+                float unit = 88.f / e.plating();
+                for (int n = 0; n < e.hp; ++n)
+                    rect(q.x - 44 + unit * n, y + 25, unit - 1, 4, e.hit > 0 ? white : legible);
+                if (e.kind == Dart || e.kind == Gunship) {
+                    float remaining = e.kind == Dart ? e.remaining() / 5.4f : e.remaining() / 2.72f;
+                    rect(q.x - 44, y + 30, 88 * sat(remaining), 1.5f, white);
+                }
             }
+            const auto jump = key(Settings::Jump), dash = key(Settings::Dash);
+            // The hand marker, salvage ribbon and other contact prompts own
+            // the action until the player is clear of the obstacle.
+            const bool scrap = airborne && std::any_of(g.parts.begin(), g.parts.end(),
+                                                       [&](const auto &part) { return g.recoverable(part); });
             std::string call;
-            if (g.clinging || g.mantle >= 0)
+            if (g.clinging || g.mantle >= 0 || g.pulling || g.nearBox() || snag || scrap)
                 call = "";
             else if (g.ride >= 0)
                 call = "RIDING   /   " + key(Settings::Jump) + " TO LAUNCH";
             else if (grab)
                 call = key(Settings::Board) + "   BOARD";
             else if (lock)
-                call = "DECK LOCK   /   JUMP";
+                call = "DECK LOCK   /   " + jump + " JUMP";
             else if (g.rescueFX > 0)
                 call = "RESCUE LINE";
             else if (g.last >= length - 1) {
-                call = g.floor == length ? "RUN INSIDE" : "BOARD THE CARGO PLANE";
+                call = g.floor == length ? "RUN INSIDE"
+                       : c.beacon()      ? "BOARD THE BEACON TRANSPORT"
+                                         : "BOARD THE CARGO PLANE";
                 auto q = projection(g.fleet.back().pose.world({0, 1.3f, 4.2f}));
                 if (q.x >= 0 && q.x <= width && q.y > 0 && q.y < 810) {
                     q.y -= 18 + 6 * sinf(7 * g.time);
@@ -497,37 +618,81 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                         line(q + vec2(17 * k, -12), q, 5, white);
                     }
                 }
-            } else if (g.mantle >= 0)
-                call = "";
-            else if (g.padFX > 0)
-                call = g.floor < 0 ? "LIFT" : "BURST STORED";
-            else if (g.dashLeft > 0)
-                call = "BURST";
-            else if (g.perfectFX > 0)
-                call = "CLEAN   x" + std::to_string(g.chain);
-            else if (g.diving)
-                call = "DIVE";
-            else if (g.gliding)
-                call = "GLIDE";
-            else if (g.floor >= 0 && (g.fleet[g.floor].style == 4 || g.fleet[g.floor].style == 6))
-                call = "SPRING DECK   /   " + key(Settings::Jump);
-            if (!call.empty() && g.started)
+            } else if (g.started && !contracts && g.lootFX <= 0) {
+                const auto hold = g.nextHold();
+                const bool sling = hold.craft >= 0 && g.fleet[hold.craft].climb &&
+                                   glm::distance(g.fleet[hold.craft].pose.world(hold.edge), g.p) <= 24.f;
+                const auto dive = key(Settings::Dive);
+                const auto airDive = g.slideLatch ? "PRESS " + dive + " AGAIN TO DIVE" : dive + " DIVE";
+                if (hold.ready)
+                    call.clear(); // The glove already shows the exact catch.
+                else if (sling)
+                    call = (airborne ? "" : jump + " JUMP    /    ") + "HOLD " + key(Settings::Grab) +
+                           " TO CATCH THE RAIL";
+                else if (g.floor >= 0 && (g.fleet[g.floor].style == 4 || g.fleet[g.floor].style == 6))
+                    call = "SPRING DECK   /   " + jump + " TO LAUNCH";
+                else if (g.sliding())
+                    call = "SLIDING   /   " + jump + " JUMP TO KEEP SPEED";
+                else if (echo)
+                    call = dash + " ECHO BURST    /    25% Yb";
+                else if (g.diving)
+                    call = "RELEASE " + dive + "    /    HOLD " + jump + " TO GLIDE";
+                else if (g.gliding)
+                    call = "GLIDING   /   KEEP HOLDING " + jump + "    " + airDive;
+                else if (airborne && g.velocity.y < 6.f)
+                    call = "HOLD " + jump + " TO GLIDE    /    " + airDive;
+                else if (g.padFX > 0 && !airborne)
+                    call = "EXTRA BURST   /   " + dash + " IN MIDAIR";
+                else if (g.dashLeft > 0)
+                    call = "BURST";
+                else if (g.perfectFX > 0 && !airborne)
+                    call = "CLEAN   x" + std::to_string(g.chain);
+                else if (airborne && g.run.has(JumpJets) && !g.kicked && g.takeoffFX < .15f)
+                    call = "TAP " + jump + " AGAIN TO DOUBLE JUMP";
+                else if (g.floor == 0 && !g.last && g.speed >= 9 && !g.slideCooldown && !g.slideLatch)
+                    call = "HOLD " + dive + " TO SLIDE    /    " + jump + " JUMP AT THE ARROWS";
+                else if (g.floor == 0 && !g.last)
+                    call = key(Settings::Forward) + " RUN    /    " + jump + " JUMP AT THE ARROWS";
+                else if (canBurst && !g.dashes && (airborne || g.last > 0))
+                    call = dash + " IN MIDAIR TO CROSS LONG GAPS";
+            }
+            if (!call.empty() && g.started && r.rewindPhase < 0 && resetProgress <= 0 && command.empty() &&
+                !wires.open)
                 badge(cx, 657, call, accent);
             if (!g.started) {
-                const std::string message[] = {
-                    "You deserted Ukraine's special forces. Ride the supply flights out.",
-                    "The empty transports fly west. The last one crosses the border.",
-                    "Someone noticed. Strip their drones to reload your launcher.",
-                    "Jump onto a passing wing or missile to take a ride.",
-                    "Missile lock. Get off the deck before it breaks.",
-                    "The border is below. Get inside the last transport."};
                 float w = min(748.f, width - 68);
                 float top = r.following ? 648.f : 591.f;
                 rect(cx - w / 2, top, w, 98, black);
-                center(cx, top + 28, std::string("SOVA   /   ") + stageName(c.stage), 16, accent);
-                center(cx, top + 57, message[c.stage - 1], min(16.f, w / 44), white);
-                center(cx, top + 84,
-                       !g.weapon ? "JUMP AT THE ARROWS   /   REACH THE OPEN CARGO BAY" : weapons, 15, white);
+                auto brief = [&](float y, const std::string &line, unsigned color) {
+                    center(cx, top + y, line, min(16.f, (w - 30) / (.61f * line.size())), color);
+                };
+                std::string route = c.stage == stages ? "BORDER"
+                                    : c.beacon()      ? "BEACON FLIGHT"
+                                    : c.sector() == 6 ? "BORDER AT " + two(stages)
+                                                      : "BEACON AT " + two(interval * c.sector());
+                brief(28, "SOVA   /   " + two(c.stage) + "  " + stageName(c.stage) + "   /   " + route,
+                      legible);
+                brief(57, story::brief(c.stage), white);
+                const auto slow = key(Settings::TimeSlip);
+                std::string lesson = weapons;
+                if (c.stage == 1)
+                    lesson = jump + " JUMP AT THE ARROWS   /   HOLD " + jump +
+                             " TO GLIDE   /   REACH THE OPEN BAY";
+                else if (c.stage == stages)
+                    lesson = "BOARD THE FINAL TRANSPORT   /   RUN INSIDE THE CARGO BAY";
+                else if (c.beacon())
+                    lesson =
+                        "REACH THE BEACON   /   RESUME AT " + two(c.stage + 1) + "   /   REFILL BOTH REWINDS";
+                else if (c.stage == 6)
+                    lesson = "ECHO BURST   /   AFTER A BURST, HOLD " + slow + " AND TAP " + dash +
+                             " AGAIN   /   25% Yb";
+                else if (c.leg() == 2)
+                    lesson = "HOLD " + slow + " IN AIR TO SLOW TIME   /   2 SECONDS PER FULL BAR";
+                else if (c.leg() == 4)
+                    lesson = "Yb RECHARGE   /   NEW DECK +25%   /   CLEAN LANDING OR CLIMB +50%";
+                else if (c.stage > 6 && c.leg() == 1)
+                    lesson = "HOLD " + slow + " TO SLOW TIME   /   " + dash + " ECHO BURST COSTS 25% Yb";
+                brief(84, lesson, white);
             }
         }
     } else {
@@ -554,27 +719,37 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         }
         text(a + 29, 176,
              std::string(labels[g.difficulty]) + "  /  " + serial(g.run.root) + "  /  STAGE " +
-                 two(g.run.stage),
+                 two(g.run.stage) + "/" + two(stages),
              17, black);
         rect(a + 29, 193, 458, 2, black);
         if (!lost)
             themeSelector(a + 261, 226);
-        text(a + 27, 272, lost ? "RUN LOST" : "PAUSED", 80, black, true);
-        text(a + 29, 310,
-             "BEACON " + two(g.run.book.parts) + "/24    KILLS " + two(g.run.kills) + "    RIDES " +
-                 two(g.run.rides),
-             17, black);
-        std::string info = lost       ? (g.run.hearts ? "Fell from the convoy." : "Suit breached.")
-                           : g.weapon ? weapons
-                                      : key(Settings::Jump) + " GLIDE   " + key(Settings::Dive) + " DIVE   " +
-                                            key(Settings::Dash) + " BURST";
-        text(a + 29, 348, info, min(16.f, 730.f / info.size()), black);
-        text(a + 29, 384,
-             lost    ? "Beacon parts carry over. Gear is lost."
-             : quiet ? "B  MUSIC OFF   M  AUDIO   T  THEME   F11  SCREEN"
-                     : "B  MUSIC ON    M  AUDIO   T  THEME   F11  SCREEN",
-             16, black);
-        primary(a + 29, 420, 458, lost ? Retry : Play, lost ? "RETRY RUN" : "RESUME");
+        const bool anchored = lost && hasSave && savedStage > 1 && (savedStage - 1) % interval == 0;
+        text(a + 27, 272, anchored ? "OUT OF TIME" : lost ? "RUN LOST" : "PAUSED", 80, black, true);
+        const auto reset = "HOLD " + key(Settings::Restart) + " FOR A FULL RESET";
+        auto detail = [&](float y, const std::string &line) {
+            text(a + 29, y, line, min(16.f, 746.f / line.size()), black);
+        };
+        if (anchored) {
+            detail(310, g.run.hearts ? "Fell from the convoy. No rewinds left."
+                                     : "Suit breached. No rewinds left.");
+            detail(348, "[ENTER]  BEACON " + two(savedStage - 1) + "    /    2 REWINDS");
+            detail(384, reset);
+        } else {
+            detail(310, "PARTS " + two(g.run.book.parts) + "/24    KILLS " + two(g.run.kills) + "    RIDES " +
+                            two(g.run.rides));
+            detail(348, lost       ? (g.run.hearts ? "Fell from the convoy." : "Suit breached.")
+                        : g.weapon ? weapons
+                                   : "HOLD " + key(Settings::Jump) + " GLIDE   " + key(Settings::Dive) +
+                                         " SLIDE / DIVE   " + key(Settings::Dash) + " BURST");
+            detail(384, lost    ? "Parts carry over. Gear is lost."
+                        : quiet ? "B  MUSIC OFF   M  AUDIO   T  THEME   F11  SCREEN"
+                                : "B  MUSIC ON    M  AUDIO   T  THEME   F11  SCREEN");
+        }
+        primary(a + 29, 420, 458, lost ? Retry : Play,
+                anchored ? "RESUME STAGE " + two(savedStage)
+                : lost   ? "RETRY RUN"
+                         : "RESUME");
         for (int j : {0, 1}) {
             float y = 528 + j * 61;
             float span = j && !lost ? 224.f : 458.f;
@@ -583,7 +758,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             center(a + 29 + span / 2, y + 31,
                    j      ? "MAIN MENU"
                    : lost ? "NEW SEED   [N]"
-                          : "RESTART RUN",
+                          : reset,
                    17, over ? reversed : black);
             if (j && !lost) {
                 bool edit = button(OpenSettings, {a + 263, y, 224, 48});
@@ -592,12 +767,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             }
         }
     }
-    if (mode == Mode::Running && !g.dead) {
+    if (mode == Mode::Running && r.opening < 0 && !g.dead) {
         if (r.rewindPhase >= 0)
             rewindHUD(g, r);
         else
             flightHUD(g, r);
     }
+    if (resetProgress > 0)
+        resetMeter(r);
     if (!command.empty()) {
         hot = None;
         rect(cx - 149, 719, 298, 49, black);

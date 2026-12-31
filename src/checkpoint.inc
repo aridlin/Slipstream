@@ -1,5 +1,6 @@
 std::string checkpointFile;
 checkpoint::State savedRun;
+std::mt19937 replayCurrencies{0x534c4950u};
 
 void loadCheckpoint() {
     hud.hasSave = false;
@@ -40,8 +41,26 @@ bool writeCheckpoint(const Run &run, bko::Bank funds) {
     bool aboard = mode == Mode::Shop || mode == Mode::Supplies;
     if (!aboard && (mode != Mode::Running || game.time != 0))
         return false;
-    return commitCheckpoint({run, game.difficulty, game.attempt, aboard, game.elapsed, game.time,
-                             game.shopTime, game.perfects, funds, true});
+    checkpoint::State state{run,       game.difficulty, game.attempt,  aboard, game.elapsed,
+                            game.time, game.shopTime,   game.perfects, funds,  true};
+    if (!aboard && run.leg() == 1 && run.stage > 1 && run.lives == 2) {
+        // Snapshot the equipment and medical choice taken from this beacon.
+        state.anchored = true;
+        state.anchor = run;
+    } else if (savedRun.anchored && savedRun.run.root == run.root && savedRun.run.tender == run.tender &&
+               run.stage >= savedRun.anchor.stage) {
+        state.anchored = true;
+        state.anchor = savedRun.anchor;
+        // Transfers cross timelines. Reflect them in the fallback wallet
+        // while purchases made after the anchor belong to this timeline.
+        auto &a = state.anchor;
+        int withdrawal = run.withdrawn - savedRun.run.withdrawn;
+        int deposit = max(0, funds.balance - account.balance);
+        a.setWalletPLN(max(0, a.walletPLN() + withdrawal - deposit));
+        a.withdrawn = run.withdrawn;
+        a.perks = funds.upgrades;
+    }
+    return commitCheckpoint(state);
 }
 void saveCheckpoint() {
     if (!checkpointFile.empty() && !writeCheckpoint(game.run, account))
@@ -52,10 +71,28 @@ bool spendLife() {
         return testing;
     auto state = savedRun;
     if (!state.active || state.aboard || state.run.root != game.run.root ||
-        state.run.stage != game.run.stage || state.run.lives <= 0)
+        state.run.tender != game.run.tender || state.run.stage != game.run.stage || state.run.lives <= 0)
         return false;
     --state.run.lives;
     return commitCheckpoint(state);
+}
+bool restoreBeacon() {
+    if (!savedRun.anchored || savedRun.run.root != game.run.root || savedRun.run.tender != game.run.tender ||
+        savedRun.anchor.stage > game.run.stage)
+        return false;
+    auto state = savedRun;
+    state.run = state.anchor;
+    state.run.book = log;
+    state.attempt++;
+    state.aboard = false;
+    state.elapsed = state.time = state.shopTime = 0;
+    state.perfects = 0;
+    if (!commitCheckpoint(state)) {
+        std::cerr << "Could not restore the time beacon\n";
+        // Preserve the last accepted save if another instance owns it.
+        loadCheckpoint();
+    }
+    return true;
 }
 void clearCheckpoint() {
     hud.hasSave = false;
@@ -111,10 +148,33 @@ void verifyCheckpoint() {
     scorePath = (dir / "times.txt").string();
     loadCheckpoint();
     require(!hud.hasSave, "Unexpected existing checkpoint");
+    // Fixture produced by the version 2 writer. Continue it, then save in the
+    // new format without changing the displayed currency or grosz balance.
+    std::ofstream(checkpointFile, std::ios::binary)
+        << "SLIP-BKO 1 87 418 0 4144515155\n"
+           "SLIP-RUN 2 4081411448 2 1 3 0 0 0 0 0 0 0 0 0 3 3 0 0 0 1 0 1 0 0 0 0 0 0 0 13 0 0 0 0 0 2 7 0 "
+           "1906692518\n";
+    loadCheckpoint();
+    act(ContinueRun);
+    require(mode == Mode::Running && game.run.stage == 3 && game.run.root == 0xf3456578u &&
+                game.run.tender == game.run.root && game.run.balance() == bank::price(game.run.root, 13, 7) &&
+                game.run.walletPLN() == 13 * bank::groszPerDollar + 7 && account.balance == 418,
+            "Older run changed currency or funds");
+    saveCheckpoint();
+    loadCheckpoint();
+    require(hud.hasSave && savedRun.revision == 88 && savedRun.run.tender == game.run.tender,
+            "Older checkpoint migration failed");
+    act(Home);
     std::ofstream(scorePath) << "27 16.25\n";
     readProfile();
     begin(0xf3456578u, 2);
     act(Play);
+    auto original = game.run.money(1);
+    auto route = game.seed;
+    act(Retry);
+    auto ticket = game.run.tender;
+    require(game.seed == route && game.run.money(1) != original && savedRun.run.tender == ticket,
+            "Retry should keep the route and draw a different currency");
     auto reload = [&](Mode expected, int stage) {
         act(Home);
         act(Next);
@@ -127,6 +187,7 @@ void verifyCheckpoint() {
         require(mode == expected && game.run.stage == stage && game.run.root == 0xf3456578u &&
                     game.difficulty == 2 && game.seed == game.run.nextSeed(),
                 "Wrong flight restored");
+        require(game.run.tender == ticket, "Currency changed on continue");
         require(scores[27] == 16.25f && log.parts == game.run.book.parts, "Profile changed on load");
     };
     auto arrive = [&] {
@@ -169,8 +230,42 @@ void verifyCheckpoint() {
     require(game.run.loaded && !game.run.scrap, "Supply duplicated or lost");
     for (int stage = 3; stage <= stages; ++stage) {
         arrive();
-        if (stage < stages)
+        if (stage < stages) {
+            if (stage % interval == 0) {
+                require(game.run.lives == 2, "Time beacon did not recharge");
+                frame("work/beacon-" + std::to_string(stage) + ".png");
+            }
             act(Depart);
+            if (stage % interval == 0) {
+                require(savedRun.anchored && savedRun.anchor.stage == stage + 1, "Missing beacon");
+                int money = game.run.walletPLN(), total = account.balance, used = game.run.withdrawn;
+                int gear = game.run.upgrades;
+                arrive();
+                require(transact(bko::Deposit, 201) && transact(bko::Withdraw, 100), "Beacon transfers");
+                act(Depart);
+                game.run.lives = game.run.saves = 0;
+                game.floor = -1;
+                game.p.y -= 50;
+                physics();
+                require(game.dead && hud.hasSave && hud.savedStage == stage + 1, "Durable checkpoint lost");
+                for (int j = 0; j < 80; ++j)
+                    physics();
+                require(mode == Mode::Lost, "Missing anchored defeat");
+                if (stage == 5)
+                    frame("work/anchor.png");
+                if (stage == 15) {
+                    act(Home);
+                    loadCheckpoint();
+                    act(ContinueRun);
+                } else
+                    keydown(SDLK_RETURN);
+                require(mode == Mode::Running && game.run.stage == stage + 1 && game.run.lives == 2 &&
+                            game.run.upgrades == gear && game.run.walletPLN() == money - 101 &&
+                            game.run.withdrawn == used + 100 && account.balance == total + 101,
+                        "Anchor duplicated money or gear");
+                game.run.lives = 0;
+            }
+        }
     }
     loadCheckpoint();
     require(!hud.hasSave && mode == Mode::Finish && !savedRun.active, "Victory retained checkpoint");
@@ -182,6 +277,7 @@ void verifyCheckpoint() {
     require(!game.dead && (game.flags & Saved) && std::filesystem::exists(checkpointFile),
             "Automatic rescue cleared the save");
     act(Retry);
+    game.run.saves = 0;
     game.run.lives = 0;
     game.floor = -1;
     game.p.y -= 50;

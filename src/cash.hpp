@@ -164,8 +164,11 @@ inline std::string decimal(long long minor, int digits) {
     text.insert(text.size() - digits, ".");
     return text;
 }
-inline std::string price(uint32_t seed, int n, int change = 0) {
-    auto &c = currencies[(seed * 2654435761u) % std::size(currencies)];
+inline constexpr size_t currencyIndex(uint32_t ticket) {
+    return (ticket * 2654435761u) % std::size(currencies);
+}
+inline std::string price(uint32_t ticket, int n, int change = 0) {
+    auto &c = currencies[currencyIndex(ticket)];
     std::string unit = c.code;
     long long grosz = 1LL * n * groszPerDollar + change;
     if (unit == "PLN")

@@ -1,3 +1,4 @@
+#include "packed.hpp"
 #include "sound.hpp"
 #include "music.hpp"
 #include "flight.hpp"
@@ -9,7 +10,7 @@
 #include <cstdint>
 #include <memory>
 
-namespace {
+namespace aircraft_audio {
 // Recordings are decoded offline. The callback never opens files or allocates.
 struct Clip {
     const std::int16_t *samples;
@@ -27,14 +28,8 @@ struct Clip {
 };
 
 #define PCM(name, channels)                                                                                  \
-    asm(".pushsection .rodata\n.balign 8\n"                                                                  \
-        "ss_" #name ":\n.incbin \"assets/audio/" #name ".pcm\"\n"                                            \
-        ".set size_" #name ", . - ss_" #name "\n.balign 8\n"                                                 \
-        "bytes_" #name ":\n.quad size_" #name "\n.popsection\n");                                            \
-    extern "C" const std::int16_t ss_##name[];                                                               \
-    extern "C" const std::uint64_t bytes_##name;                                                             \
     const Clip name {                                                                                        \
-        ss_##name, int(bytes_##name / (2 * channels)), channels                                              \
+        packed::audio_##name.samples(), packed::audio_##name.frames, channels                                \
     }
 namespace recordings {
 PCM(wind, 2);
@@ -49,11 +44,92 @@ PCM(touchdown, 1);
 PCM(nailer, 1);
 PCM(crack, 1);
 PCM(boom, 1);
+PCM(fpv, 1);
+PCM(kite, 1);
+PCM(missile, 1);
 #undef PCM
 
 const Clip *const steps[] = {&foot1, &foot2, &foot3, &foot4};
 constexpr int rate = 48000;
 constexpr double increment = 32000.0 / rate;
+
+float bearing(const Game &g, vec3 point) {
+    vec3 delta = point - g.p - vec3(0, g.eyeHeight(), 0);
+    return .72f * glm::dot(delta, vec3(cosf(g.yaw), 0, -sinf(g.yaw))) / max(1.7f, glm::length(delta));
+}
+
+// The voices follow the same slots as the simulation. Keep two independent
+// recordings per slot so a launch can overlap the departing aircraft.
+struct Engine {
+    const Clip *clip = nullptr;
+    double pos = 0;
+    float gain = 0, target = 0, pan = 0, side = 0, pitch = 1, speed = 1;
+    void play(const Clip &sample, float volume, float balance, float ratio, int slot) {
+        if (clip != &sample || (gain < .00001f && !target)) {
+            clip = &sample;
+            pos = (&sample == &missile ? 0 : (slot * 17837) % clip->frames);
+            gain = 0;
+            pitch = ratio;
+            pan = balance;
+        }
+        target = volume;
+        side = balance;
+        speed = ratio;
+    }
+    void mix(float &l, float &r) {
+        if (!clip || (!target && gain < .00001f))
+            return;
+        gain += (target - gain) * .0012f;
+        pan += (side - pan) * .002f;
+        pitch += (speed - pitch) * .001f;
+        float value = clip->read(pos, 0) * gain;
+        l += value * (1.f - pan);
+        r += value * (1.f + pan);
+        pos += increment * pitch;
+        if (pos >= clip->frames)
+            pos -= clip->frames;
+    }
+};
+
+struct ThreatVoice {
+    Engine main, layer;
+    void track(const Game &g, int index) {
+        const auto &e = g.foes[index];
+        main.target = layer.target = 0;
+        if (e.flyTime > 0) {
+            float reach = sat(1 - glm::distance(e.fighter, g.p) / 122.f);
+            layer.play(jet, .43f * reach, bearing(g, e.fighter), 1.01f + .43f * reach, index);
+        }
+        if (e.hp <= 0 || e.mounted())
+            return;
+        float range = glm::distance(e.pos, g.p);
+        float near = sat(1 - range / (e.kind == Dart ? 88.f : e.kind == Gunship ? 96.f : 68.f));
+        float gain = near * (e.stagger > 0 ? .31f : 1.f);
+        float pan = bearing(g, e.pos);
+        float spool = e.stagger > 0 ? .71f : (e.locked ? 1.10f : 1.f);
+        switch (e.kind) {
+        case Hornet:
+            main.play(fpv, .55f * gain, pan, spool * (.88f + .22f * near + .05f * e.bank), index);
+            break;
+        case Kite:
+            main.play(kite, .59f * gain, pan, spool * (.8f + .17f * near), index);
+            break;
+        case Dart:
+            main.play(missile, .64f * gain, pan, spool * (.93f + .23f * near), index);
+            break;
+        case Splitter: {
+            float turn = ease((2.55f - e.remaining()) / .7f);
+            main.play(fpv, .39f * gain, pan - .13f, .53f + .2f * turn, index);
+            layer.play(fpv, .34f * gain, pan + .13f, .61f + .3f * turn, index + 5);
+            break;
+        }
+        case Gunship:
+            main.play(heli, .52f * gain, pan, spool * (.72f + .08f * near), index);
+            layer.play(jet, .22f * gain, pan, spool * (.67f + .14f * near), index + 2);
+            break;
+        }
+    }
+};
 
 struct Hit {
     const Clip *clip = nullptr;
@@ -61,12 +137,19 @@ struct Hit {
     float gain = 0, pan = 0;
     int delay = 0;
 };
-} // namespace
+} // namespace aircraft_audio
+using namespace aircraft_audio;
 
 struct Sound::Mixer {
     Music music;
     SDL_AudioDeviceID device = 0;
-    std::array<Hit, 12> hits{};
+    std::array<Hit, 32> hits{};
+    std::array<ThreatVoice, std::tuple_size_v<decltype(Game::foes)>> threats{};
+    float duck = 0;
+    void track(const Game &g) {
+        for (size_t j = 0; j < threats.size(); ++j)
+            threats[j].track(g, int(j));
+    }
     unsigned head = 0, foot = 0;
     double windPos = 0, rotorPos = 0, jetPos = 0;
     float turbineLevel = 0, spool = .84f, jetGoal = 0, spoolGoal = .84f;
@@ -92,8 +175,8 @@ struct Sound::Mixer {
         music.mix(l, r);
         scoreLevel += (scoreTarget - scoreLevel) * .004f;
         effectLevel += (effectTarget - effectLevel) * .004f;
-        left = left * effectLevel + l * scoreLevel;
-        right = right * effectLevel + r * scoreLevel;
+        left = left * effectLevel + l * scoreLevel * (1.f - .39f * duck);
+        right = right * effectLevel + r * scoreLevel * (1.f - .39f * duck);
     }
     void render(float *out, int frames) {
         const float goal = enabled && inGame ? .83f : 0.f;
@@ -101,7 +184,9 @@ struct Sound::Mixer {
             std::fill_n(out, frames * 2, 0.f);
             for (auto &h : hits)
                 h.clip = nullptr;
-            burst = targetBurst = 0;
+            burst = targetBurst = duck = 0;
+            for (auto &t : threats)
+                t.main.gain = t.layer.gain = 0;
             for (int i = 0; i < frames; i++)
                 blend(out[2 * i], out[2 * i + 1]);
             return;
@@ -122,6 +207,13 @@ struct Sound::Mixer {
             const float air = rush + .61f * burst;
             float left = blades + engine + air * recordings::wind.read(windPos, 0);
             float right = blades + engine + air * recordings::wind.read(windPos, 1);
+            for (auto &t : threats) {
+                t.main.mix(left, right);
+                t.layer.mix(left, right);
+            }
+            duck *= .99991f;
+            left *= 1.f - .57f * duck;
+            right *= 1.f - .57f * duck;
             // Reverse the recorded slipstream as the formation runs back.
             if (rewindMix > .0001f) {
                 float gain = .73f * rewindMix;
@@ -240,6 +332,11 @@ void Sound::turbine(float jetProximity01, float throttle01) {
     });
 }
 
+void Sound::enemies(const Game &game) {
+    if (mixer)
+        mixer->edit([&] { mixer->track(game); });
+}
+
 void Sound::step() {
     if (!mixer || muted || nextStep > 0)
         return;
@@ -280,17 +377,59 @@ void Sound::score(float speed, int chain, float progress, int flags, int state, 
     if (mixer)
         mixer->edit([&] { mixer->music.control(speed, chain, progress, flags, state, muted || off, seed); });
 }
-void Sound::battle(int flags, int weapon) {
-    if (!mixer || muted || !(flags & (Blast | Pulse | Fire | Spring | Impact | Board)))
+void Sound::battle(const Game &game) {
+    const int flags = game.flags, weapon = game.weapon;
+    if (!mixer || muted ||
+        !(flags & (Blast | Pulse | Fire | Spring | Impact | Board | Volley | Contact | Snap | Slide | Flyby)))
         return;
     mixer->edit([&] {
-        if (flags & Fire) {
-            mixer->hit(nailer, .38f, weapon == 1 ? 1.16f : weapon == 2 ? .74f : .57f, .10f);
-            mixer->hit(crack, weapon == 1 ? .25f : .49f, weapon == 2 ? .64f : .93f, -.06f);
-            if (weapon == 3)
-                mixer->hit(boom, .26f, 1.45f, 0);
+        if (flags & Flyby) {
+            float pan = 0;
+            for (const auto &e : game.foes)
+                if (e.flyTime > 0)
+                    pan = bearing(game, e.fighter);
+            mixer->hit(crack, .17f, .77f, pan);
+            mixer->hit(boom, .22f, 1.29f, pan * .47f, .048f);
         }
-        if (flags & Blast) {
+        if (flags & Slide) {
+            mixer->hit(touchdown, .29f, .62f, .34f);
+            mixer->hit(foot2, .17f, .49f, -.21f, .048f);
+            mixer->targetBurst = .69f;
+        }
+        if (flags & Volley) {
+            float pan = 0;
+            for (const auto &e : game.foes)
+                if (e.hp && e.kind == Gunship && e.volley)
+                    pan = bearing(game, e.pos);
+            mixer->hit(nailer, .22f, 1.31f, pan);
+            mixer->hit(crack, .16f, .88f, pan, .041f);
+        }
+        if (flags & Snap)
+            mixer->hit(nailer, .38f, 1.42f, -.41f);
+        if (flags & Contact)
+            mixer->hit(crack, .27f, 1.65f, .06f, .034f);
+        if (flags & Fire) {
+            if (weapon == 1 && !(flags & Burst)) {
+                // Close mechanical transient, pressure behind it, then the return stroke.
+                mixer->hit(nailer, .53f, .91f, -.24f);
+                mixer->hit(crack, .36f, .81f, -.14f, .006f);
+                mixer->hit(boom, .16f, 1.62f, -.11f, .009f);
+                mixer->hit(nailer, .15f, 1.48f, -.29f, .062f);
+            } else {
+                mixer->hit(nailer, .38f, weapon == 2 ? .74f : .57f, -.16f);
+                mixer->hit(crack, .49f, weapon == 2 ? .64f : .93f, -.09f);
+                if (weapon == 3 || (flags & Burst))
+                    mixer->hit(boom, .34f, 1.32f, -.16f);
+            }
+        }
+        if (flags & Detonation) {
+            mixer->duck = 1;
+            mixer->hit(crack, .45f, .69f, -.12f);
+            mixer->hit(boom, .59f, .9f, .06f, .012f);
+            mixer->hit(boom, .38f, .54f, -.05f, .051f);
+            mixer->hit(nailer, .19f, .62f, .62f, .109f);
+            mixer->hit(crack, .13f, .47f, -.51f, .217f);
+        } else if (flags & Blast) {
             mixer->hit(crack, .27f, .52f, -.08f);
             mixer->hit(boom, .59f, 1.12f, .07f);
         }

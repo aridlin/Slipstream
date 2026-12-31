@@ -26,17 +26,18 @@ struct Theme {
 };
 inline constexpr Theme themes[] = {
     {"ORANGE", 0x191815, 0x943823, 0xee653c, 0xf4edda, 0xd9d3c2},
-    {"BLUE",   0x10182a, 0x234796, 0x419aff, 0xe9f5ff, 0xc6d8e6},
-    {"MINT",   0x0d1e1b, 0x106554, 0x2cc99c, 0xe3faec, 0xc0d9ce},
+    {"BLUE", 0x10182a, 0x234796, 0x419aff, 0xe9f5ff, 0xc6d8e6},
+    {"MINT", 0x0d1e1b, 0x106554, 0x2cc99c, 0xe3faec, 0xc0d9ce},
     {"VIOLET", 0x1b1127, 0x67368e, 0xb77aff, 0xf7ecff, 0xdacde5},
-    {"MONO",   0x131313, 0x535353, 0xa2a2a2, 0xf6f6f6, 0xd3d3d3},
+    {"MONO", 0x131313, 0x535353, 0xa2a2a2, 0xf6f6f6, 0xd3d3d3},
 };
 inline vec3 channels(unsigned c) {
     return vec3(c >> 16, (c >> 8) & 255, c & 255);
 }
 enum class Avatar { Sova, Peregrine, Sonic };
 struct Renderer {
-    float rewindPhase=-1,rewindSeconds=0;
+    float opening = -1;
+    float rewindPhase = -1, rewindSeconds = 0;
     Avatar avatar = Avatar::Sova;
     bool chase = false, following = false;
     Theme custom = themes[0];

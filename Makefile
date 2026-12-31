@@ -1,8 +1,8 @@
 CXX ?= g++
-PKGS = sdl2 epoxy freetype2 libpng
-CPPFLAGS += -Isrc $(shell pkg-config --cflags $(PKGS))
-CXXFLAGS += -std=c++20 -O2 -Wall -Wextra -Wpedantic
-LDLIBS += $(shell pkg-config --libs $(PKGS))
+PKGS = sdl2 epoxy freetype2 libpng liblzma opusfile
+CPPFLAGS += $(shell pkg-config --cflags libcurl) -Isrc -Iwork/banks $(shell pkg-config --cflags $(PKGS))
+CXXFLAGS += -std=c++20 -Os -ffunction-sections -fdata-sections -pthread -Wall -Wextra -Wpedantic
+LDLIBS += -pthread -ldl -Wl,--gc-sections -s $(shell pkg-config --libs $(PKGS))
 OBJECTS = $(patsubst src/%.cpp,work/obj/%.o,$(wildcard src/*.cpp))
 outputs/Slipstream: $(OBJECTS)
 	@mkdir -p outputs
@@ -11,30 +11,50 @@ outputs/Slipstream: $(OBJECTS)
 work/obj/%.o: src/%.cpp $(wildcard src/*.hpp) src/salvage.inc
 	@mkdir -p work/obj
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+work/banks/samples.inc: tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm)
+	python3 -B tooling/pack.py work/banks
+work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/threats.o work/obj/carrier.o: work/banks/samples.inc
 work/obj/render.o: assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/runner.o: assets/runner.bin
+work/obj/combat.o: src/pursuit.inc
+work/obj/flight.o: src/panel.inc src/climbing.inc
 work/obj/main.o: src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/atmtest.inc assets/Slipstream.png
-work/obj/suit.o: src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
-work/obj/carrier.o: assets/transport.bin
-work/obj/threats.o: assets/threats.bin
+work/obj/suit.o: src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
+work/obj/carrier.o: src/beacon.inc assets/transport.bin
+work/obj/threats.o: src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
 work/obj/ui.o: assets/mono.ttf assets/display.ttf
-work/combat: tests/combat.cpp work/obj/flight.o work/obj/combat.o
+work/combat: tests/combat.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
-work/score: tests/score.cpp work/obj/music.o
+work/traversal: tests/traversal.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
-work/check: tests/check.cpp work/obj/flight.o work/obj/combat.o
+work/jobcheck: tests/contracts.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
-work/campaign: tests/campaign.cpp work/obj/flight.o work/obj/combat.o
+work/telemetry: tests/telemetry.cpp src/telemetry.cpp $(wildcard src/*.hpp)
+	@mkdir -p work
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_TELEMETRY_TEST tests/telemetry.cpp src/telemetry.cpp -o $@
+work/sfx: tests/audio.cpp work/obj/sound.o work/obj/music.o work/obj/packed.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/audio.cpp work/obj/music.o work/obj/packed.o $(LDLIBS) -o $@
+work/score: tests/score.cpp work/obj/music.o work/obj/packed.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ $(LDLIBS) -o $@
+work/check: tests/check.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
+work/campaign: tests/campaign.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/pilot: tests/pilot.cpp work/obj/flight.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 .PHONY: test
-test: outputs/Slipstream work/check work/pilot work/score work/campaign work/combat
+test: outputs/Slipstream work/check work/pilot work/score work/sfx work/campaign work/combat work/jobcheck work/telemetry work/traversal
+	work/traversal
+	work/telemetry
+	work/jobcheck
 	work/combat
 	work/campaign 1 0 work/stage
+	work/campaign 1 1
+	work/campaign 1 2
 	work/score
+	work/sfx
 	work/check
 	work/pilot 1 1 work/run
 	outputs/Slipstream --verify work/run-1-2.txt --seed 1 --difficulty 2
@@ -43,6 +63,7 @@ test: outputs/Slipstream work/check work/pilot work/score work/campaign work/com
 	outputs/Slipstream --verify checkpoint
 	outputs/Slipstream --verify rewind
 	outputs/Slipstream --verify atm
+	outputs/Slipstream --verify opening
 
 PREFIX ?= /usr/local
 .PHONY: install

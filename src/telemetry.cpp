@@ -1,0 +1,459 @@
+#include "telemetry.hpp"
+#include "flight.hpp"
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <deque>
+#include <fstream>
+#include <mutex>
+#include <sstream>
+#include <sys/random.h>
+#include <thread>
+#ifdef SLIPSTREAM_TELEMETRY_TEST
+int telemetryTestPost(const std::string &body);
+#else
+#include <curl/curl.h>
+#include <dlfcn.h>
+#endif
+
+std::string Telemetry::identity() {
+    unsigned char bytes[16];
+    if (getrandom(bytes, sizeof bytes, GRND_NONBLOCK) != sizeof bytes)
+        return {};
+    std::string id;
+    for (unsigned char b : bytes) {
+        constexpr char hex[] = "0123456789abcdef";
+        id += hex[b >> 4];
+        id += hex[b & 15];
+    }
+    return id;
+}
+bool Telemetry::validId(const std::string &id) {
+    return id.size() == 32 && id.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+namespace {
+using namespace std::chrono;
+constexpr char build[] = "0.4.0";
+constexpr size_t capacity = 8;
+constexpr int expiry = 7 * 24 * 60 * 60;
+long long now() {
+    return duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
+}
+
+enum Field {
+    Kills,
+    Drones,
+    Rides,
+    Grabs,
+    Climbs,
+    Dashes,
+    Perfects,
+    Shots,
+    Rockets,
+    Deaths,
+    Falls,
+    Rewinds,
+    Purchases,
+    Contracts,
+    Gun,
+    Upgrades,
+    Scrap,
+    Reached,
+    Resumed,
+    Difficulty,
+    Stage,
+    Seq,
+    ActiveMs,
+    ShopMs,
+    Fields
+};
+constexpr const char *names[] = {"kills",     "drones",     "rides",   "grabs",    "climbs",    "dashes",
+                                 "perfects",  "shots",      "rockets", "deaths",   "falls",     "rewinds",
+                                 "purchases", "contracts",  "gun",     "upgrades", "scrap",     "reached",
+                                 "resumed",   "difficulty", "stage",   "seq",      "active_ms", "shop_ms"};
+static_assert(std::size(names) == Fields);
+enum Outcome { Passed, Victory, Defeat, Leave, Retry, Suspend };
+constexpr const char *outcomes[] = {"stage", "victory", "defeat", "leave", "retry", "suspend"};
+struct Packet {
+    long long created = 0;
+    std::string run, player;
+    unsigned outcome = 0;
+    std::array<unsigned, Fields> stats{};
+    bool fresh() const {
+        auto timestamp = now();
+        return created >= timestamp - expiry && created <= timestamp;
+    }
+    std::string json() const {
+        std::string body = R"({"schema":1,"game":")";
+        body += build;
+        body += R"(","platform":"linux","run":")" + run + "\"";
+        if (!player.empty())
+            body += ",\"player\":\"" + player + "\"";
+        body += std::string(",\"outcome\":\"") + outcomes[outcome] + "\"";
+        for (size_t i = 0; i < Fields; ++i)
+            body += ",\"" + std::string(names[i]) + "\":" + std::to_string(stats[i]);
+        return body + "}";
+    }
+    void write(std::ostream &out) const {
+        out << created << ' ' << build << ' ' << run << ' ' << (player.empty() ? "-" : player) << ' '
+            << outcome;
+        for (auto v : stats)
+            out << ' ' << v;
+        out << '\n';
+    }
+    // Never replay arbitrary JSON from disk. Rebuild only allowlisted fields.
+    bool read(const std::string &line, const std::string &expected) {
+        std::istringstream in(line);
+        std::string version;
+        if (!(in >> created >> version >> run >> player >> outcome) || version != build || !fresh() ||
+            !Telemetry::validId(run) || outcome >= std::size(outcomes))
+            return false;
+        if (player == "-")
+            player.clear();
+        if (player != expected)
+            return false;
+        for (int i = 0; i < Fields; ++i) {
+            long long value;
+            if (!(in >> value) || value < 0 ||
+                value > (i == Upgrades   ? 2147483647LL
+                         : i >= ActiveMs ? 4294967295LL
+                                         : 10000000LL))
+                return false;
+            stats[i] = unsigned(value);
+        }
+        std::string extra;
+        return !(in >> extra) && stats[Contracts] <= 7 && stats[Gun] <= 3 && stats[Resumed] <= 1 &&
+               stats[Difficulty] <= 2 && stats[Stage] >= 1 && stats[Stage] <= stages;
+    }
+};
+
+#ifdef SLIPSTREAM_TELEMETRY_TEST
+struct Sender {
+    int send(const std::string &body, const std::atomic_uint &, unsigned) { return telemetryTestPost(body); }
+};
+#else
+// The portable build runs without libcurl too. Resolve the distro's TLS
+// implementation only when the player has opted in and a packet is ready.
+class Sender {
+    void *lib = dlopen("libcurl.so.4", RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
+    template <class T> T symbol(const char *name) {
+        return lib ? reinterpret_cast<T>(dlsym(lib, name)) : nullptr;
+    }
+    decltype(&curl_global_init) init = symbol<decltype(init)>("curl_global_init");
+    decltype(&curl_global_cleanup) finish = symbol<decltype(finish)>("curl_global_cleanup");
+    decltype(&curl_easy_init) easy = symbol<decltype(easy)>("curl_easy_init");
+    decltype(&curl_easy_cleanup) cleanup = symbol<decltype(cleanup)>("curl_easy_cleanup");
+    decltype(&curl_easy_setopt) set = symbol<decltype(set)>("curl_easy_setopt");
+    decltype(&curl_easy_perform) perform = symbol<decltype(perform)>("curl_easy_perform");
+    decltype(&curl_easy_getinfo) info = symbol<decltype(info)>("curl_easy_getinfo");
+    decltype(&curl_slist_append) append = symbol<decltype(append)>("curl_slist_append");
+    decltype(&curl_slist_free_all) release = symbol<decltype(release)>("curl_slist_free_all");
+    bool ready = init && finish && easy && cleanup && set && perform && info && append && release &&
+                 init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
+    struct Request {
+        const std::atomic_uint &generation;
+        unsigned expected;
+        size_t remaining = 4096;
+    };
+    static int cancel(void *ptr, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+        auto &r = *static_cast<Request *>(ptr);
+        return r.generation.load() != r.expected;
+    }
+    static size_t discard(char *, size_t n, size_t count, void *ptr) {
+        auto &r = *static_cast<Request *>(ptr);
+        if (n * count > r.remaining)
+            return 0;
+        r.remaining -= n * count;
+        return n * count;
+    }
+
+  public:
+    ~Sender() {
+        if (ready)
+            finish();
+        if (lib)
+            dlclose(lib);
+    }
+    int send(const std::string &body, const std::atomic_uint &generation, unsigned expected) const {
+        if (!ready || body.size() > 32768 || generation.load() != expected)
+            return 0;
+        CURL *h = easy();
+        if (!h)
+            return 0;
+        Request req{generation, expected};
+        long status = 0;
+        auto headers = append(nullptr, "Content-Type: application/json");
+        if (headers && !set(h, CURLOPT_URL, "https://aridlin.pl/slipstream/telemetry/") &&
+            !set(h, CURLOPT_HTTPHEADER, headers) && !set(h, CURLOPT_POSTFIELDS, body.c_str()) &&
+            !set(h, CURLOPT_POSTFIELDSIZE, long(body.size())) && !set(h, CURLOPT_NOSIGNAL, 1L) &&
+            !set(h, CURLOPT_CONNECTTIMEOUT_MS, 1500L) && !set(h, CURLOPT_TIMEOUT_MS, 3300L) &&
+            !set(h, CURLOPT_WRITEFUNCTION, discard) && !set(h, CURLOPT_WRITEDATA, &req) &&
+            !set(h, CURLOPT_XFERINFOFUNCTION, cancel) && !set(h, CURLOPT_XFERINFODATA, &req) &&
+            !set(h, CURLOPT_NOPROGRESS, 0L) && !perform(h))
+            info(h, CURLINFO_RESPONSE_CODE, &status);
+        release(headers);
+        cleanup(h);
+        return int(status);
+    }
+};
+#endif
+
+// The worker owns disk and HTTPS work. A consent change invalidates both
+// the current transfer and its completion, even if its response arrives late.
+struct Outbox {
+    const std::string path;
+    std::deque<Packet> pending;
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::atomic_uint generation{0};
+    bool dirty = false, stopping = false;
+    std::thread worker;
+
+    Outbox(const std::string &file, const std::string &player) : path(file) {
+        std::ifstream saved(path, std::ios::ate);
+        if (saved) {
+            dirty = true;
+            if (saved.tellg() <= 16384) {
+                saved.seekg(0);
+                std::string line;
+                while (pending.size() < capacity && std::getline(saved, line)) {
+                    Packet p;
+                    if (p.read(line, player))
+                        pending.push_back(p);
+                }
+            }
+        }
+        worker = std::thread([this] { loop(); });
+    }
+    ~Outbox() {
+        {
+            std::lock_guard lock(mutex);
+            stopping = true;
+            ++generation;
+        }
+        wake.notify_one();
+        worker.join();
+    }
+    void push(const Packet &p) {
+        std::lock_guard lock(mutex);
+        if (pending.size() >= capacity)
+            pending.erase(pending.begin() + 1);
+        pending.push_back(p);
+        // Persist a suspended leg for the next launch. Starting a new HTTPS
+        // request at shutdown could stall exit and race with cancellation.
+        if (p.outcome == Suspend)
+            stopping = true;
+        dirty = true;
+        wake.notify_one();
+    }
+    static void erase(const std::string &file) {
+        std::remove(file.c_str());
+        std::remove((file + ".tmp").c_str());
+    }
+    void clear() {
+        std::lock_guard lock(mutex);
+        ++generation;
+        pending.clear();
+        erase(path);
+        dirty = false;
+        wake.notify_one();
+    }
+    void save() {
+        dirty = false;
+        if (pending.empty())
+            return erase(path);
+        auto tmp = path + ".tmp";
+        std::ofstream out(tmp);
+        for (auto &p : pending)
+            p.write(out);
+        out.close();
+        if (!out || std::rename(tmp.c_str(), path.c_str()) != 0)
+            std::remove(tmp.c_str());
+    }
+    void loop() {
+        std::unique_ptr<Sender> sender;
+        std::unique_lock lock(mutex);
+        steady_clock::time_point next{};
+        int delay = 5;
+        unsigned version = 0;
+        for (;;) {
+            if (version != generation.load()) {
+                version = generation.load();
+                next = {};
+                delay = 5;
+            }
+            while (!pending.empty() && !pending.front().fresh()) {
+                pending.pop_front();
+                dirty = true;
+            }
+            if (dirty)
+                save();
+            if (stopping)
+                return;
+            if (pending.empty()) {
+                wake.wait(lock);
+                continue;
+            }
+            if (steady_clock::now() < next) {
+                wake.wait_until(lock, next);
+                continue;
+            }
+            auto body = pending.front().json();
+            lock.unlock();
+            if (!sender)
+                sender = std::make_unique<Sender>();
+            int status = sender->send(body, generation, version);
+            lock.lock();
+            if (version != generation.load())
+                continue;
+            if (status == 204 || (status >= 400 && status < 500 && status != 408 && status != 429)) {
+                pending.pop_front();
+                dirty = true;
+                delay = 5;
+                next = {};
+            } else {
+                next = steady_clock::now() + seconds(delay);
+                delay = std::min(delay * 2, 300);
+            }
+        }
+    }
+};
+} // namespace
+
+struct Telemetry::State {
+    Outbox outbox;
+    bool enabled = true;
+    std::string player;
+    Packet leg;
+    std::array<int, Perfects + 1> last{};
+    double active = 0, shop = 0;
+    State(const std::string &path, const std::string &id) : outbox(path, id), player(id) {}
+    void sample(const Game &g, bool baseline = false) {
+        const auto &r = g.run;
+        auto &v = leg.stats;
+        std::array<int, Perfects + 1> counters{r.kills,   r.drones, r.rides,   g.grabs,
+                                               g.climbed, g.dashes, g.perfects};
+        // Checkpoint and rewind restores can roll counters back. Count only
+        // new actions on each attempt, including the ones before a rewind.
+        if (!baseline)
+            for (size_t i = 0; i < counters.size(); ++i)
+                v[i] += std::max(0, counters[i] - last[i]);
+        last = counters;
+        v[Reached] = std::max(v[Reached], unsigned(std::max(0, g.last)));
+        v[Contracts] = r.completed;
+        v[Gun] = r.gun;
+        v[Upgrades] = r.upgrades;
+        v[Scrap] = r.scrap;
+    }
+    void begin(const Game &g, const std::string &run, unsigned sequence, bool resumed) {
+        active = shop = 0;
+        leg = {};
+        leg.run = run;
+        leg.player = player;
+        leg.stats[Seq] = sequence;
+        leg.stats[Stage] = g.run.stage;
+        leg.stats[Difficulty] = g.difficulty;
+        leg.stats[Resumed] = resumed;
+        sample(g, true);
+    }
+    void end(Outcome outcome) {
+        if (leg.run.empty())
+            return;
+        auto ms = [](double seconds) { return unsigned(std::clamp(seconds * 1000 + .5, 0., 4294967295.)); };
+        leg.stats[ActiveMs] = ms(active);
+        leg.stats[ShopMs] = ms(shop);
+        leg.created = now();
+        leg.outcome = outcome;
+        if (active > 0 || shop > 0 || leg.stats[Purchases] || leg.stats[Deaths] || outcome == Victory)
+            outbox.push(leg);
+        leg.run.clear();
+    }
+};
+
+Telemetry::Telemetry() = default;
+Telemetry::~Telemetry() {
+    if (enabled())
+        state->end(Suspend);
+}
+bool Telemetry::enabled() const {
+    return state && state->enabled;
+}
+
+void Telemetry::configure(bool on, const std::string &id, const std::string &path) {
+    if (path.empty())
+        return;
+    if (!id.empty() && !validId(id))
+        on = false;
+    if (!state) {
+        if (!on)
+            return Outbox::erase(path);
+        try {
+            state = std::make_unique<State>(path, id);
+        } catch (const std::system_error &) {
+            // A missing worker thread must never prevent play.
+        }
+        return;
+    }
+    if (state->enabled == on && state->player == id)
+        return;
+    state->enabled = on;
+    state->player = on ? id : "";
+    state->leg = {};
+    state->outbox.clear();
+}
+
+void Telemetry::start(const Game &g, bool resumed) {
+    if (!enabled())
+        return;
+    state->end(Retry);
+    state->begin(g, identity(), 0, resumed);
+}
+void Telemetry::step(const Game &g) {
+    if (!state || state->leg.run.empty())
+        return;
+    auto &v = state->leg.stats;
+    if (g.started)
+        state->active += timestep;
+    state->sample(g);
+    if (g.flags & Fire)
+        ++v[g.rocketFX > 0 ? Rockets : Shots];
+    if ((g.flags & Saved) || (g.dead && g.run.hearts > 0))
+        ++v[Falls];
+    if (g.dead) {
+        ++v[Deaths];
+        if (g.run.lives > 0)
+            ++v[Rewinds];
+        else
+            state->end(Defeat);
+    }
+}
+void Telemetry::delivered(const Game &g) {
+    if (!state || state->leg.run.empty())
+        return;
+    state->sample(g);
+    if (g.run.stage == stages)
+        state->end(Victory);
+}
+void Telemetry::shop(float seconds) {
+    if (state && !state->leg.run.empty() && seconds > 0)
+        state->shop += seconds;
+}
+void Telemetry::purchase() {
+    if (state && !state->leg.run.empty())
+        ++state->leg.stats[Purchases];
+}
+void Telemetry::next(const Game &g) {
+    if (!state || state->leg.run.empty())
+        return;
+    auto run = state->leg.run;
+    auto sequence = state->leg.stats[Seq] + 1;
+    auto resumed = state->leg.stats[Resumed];
+    state->end(Passed);
+    state->begin(g, run, sequence, resumed);
+}
+void Telemetry::leave() {
+    if (enabled())
+        state->end(Leave);
+}

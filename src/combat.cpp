@@ -4,6 +4,8 @@ void Game::stage(Run campaign, int mode) {
     generate(campaign.nextSeed(), mode);
     run = campaign;
     run.newLeg();
+    if (run.sideJob() != Run::Rewire)
+        boxCraft = -1;
     if (run.stage >= 4) {
         int count = 0;
         for (auto &ship : fleet)
@@ -12,32 +14,46 @@ void Game::stage(Run campaign, int mode) {
     }
     weapon = run.stage >= 3 || run.gun > 1 ? run.gun : 0;
     extra = run.has(Booster);
+    echoReady = run.stage > interval;
 }
 void Game::explode(vec3 at, float scale) {
     sparks[shard++ % sparks.size()] = {at, 0, scale};
     flags |= Blast;
+    if (scale >= 1.6f)
+        flags |= Detonation;
 }
-void Game::spawn(int type, float side, float seconds) {
+Enemy *Game::spawn(int type, float side, float seconds, bool incoming) {
     for (auto &e : foes)
-        if (!e.hp) {
+        if (!e.hp && e.flyTime <= 0) {
             if (rocket.target >= 0 && &foes[rocket.target] == &e)
                 rocket.target = -1;
             e = {};
             e.kind = type;
             e.side = side;
-            e.duration = seconds;
-            e.hp = type == Hornet ? 2 : type == Kite ? 4 : type == Dart ? 2 : 5;
+            e.duration = type == Kite      ? max(4.24f, seconds)
+                         : type == Dart    ? 5.4f
+                         : type == Gunship ? 2.72f
+                                           : seconds;
+            e.hp = e.plating();
             e.start = e.pos = p + vec3(side * (type == Dart ? 10.f : 14.f),
                                        type == Kite       ? 3.5f
                                        : type == Splitter ? 8.f
                                                           : 6.f,
                                        -(type == Dart ? 59.f : 39.f));
             e.yaw = 3.14159f;
-            return;
+            if (type == Gunship) {
+                e.start = e.pos = p + vec3(side * 24.f, 10.f, -32.f);
+                e.yaw = side * .16f;
+                e.shot = e.aim = p;
+            }
+            if (incoming)
+                approach(e);
+            return &e;
         }
+    return nullptr;
 }
 bool Game::inReach(const Enemy &e) const {
-    return e.hp > 0 && e.mountable() && ride < 0 && mantle < 0 && floor < 0 &&
+    return e.hp > 0 && !e.mounted() && e.mountable() && ride < 0 && mantle < 0 && floor < 0 &&
            glm::distance(p, e.pos) < radius() && p.y > e.pos.y - .58f;
 }
 namespace {
@@ -53,7 +69,7 @@ bool canSnag(const Game &g, vec3 point, float reach) {
 } // namespace
 
 bool Game::grabbable(const Enemy &e) const {
-    return e.hp > 0 && (e.kind == Hornet || e.mountable()) && canSnag(*this, e.pos, radius());
+    return e.hp > 0 && !e.mounted() && (e.kind == Hornet || e.mountable()) && canSnag(*this, e.pos, radius());
 }
 bool Game::recoverable(const Wreckage &part) const {
     return part.age < 3.f && canSnag(*this, part.pos, radius() + 1.5f);
@@ -69,12 +85,12 @@ void Game::collect(vec3 at, int amount) {
 }
 void Game::destroy(Enemy &e, bool inHand) {
     ++run.kills;
-    if (e.kind != Dart)
+    if (e.kind != Dart && e.kind != Gunship)
         ++run.drones;
     e.hp = 0;
     hitFX = .19f;
     flags |= Kill;
-    explode(e.pos, inHand ? .38f : e.kind == Hornet ? .74f : 1.04f);
+    explode(e.pos, e.kind == Gunship ? 2.75f : inHand ? .38f : e.kind == Hornet ? .74f : 1.04f);
     if (inHand) {
         collect(grabPoint, 3);
         return;
@@ -105,7 +121,7 @@ void Game::scavenge(Input i) {
         }
     }
     if (nearest) {
-        collect(nearest->pos, nearest->kind == Hornet ? 1 : 2);
+        collect(nearest->pos, nearest->kind == Gunship ? 3 : nearest->kind == Hornet ? 1 : 2);
         nearest->age = 3.f;
         return;
     }
@@ -131,10 +147,59 @@ void Game::scavenge(Input i) {
     auto &e = foes[target];
     clinging = true;
     tearing = i.fire && e.kind == Hornet;
-    tether = mat3(Y(yaw)) * (e.kind == Hornet ? vec3(.32f,1.81f,-.71f) : vec3(.23f,e.kind==Kite?2.16f:2.06f,-.74f));
+    tether = mat3(Y(yaw)) * (e.kind == Hornet ? vec3(.32f, 1.81f, -.71f)
+                                              : vec3(.23f, e.kind == Kite ? 2.16f : 2.06f, -.74f));
     grabPoint = e.pos - vec3(0, .24f, 0);
     rideOn(target);
 }
+
+void Game::wreckCraft(int id) {
+    auto &d = fleet[id];
+    if (d.style == 5 || d.wreck >= 0)
+        return;
+    d.wreck = 0;
+    explode(d.pose.p, 2.4f);
+    if (floor != id && mantle != id)
+        return;
+    resetClimb();
+    floor = mantle = -1;
+    slideTime = 0;
+    atBox = pulling = false;
+    hands = 0;
+    hang = .24f;
+    grace = .22f;
+    charged = true;
+    velocity.y = max(velocity.y, 3.25f);
+    carry = {};
+    grip = 0;
+}
+
+namespace {
+// Test the deck, wing, rail and fuselage in the banking hull's local frame.
+// A burst beside a wingtip can still break the spar.
+bool blastTouches(const Craft &d, vec3 at) {
+    vec3 q = d.pose.local(at);
+    float radius = d.weak() ? 4.1f : 2.2f;
+    if (abs(q.z) > 24.f || abs(q.x) > 25.f || abs(q.y) > 14.f)
+        return false;
+    auto covered = [&](float x, float z, float height) {
+        auto sections = profile(d.hull(), x, z);
+        for (int j = 0; j < sections.n; ++j)
+            if (q.y + height >= sections.parts[j].lo && q.y - height <= sections.parts[j].hi)
+                return true;
+        return false;
+    };
+    if (covered(q.x, q.z, radius))
+        return true;
+    for (float r : {.33f, .66f, .96f})
+        for (int i = 0; i < 16; ++i) {
+            float a = i * .39269908f;
+            if (covered(q.x + radius * r * cosf(a), q.z + radius * r * sinf(a), radius * sqrtf(1 - r * r)))
+                return true;
+        }
+    return false;
+}
+} // namespace
 
 void Game::detonate() {
     rocket.active = false;
@@ -143,8 +208,13 @@ void Game::detonate() {
     explode(rocket.pos, 1.65f);
     for (int k = 0; k < int(foes.size()); k++) {
         auto &e = foes[k];
-        if (e.hp > 0 && k != ride && glm::distance(e.pos, rocket.pos) < 8.3f)
+        if (e.hp > 0 && !e.mounted() && k != ride && glm::distance(e.pos, rocket.pos) < 8.3f)
             destroy(e);
+    }
+    for (int i = 0; i < int(fleet.size()); ++i) {
+        const auto &d = fleet[i];
+        if (d.wreck < 0 && d.style != 5 && blastTouches(d, rocket.pos))
+            wreckCraft(i);
     }
     // Firing into the deck converts a round into a high jump. A lateral
     // blast adds to the current run rather than cancelling forward speed.
@@ -175,7 +245,20 @@ void Game::missileTick(Input i) {
         detonate();
         return;
     }
-    if (i.rocket && run.loaded && mantle < 0 && !clinging && rocketFX < .18f) {
+    if (clinging || mantle >= 0)
+        summon = 0;
+    if (i.rocket && run.loaded && mantle < 0 && !clinging && !summon && rocketFX < .18f) {
+        summon = summonTime;
+        started = true;
+    }
+    if (summon > 0) {
+        if (summon > .18f && summon - dt <= .18f)
+            flags |= Snap;
+        summon = max(0.f, summon - dt);
+        if (summon > 0)
+            return;
+        // The last frame of the catch fixes the aim. Interrupting the
+        // gesture earlier to save a fall leaves the round in reserve.
         rocket = {};
         rocket.active = started = true;
         run.loaded = false;
@@ -183,22 +266,23 @@ void Game::missileTick(Input i) {
             reloadFX = 1.1f;
         rocketFX = .42f;
         flags |= Fire | Burst;
-        vec3 eye = p + vec3(0, 1.59f, 0);
+        vec3 eye = p + vec3(0, eyeHeight(), 0);
         const auto axes = mat3(Y(yaw) * X(pitch));
-        rocket.pos = eye + axes * vec3(.205f, -.15f, -.69f);
+        rocket.pos = eye + axes * vec3(-.205f, -.15f, -.69f);
         rocketHeading = sight();
         // Keep deliberate off-target shots free for airbursts. Only guide
         // launches placed over an incoming enemy's silhouette.
         float best = 1e5f;
         for (int k = 0; k < int(foes.size()); ++k) {
             const auto &e = foes[k];
-            if (e.hp <= 0 || k == ride)
+            if (e.hp <= 0 || e.mounted() || k == ride)
                 continue;
             vec3 delta = e.pos - eye;
             float depth = glm::dot(delta, rocketHeading);
             float miss = glm::length(delta - rocketHeading * depth);
             float cost = miss + .022f * depth;
-            if (depth > 0 && depth < 96 && miss < 1.11f + depth * .095f && cost < best) {
+            if (depth > 0 && depth < 96 && miss < (e.kind == Gunship ? 3.9f : 1.11f) + depth * .095f &&
+                cost < best) {
                 rocket.target = k;
                 best = cost;
             }
@@ -225,7 +309,8 @@ void Game::missileTick(Input i) {
     bool impact = rocket.age >= 1.37f;
     for (int k = 0; k < int(foes.size()); ++k) {
         auto &e = foes[k];
-        if (e.hp > 0 && k != ride && glm::distance(e.pos, rocket.pos) < 1.64f)
+        if (e.hp > 0 && !e.mounted() && k != ride &&
+            glm::distance(e.pos, rocket.pos) < (e.kind == Gunship ? 3.2f : 1.64f))
             impact = true;
     }
     for (const auto &d : fleet) {
@@ -289,7 +374,8 @@ void Game::rideTick(Input i) {
         // out in a bank. The approach blends from the actual jump point.
         float swing = sinf(rideTime * 10.f) * (1.f - u);
         destination = e.pos - tether + vec3(.14f * e.bank + .066f * swing, .041f * swing, .074f * swing);
-        grabPoint = e.pos - mat3(Y(e.yaw) * X(e.pitch) * Z(e.bank)) * vec3(0, e.kind==Hornet?.16f:.24f, 0);
+        grabPoint =
+            e.pos - mat3(Y(e.yaw) * X(e.pitch) * Z(e.bank)) * vec3(0, e.kind == Hornet ? .16f : .24f, 0);
         if (i.fire && e.kind == Hornet)
             tearing = true;
     }
@@ -316,39 +402,17 @@ void Game::rideTick(Input i) {
         }
     }
 }
+#include "pursuit.inc"
 void Game::strike(Enemy &e) {
     int id = e.deck;
     bool shield = run.has(Insulator) && dashLeft > 0;
     bool onDeck = id >= 0 && (floor == id || mantle == id);
     bool direct = glm::distance(p + vec3(0, .84f, 0), e.pos) < (e.kind == Dart ? 3.9f : 2.55f);
-    if (!shield && onDeck && canWreck(e, id)) {
-        fleet[id].wreck = 0;
-        floor = mantle = -1;
-        atBox = pulling = false;
-        hands = 0;
-        hang = .24f;
-        grace = .22f;
-        charged = true;
-        velocity.y = max(velocity.y, 3.25f);
-        carry = {};
-        grip = 0;
-        explode(fleet[id].pose.p, 2.4f);
-    }
-    if (!shield && damage <= 0 && direct && ride < 0) {
-        flags |= Impact;
-        if (run.shields > 0)
-            run.shields--;
-        else
-            run.hearts -= e.kind == Dart ? 2 : 1;
-        damage = 1.1f;
-        chain = 0;
-        bounce = .18f;
-        if (run.hearts <= 0) {
-            run.hearts = 0;
-            dead = true;
-        }
-    }
-    explode(e.pos, e.kind == Dart ? 1.5f : 1.f);
+    if (!shield && onDeck && canWreck(e, id))
+        wreckCraft(id);
+    if (!shield && direct)
+        hitRunner(e.kind == Dart ? 2 : 1);
+    explode(e.pos, e.kind == Dart ? 1.75f : 1.f);
     e.hp = 0;
 }
 void Game::combat(Input i) {
@@ -397,10 +461,23 @@ void Game::combat(Input i) {
             type = Kite;
         if (n == 4 && type == Splitter)
             type = Dart;
-        spawn(type, s, (type == Dart ? 2.36f : type == Splitter ? 3.9f : 3.05f) - .09f * difficulty);
-        if (n == 6 && wave % 2)
-            spawn(Hornet, -s, 3.45f);
-        trigger = last + (n == 3 ? 3 : 2);
+        if ((n == 4 && wave == 2) || (n == 5 && wave == 1) || (n == 6 && wave == 1))
+            type = Gunship;
+        if (n > 6) {
+            // Five recurring convoy roles. Rotate secondary attacks with the
+            // sector so each checkpoint introduces a different combination.
+            constexpr int patrol[5][5] = {{Hornet, Kite, Hornet, Splitter, Dart},
+                                          {Kite, Hornet, Splitter, Kite, Hornet},
+                                          {Splitter, Gunship, Hornet, Kite, Hornet},
+                                          {Kite, Dart, Splitter, Hornet, Gunship},
+                                          {Dart, Gunship, Kite, Splitter, Hornet}};
+            int slot = wave ? 1 + (wave + run.sector() - 3) % 4 : 0;
+            type = patrol[run.leg() - 1][slot];
+        }
+        spawn(type, s, (type == Splitter ? 3.9f : 3.05f) - .09f * difficulty, true);
+        if ((n == 6 && wave % 2) || (n > 10 && wave == 2) || (n > 20 && wave == 3))
+            spawn(Hornet, -s, 3.45f, true);
+        trigger = last + (n == 3 || (run.leg() == 1 && n < 21) ? 3 : 2);
         wave++;
     }
     if (!occupied && i.pulse && pulseCD == 0 && mantle < 0) {
@@ -409,27 +486,39 @@ void Game::combat(Input i) {
         flags |= Pulse;
         for (int k = 0; k < int(foes.size()); k++) {
             auto &e = foes[k];
-            if (e.hp && ride != k && glm::distance(p, e.pos) < 16)
-                destroy(e);
+            if (e.hp && !e.mounted() && ride != k && glm::distance(p, e.pos) < 16) {
+                if (e.kind == Gunship || e.kind == Kite || e.kind == Dart) {
+                    e.hp -= 3;
+                    e.hit = .12f;
+                    e.stagger = 1.05f;
+                    e.volley = e.muzzle = 0;
+                    e.locked = false;
+                } else
+                    e.hp = 0;
+                if (e.hp <= 0)
+                    destroy(e);
+            }
         }
     }
-    if (!occupied && i.fire && cool <= 0 && mantle < 0) {
+    if (!occupied && i.fire && cool <= 0 && !summon && !rocketFX &&
+        (mantle < 0 || (hands == 2 && !pulling))) {
         flags |= Fire;
         shotFX = .16f;
         cool = (weapon == 2 ? .52f : weapon == 3 ? .65f : .128f) / (run.has(Overclock) ? 1.4f : 1);
-        vec3 dir = sight(), eye = p + vec3(0, 1.59f, 0);
+        vec3 dir = sight(), eye = p + vec3(0, eyeHeight(), 0);
         float range = weapon == 2 ? 25.f : 102.f, nearest = range;
         int first = -1;
         tracer = eye + dir * range;
         for (int k = 0; k < int(foes.size()); k++) {
             auto &e = foes[k];
-            if (!e.hp || ride == k)
+            if (!e.hp || e.mounted() || ride == k)
                 continue;
             vec3 delta = e.pos - eye;
             float depth = glm::dot(delta, dir);
-            float radius = (e.kind == Hornet ? .82f
-                            : e.kind == Dart ? .76f
-                                             : 1.42f) +
+            float radius = (e.kind == Gunship  ? 2.95f
+                            : e.kind == Hornet ? .82f
+                            : e.kind == Dart   ? .76f
+                                               : 1.42f) +
                            depth * (weapon == 2   ? .245f
                                     : weapon == 3 ? .049f
                                                   : .056f);
@@ -452,19 +541,51 @@ void Game::combat(Input i) {
             auto &e = foes[first];
             e.hit = .1f;
             hitFX = .12f;
+            flags |= Contact;
             if (--e.hp <= 0)
                 destroy(e);
         }
     }
     for (int k = 0; k < int(foes.size()); k++) {
         auto &e = foes[k];
+        if (e.flyTime > 0)
+            flybyTick(e);
         if (e.hp <= 0 || k == ride)
             continue;
+        if (e.arrival > 0) {
+            arrivalTick(e);
+            continue;
+        }
+        if (e.stagger > 0) {
+            fade(e.stagger);
+            fade(e.hit);
+            e.pos += wind * dt;
+            e.start += wind * dt;
+            e.aim += wind * dt;
+            e.shot += wind * dt;
+            continue;
+        }
         float old = e.remaining();
         e.age += dt;
         fade(e.hit);
         e.start += wind * dt;
         e.aim += wind * dt;
+        if (e.kind == Gunship) {
+            gunshipTick(e);
+            if (dead)
+                break;
+            continue;
+        }
+        if (e.kind == Dart) {
+            missileApproach(e);
+            if (dead)
+                break;
+            if (rideBuffer > 0 && inReach(e)) {
+                rideOn(k);
+                rideBuffer = 0;
+            }
+            continue;
+        }
         float left = e.remaining(), u = sat(e.age / e.duration);
         if (!e.locked) {
             e.aim = p + vec3(0, .82f, 0);
@@ -477,7 +598,7 @@ void Game::combat(Input i) {
         // Curving approach, then a short committed pass. A late move lets
         // the pilot evade. Jumping also decouples the deck from the strike.
         float arc = sinf(u * 3.14159265f);
-        vec3 drift(e.side * arc * (e.kind == Dart ? 1.4f : 5.7f) * cosf(u * 6.28318f),
+        vec3 drift(e.side * arc * 5.7f * cosf(u * 6.28318f),
                    arc * (e.kind == Kite     ? -1.6f
                           : e.kind == Hornet ? 1.7f
                                              : 0.f),
@@ -490,12 +611,8 @@ void Game::combat(Input i) {
         e.pos = next;
         if (e.kind == Splitter && old > 1.85f && left <= 1.85f) {
             for (float side : {1.f, -1.f}) {
-                spawn(Hornet, side, 2.1f + side * .31f);
-                for (auto &child : foes)
-                    if (child.hp && child.kind == Hornet && child.age == 0 && child.side == side) {
-                        child.start = child.pos = e.pos + vec3(side * .76f, -.35f, 0);
-                        break;
-                    }
+                if (auto *child = spawn(Hornet, side, 2.1f + side * .31f))
+                    child->start = child->pos = e.pos + vec3(side * .76f, -.35f, 0);
             }
             e.hp = 0;
             explode(e.pos, .75f);
@@ -543,5 +660,5 @@ void Game::step(Input i) {
         speed = hang = dashLeft = buffer = roll = 0;
         flags |= Saved;
     }
-    run.checkContracts(perfects);
+    run.checkContracts(perfects, climbed, grabs, springs, dashes, reserves);
 }

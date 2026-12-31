@@ -23,7 +23,12 @@ void steer(Game &g, Tape &tape, float yaw, Input input = {}) {
     input.f = 1;
     input.grab = g.floor < 0 && g.velocity.y < 3.6f;
     input.fire = g.mantle >= 0;
-    if (g.mantle>=0) input.dive=false;
+    if (g.mantle >= 0)
+        input.dive = false;
+    if (g.mantle >= 0 && g.rung) {
+        input.grab = g.stepHand == 2 || !g.shiftTime;
+        input.fire = g.stepHand == 1 || !g.shiftTime;
+    }
     float pitch = std::lerp(g.pitch, g.floor < 0 ? -.395f : -.226f, .047f);
     Frame f = {g.yaw + turn, pitch, input};
     f.play(g);
@@ -178,8 +183,8 @@ bool prove(unsigned seed, int difficulty, const char *prefix, int wait) {
         float time = 0;
         for (const auto &frame : proof) {
             const auto &i = frame.input;
-            std::fprintf(file, "%.9g %.9g %.9g %.9g %.9g %d %d %d %d %d %d\n", time, frame.yaw, frame.pitch, i.x,
-                         i.f, i.jump, i.hold, i.dash, i.dive, i.grab, i.fire);
+            std::fprintf(file, "%.9g %.9g %.9g %.9g %.9g %d %d %d %d %d %d\n", time, frame.yaw, frame.pitch,
+                         i.x, i.f, i.jump, i.hold, i.dash, i.dive, i.grab, i.fire);
             time += timestep;
         }
         if (std::fclose(file) != 0)

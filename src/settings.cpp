@@ -1,9 +1,11 @@
 #include "settings.hpp"
+#include "telemetry.hpp"
 #include "ui.hpp"
 #include <charconv>
 #include <cmath>
 #include <SDL.h>
 #include <istream>
+#include <sstream>
 #include <ostream>
 
 namespace {
@@ -20,13 +22,19 @@ constexpr Hit spectrum{0, 615, span, 34};
 constexpr Hit field{324, 289, 204, 48};
 constexpr Hit option{0, 675, 249, 55};
 Hit done(S::View view) {
+    if (view == S::Data)
+        return {0, 675, span, 55};
     return {265, 675, sizeOf(view) - 265, 55};
 }
 Hit tab(int i) {
-    return {185 + i * 116.f, 81, 111, 44};
+    constexpr float edges[]{184, 271, 369, 449, 533};
+    return {edges[i], 81, edges[i + 1] - edges[i] - 5, 44};
+}
+Hit dataChoice(int row, int i) {
+    return {365 + 86.f * i, 170 + 255.f * row, 77, 46};
 }
 Hit action(int i) {
-    return {(i / 10) * 377.f, 202 + (i % 10) * 39.f, 359, 35};
+    return {(i / 11) * 377.f, 199 + (i % 11) * 36.f, 359, 34};
 }
 Hit slider(S::Drag d) {
     if (d == S::Sensitivity)
@@ -36,11 +44,11 @@ Hit slider(S::Drag d) {
 Hit toggle(S::Drag d) {
     return {180, slider(d).y - 53, 197, 40};
 }
-constexpr const char *names[] = {"FORWARD",          "BACK",       "STRAFE LEFT", "STRAFE RIGHT",
-                                 "JUMP / GLIDE",     "BURST",      "DIVE",        "GRAB / HANG",
-                                 "INTERACT / BOARD", "FIRE",       "RPG",         "EMP",
-                                 "LOOK LEFT",        "LOOK RIGHT", "LOOK UP",     "LOOK DOWN",
-                                 "CHASE CAMERA",     "RESTART",    "PAUSE",       "CONTRACTS"};
+constexpr const char *names[] = {
+    "FORWARD",      "BACK",        "STRAFE LEFT",      "STRAFE RIGHT", "JUMP / GLIDE", "BURST",
+    "SLIDE / DIVE", "GRAB / HANG", "INTERACT / BOARD", "FIRE",         "RPG",          "EMP",
+    "LOOK LEFT",    "LOOK RIGHT",  "LOOK UP",          "LOOK DOWN",    "CHASE CAMERA", "RESTART (HOLD)",
+    "PAUSE",        "CONTRACTS",   "YB TIME SLIP"};
 static_assert(std::size(names) == S::Count);
 
 SDL_Keycode normalizeKey(SDL_Keycode k) {
@@ -235,9 +243,11 @@ void Settings::write(std::ostream &out) const {
         << percent(effects) << ' ' << fullscreen << ' ' << muted << ' ' << musicOff << "\nKEYS";
     for (auto k : keys)
         out << ' ' << k;
-    out << '\n';
+    out << "\nBALANCE " << sharing << ' ' << (sharing && !playerId.empty() ? playerId : "-") << '\n';
 }
 void Settings::read(std::istream &in) {
+    sharing = false;
+    playerId.clear();
     std::string token;
     int speed, a, b, c;
     bool screen, mute, quiet;
@@ -253,15 +263,34 @@ void Settings::read(std::istream &in) {
     musicOff = quiet;
     if (!(in >> token) || token != "KEYS")
         return;
+    std::string line;
+    std::getline(in, line);
+    std::istringstream bindings(line);
     Map restored{};
     for (auto &k : restored) {
-        if (!(in >> k))
-            return;
+        if (!(bindings >> k)) {
+            if (&k != &restored[TimeSlip] || !bindings.eof())
+                return;
+            for (auto next : {SDLK_x, SDLK_z, SDLK_g, SDLK_h,    SDLK_c,   SDLK_v,     SDLK_l, SDLK_k,
+                              SDLK_i, SDLK_o, SDLK_u, SDLK_y,    SDLK_4,   SDLK_5,     SDLK_6, SDLK_7,
+                              SDLK_8, SDLK_9, SDLK_0, SDLK_HOME, SDLK_END, SDLK_PAGEUP})
+                if (assignable(next) && std::find(restored.begin(), restored.end(), next) == restored.end()) {
+                    k = next;
+                    break;
+                }
+        }
         k = normalizeKey(k);
         if (!assignable(k) || std::count(restored.begin(), restored.end(), k) != 1)
             return;
     }
     keys = restored;
+    std::string choice, id;
+    if (in >> token >> choice >> id && token == "BALANCE" && choice == "1" &&
+        (id == "-" || Telemetry::validId(id))) {
+        sharing = true;
+        if (id != "-")
+            playerId = id;
+    }
 }
 
 void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, int button) {
@@ -280,12 +309,12 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
         if (button != SDL_BUTTON_LEFT)
             return;
         sync(r);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < Views; i++)
             if (tab(i).has(x, y)) {
                 view = View(i);
                 return;
             }
-        if (option.has(x, y)) {
+        if (view != Data && option.has(x, y)) {
             if (view == Display)
                 fullscreen = !fullscreen;
             else
@@ -296,7 +325,21 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
             open = false;
             return;
         }
-        if (view == Controls) {
+        if (view == Data) {
+            for (int i : {0, 1}) {
+                if (dataChoice(0, i).has(x, y)) {
+                    sharing = i;
+                    if (!sharing)
+                        playerId.clear();
+                }
+                if (sharing && dataChoice(1, i).has(x, y)) {
+                    if (!i)
+                        playerId.clear();
+                    else if (playerId.empty())
+                        playerId = Telemetry::identity();
+                }
+            }
+        } else if (view == Controls) {
             for (int i = 0; i < Count; ++i)
                 if (action(i).has(x, y))
                     capture = i;
@@ -360,13 +403,13 @@ void Settings::draw(HUD &ui, Renderer &r) {
     ui.rect(x - leftPad + 8, 59, panel, 708, p.ink);
     frame({-leftPad, 51, panel, 708}, p.paper, p.ink, 3);
     ui.text(x, 123, "SETTINGS", 49, p.ink, true, -.05f);
-    constexpr const char *titles[] = {"DISPLAY", "CONTROLS", "AUDIO"};
-    for (int i = 0; i < 3; i++) {
+    constexpr const char *titles[] = {"DISPLAY", "CONTROLS", "AUDIO", "DATA"};
+    for (int i = 0; i < Views; i++) {
         Hit b = tab(i);
         bool active = view == i;
         if (active || (!pending() && over(b)))
             ui.rect(x + b.x, b.y, b.w, b.h, active ? p.ink : p.disabled);
-        ui.center(x + b.x + b.w * .5f, b.y + 28, titles[i], 18, active ? p.paper : p.ink);
+        ui.center(x + b.x + b.w * .5f, b.y + 28, titles[i], 16, active ? p.paper : p.ink);
     }
     ui.rect(x, 146, w, 2, p.ink);
     std::string alt = view == Display ? (fullscreen ? "FULLSCREEN  ON" : "FULLSCREEN  OFF")
@@ -380,8 +423,10 @@ void Settings::draw(HUD &ui, Renderer &r) {
                          : conflict >= 0 ? "SWAP KEYS   [ENTER]"
                          : capture >= 0  ? "PRESS KEY OR MOUSE BUTTON"
                                          : "DONE   [ESC]";
-    frame(option, over(option) ? p.disabled : p.paper, p.ink);
-    ui.center(x + option.w / 2, option.y + 35, alt, 19, p.ink);
+    if (view != Data) {
+        frame(option, over(option) ? p.disabled : p.paper, p.ink);
+        ui.center(x + option.w / 2, option.y + 35, alt, 19, p.ink);
+    }
     bool darkButton = over(end) || (pending() && !confirmable);
     frame(end, darkButton ? p.ink : p.accent, p.ink);
     ui.center(x + end.x + end.w / 2, end.y + 35, accept, resetting && view == Audio ? 15 : 19,
@@ -434,6 +479,36 @@ void Settings::draw(HUD &ui, Renderer &r) {
         }
         ui.text(x, 633, "MOUSE SENSITIVITY", 19, p.ink);
         bar(Sensitivity);
+        return;
+    }
+    if (view == Data) {
+        auto choice = [&](int row, bool selected) {
+            bool available = row == 0 || sharing;
+            for (int i : {0, 1}) {
+                Hit b = dataChoice(row, i);
+                bool chose = selected == bool(i);
+                unsigned ink = available ? p.ink : p.disabled;
+                unsigned fill = chose ? (i ? p.accent : ink) : available && over(b) ? p.disabled : p.paper;
+                frame(b, fill, ink);
+                ui.center(x + b.x + b.w * .5f, b.y + 30, i ? "ON" : "OFF", 20,
+                          chose ? (i ? accentText(p) : p.paper) : ink);
+            }
+        };
+        ui.text(x, 202, "STAGE SUMMARIES", 34, p.ink, true);
+        choice(0, sharing);
+        ui.text(x, 251, "Help tune difficulty from your next run.", 19, p.ink);
+        ui.text(x, 288, "Send play time, actions, gear, shop totals", 18, p.ink);
+        ui.text(x, 315, "and outcomes to aridlin.pl with a random", 18, p.ink);
+        ui.text(x, 342, "run ID, game version and platform.", 18, p.ink);
+        ui.text(x, 369, "No names, key presses or save files.", 18, p.ink);
+        ui.rect(x, 399, w, 2, p.disabled);
+        ui.text(x, 457, "LINK RUNS", 34, p.ink, true);
+        choice(1, !playerId.empty());
+        ui.text(x, 506, "Include a random ID saved on this device", 18, p.ink);
+        ui.text(x, 533, "to track progress across runs.", 18, p.ink);
+        ui.rect(x, 562, w, 2, p.disabled);
+        ui.text(x, 604, "Turning either option off clears queued", 18, p.ink);
+        ui.text(x, 631, "summaries and the saved ID.", 18, p.ink);
         return;
     }
     if (view == Audio) {

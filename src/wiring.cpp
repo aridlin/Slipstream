@@ -54,7 +54,7 @@ void Wiring::draw(HUD &h, Renderer &r) {
     float x = h.width * .5f;
     auto &p = r.theme();
     unsigned ink = p.ink, paper = p.paper, mark = legibleAccent(p);
-    h.rows.clear();
+    // Keep the live contract readout visible behind the isolated wiring screen.
     h.hot = None;
     h.rect(0, 0, h.width, 810, ink, .47f);
     h.rect(x - 297, 121, 594, 574, ink);
@@ -100,7 +100,8 @@ void Wiring::draw(HUD &h, Renderer &r) {
 }
 
 void drawPanel(Renderer &r, const Game &g) {
-    if (g.shop || g.fleet.empty() || g.fleet[0].wreck >= 0 || glm::distance(g.p, g.fleet[0].pose.p) > 52)
+    if (g.shop || g.run.sideJob() != Run::Rewire || g.boxCraft < 0 || g.boxCraft >= int(g.fleet.size()) ||
+        g.fleet[g.boxCraft].wreck >= 0 || glm::distance(g.p, g.panel()) > 98)
         return;
     static Mesh box;
     if (!box.vao) {
@@ -118,21 +119,46 @@ void drawPanel(Renderer &r, const Game &g) {
                 }
             }
         };
-        // Recessed power cabinet, upper grab rail and four insulated sockets.
+        // Coaxial porcelain sockets and metal locking rings on the outer face.
+        auto port = [&](float x, float y, float z, float radius, float tone) {
+            vec3 c{x, y, z}, n{1, 0, 0};
+            auto at = [&](int j) {
+                float a = j * .392699082f;
+                return c + vec3(0, cosf(a), sinf(a)) * radius;
+            };
+            for (int j = 0; j < 16; ++j)
+                for (vec3 p : {c, at(j), at(j + 1)})
+                    v.push_back({p, n, {tone, 3, .04f}});
+        };
         slab({1.84f, -.89f, 0}, {.4f, 1.19f, 1.52f}, .12f);
         slab({2.055f, -.89f, 0}, {.039f, 1.05f, 1.37f}, 2.f);
         slab({2.08f, -.89f, 0}, {.045f, .8f, 1.24f}, .3f);
-        for (float s : {-1.f, 1.f})
+        for (float s : {-1.f, 1.f}) {
             slab({1.76f, -.28f, .61f * s}, {.69f, .12f, .09f}, .77f);
+            slab({2.085f, -.89f, .695f * s}, {.10f, .92f, .048f}, .84f);
+            for (float y : {-.42f, -1.36f})
+                port(2.081f, y, .59f * s, .035f, .04f);
+        }
         slab({2.11f, -.24f, 0}, {.107f, .104f, 1.43f}, 2.1f);
         for (int j = 0; j < 4; j++) {
-            slab({2.117f, -.736f, j * .25f - .375f}, {.06f, .24f, .105f}, 3);
-            slab({2.142f, -.94f, j * .25f - .375f}, {.077f, .12f, .106f}, 2);
+            float z = j * .27f - .405f;
+            port(2.109f, -.723f, z, .101f, 3);
+            port(2.114f, -.723f, z, .078f, 1);
+            port(2.119f, -.723f, z, .057f, 0);
+            port(2.124f, -.723f, z, .025f, 2);
+            slab({2.142f, -.94f, z}, {.080f, .109f, .112f}, 2);
+            slab({2.133f, -1.11f, z}, {.072f, .124f, .04f}, 3);
+            slab({2.098f, -.234f, z}, {.142f, .12f, .085f}, .16f);
         }
-        // Deck marking above the cabinet.
-        for (int j = -3; j <= 3; ++j)
-            slab({1.12f, -.284f, j * .232f}, {.22f, .13f, .073f}, 2);
+        // Raised chevrons visible from the aircraft's upper walking surface.
+        for (int j = -3; j <= 3; ++j) {
+            float z = j * .232f;
+            slab({1.18f, -.222f, z}, {.25f, .161f, .107f}, .2f);
+            vec3 a{1.05f, -.139f, z - .035f}, b{1.30f, -.139f, z + .023f};
+            for (vec3 p : {a, b, b + vec3(0, 0, .068f), a, b + vec3(0, 0, .068f), a + vec3(0, 0, .068f)})
+                v.push_back({p, {0, 1, 0}, {2, 3, 0}});
+        }
         box.upload(v.data(), v.size());
     }
-    r.draw(box, g.fleet.front().pose.model() * T({0, 0, Game::boxZ}));
+    r.draw(box, g.fleet[g.boxCraft].pose.model() * T(g.boxBase));
 }

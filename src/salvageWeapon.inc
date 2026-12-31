@@ -1,10 +1,11 @@
 // A collapsible launcher from the same workshop as the riveter. The inner
 // tube travels into its jacket and the sight folds as the player stows it.
-void launcher(Frame gun, const Game &g, vec3 eye) {
+void launcherBody(Frame gun, const Game &g, vec3 eye) {
     auto band = [&](Frame f, float a, float b, float w, float h, vec3 ink) {
         loft<10>(f, {{a, 0, 0, black}, {a, w, h, ink}, {b, w, h, ink}, {b, 0, 0, ink}}, true);
     };
-    float fold = 1 - ease((g.rocketFX - .073f) / .145f);
+    float fold = g.summon > 0 ? ease((g.summon / Game::summonTime - .38f) / .33f)
+                              : 1 - ease((g.rocketFX - .073f) / .145f);
     Frame grip{gun.at(0, 0, .009f), gun.x, gun.z, -gun.y};
     loft<10>(grip,
              {{.033f, .027f, .051f, web},
@@ -54,6 +55,22 @@ void launcher(Frame gun, const Game &g, vec3 eye) {
                       {0, .069f, .069f, web},
                       {0, .056f, .056f, black},
                       {-.1f, .056f, .056f, rubber}});
+    if (g.summon > 0) {
+        // The round travels with the tube until the exact simulation tick
+        // on which the separate projectile takes over.
+        loft<18>(muzzle, {{-.03f, .043f, .043f, black},
+                          {.017f, .045f, .045f, rubber},
+                          {.021f, .046f, .046f, tape},
+                          {.048f, .045f, .045f, web},
+                          {.128f, .083f, .083f, rust},
+                          {.148f, .084f, .084f, black},
+                          {.153f, .083f, .083f, stripe},
+                          {.174f, .082f, .082f, tape},
+                          {.329f, .024f, .024f, flare},
+                          {.351f, .022f, .022f, black},
+                          {.369f, .014f, .014f, stripe},
+                          {.374f, 0, 0, tape}});
+    }
     for (float side : {-1.f, 1.f}) {
         Frame rail = gun.shifted(side * .071f, 0, 0);
         band(rail, -.026f, .107f, .017f, .036f, black);
@@ -68,7 +85,7 @@ void launcher(Frame gun, const Game &g, vec3 eye) {
     // Offset iron ring. The notch stays open against a white sky.
     float turn = fold * 1.35f;
     vec3 shaft = gun.y * cosf(turn) + gun.z * sinf(turn);
-    Frame stem{gun.at(-.048f, .047f, -.015f), gun.x, gun.z * cosf(turn) - gun.y * sinf(turn), shaft};
+    Frame stem{gun.at(.048f, .047f, -.015f), gun.x, gun.z * cosf(turn) - gun.y * sinf(turn), shaft};
     band(stem, 0, .083f, .014f, .011f, web);
     Frame ring{stem.at(0, 0, .082f), stem.x, shaft, stem.y};
     loft<28>(ring, {{-.014f, .033f, .033f, rubber},
@@ -95,3 +112,5 @@ void launcher(Frame gun, const Game &g, vec3 eye) {
         }
     }
 }
+
+#include "portal.inc"

@@ -25,6 +25,10 @@ struct State {
     bko::Bank account;
     bool active = false;
     uint64_t revision = 0;
+    // The durable launch and the ordinary quit/resume state share one
+    // checksum, one revision and one atomic write with the bank.
+    bool anchored = false;
+    Run anchor{};
 
     // Explicit fields avoid depending on struct padding or compiler ABI.
     template <class Archive> void fields(Archive archive) {
@@ -39,7 +43,17 @@ struct State {
         if (!account.valid())
             return false;
         if (!active)
-            return true;
+            return !anchored;
+        if (anchored) {
+            State start;
+            start.active = true;
+            start.run = anchor;
+            start.account = account;
+            if (anchor.root != run.root || anchor.tender != run.tender || anchor.stage <= 1 ||
+                anchor.leg() != 1 || anchor.stage > run.stage || anchor.withdrawn != run.withdrawn ||
+                anchor.lives != 2 || !start.valid())
+                return false;
+        }
         auto &r = run;
         auto between = [](int v, int lo, int hi) { return v >= lo && v <= hi; };
         auto duration = [](float t) { return std::isfinite(t) && t >= 0 && t < 1.e7f; };
@@ -87,13 +101,24 @@ struct State {
         return checked("SLIP-BKO 1 " + std::to_string(revision) + " " + std::to_string(account.balance) +
                        " " + std::to_string(account.upgrades));
     }
-    std::string encode() {
+    std::string encode(int version = 4) {
         if (!active)
             return header();
         std::ostringstream out;
         out.imbue(std::locale::classic());
-        out << header() << "SLIP-RUN 2" << std::setprecision(std::numeric_limits<float>::max_digits10);
+        out << header() << "SLIP-RUN " << version
+            << std::setprecision(std::numeric_limits<float>::max_digits10);
         fields([&](auto... value) { ((out << ' ' << value), ...); });
+        if (version >= 3)
+            out << ' ' << run.tender;
+        if (version >= 4) {
+            out << ' ' << anchored;
+            if (anchored) {
+                State start;
+                start.run = anchor;
+                start.fields([&](auto... value) { ((out << ' ' << value), ...); });
+            }
+        }
         return checked(out.str());
     }
     bool read(const std::string &path) {
@@ -113,12 +138,25 @@ struct State {
             !next.revision || !next.account.valid() || !raw.starts_with(next.header()))
             return false;
         *this = next;
-        if (!(input >> magic >> version) || magic != "SLIP-RUN" || version != 2)
+        if (!(input >> magic >> version) || magic != "SLIP-RUN" || (version < 2 || version > 4))
             return true;
         next.active = true;
         next.run.perks = next.account.upgrades;
         next.fields([&](auto &...value) { ((input >> value), ...); });
-        if (input && next.valid() && next.encode() == raw)
+        // Older runs displayed the currency of the route seed. Check the
+        // original bytes before writing the independent ticket on next save.
+        if (version == 2)
+            next.run.tender = next.run.root;
+        else
+            input >> next.run.tender;
+        if (version >= 4 && (input >> next.anchored) && next.anchored) {
+            State start;
+            start.fields([&](auto &...value) { ((input >> value), ...); });
+            next.anchor = start.run;
+            next.anchor.tender = next.run.tender;
+            next.anchor.perks = next.account.upgrades;
+        }
+        if (input && next.valid() && next.encode(version) == raw)
             *this = next;
         return true;
     }

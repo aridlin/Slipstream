@@ -1,7 +1,8 @@
+#include "packed.hpp"
 #include "carrier.hpp"
 #include <cstring>
 #include <stdexcept>
-INCLUDE_ASSET(transport, "transport.bin");
+MESH_DATA(transport, "transport.xz");
 namespace {
 struct Airlift {
     Mesh hull, lights, skin[10];
@@ -98,3 +99,5 @@ void drawCarrier(Renderer &r, const Craft &d, float t) {
     for (int j = 0; j < 3; j++)
         r.draw(plane.lights, base * T({0, 0, 11.94f - j * 2.5f - fmodf(t * 6.f, 2.5f)}));
 }
+
+#include "beacon.inc"

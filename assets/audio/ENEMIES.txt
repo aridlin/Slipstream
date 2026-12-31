@@ -1,0 +1,28 @@
+Slipstream enemy flight recordings
+
+The four Freesound pages below mark their recordings Creative Commons 0.
+CC0 1.0 Universal    https://creativecommons.org/publicdomain/zero/1.0/
+
+fpv.pcm
+FXLM drone quadrocopter flying close T02 ssg.wav by LudwigMueller
+https://freesound.org/people/LudwigMueller/sounds/329524/
+A quadcopter flying in a television studio, 68.90–73.90 s.
+Filtered out low rumble and softened the high rotor whine.
+
+kite.pcm
+Propeller Plane by clif_creates
+https://freesound.org/people/clif_creates/sounds/251971/
+A propeller plane recorded from the ground at LAX, 11.15–16.15 s.
+Filtered and compressed the flyby for a more even engine level.
+
+missile.pcm
+Gas Torch Burn by SyntaxSeed
+https://freesound.org/people/SyntaxSeed/sounds/244230/
+Firework Launch (1) by LukaCafuka
+https://freesound.org/people/LukaCafuka/sounds/750684/
+A recorded gas torch burn, 4.20–9.20 s, under a slowed and filtered
+firework launch, 0.12–2.08 s. Together they voice the fictional missile.
+
+Each mix uses the public HQ MP3 previews. FFmpeg converted the cuts to
+mono 32 kHz signed 16-bit little-endian PCM. A 600 ms equal-power
+crossfade joins each loop, leaving 4.4 seconds of playable audio.

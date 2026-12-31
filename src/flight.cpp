@@ -61,6 +61,12 @@ void Game::generate(uint32_t s, int mode) {
             d.style = 4;
         else if (j == 2 || (j > 2 && j % 4 == 0))
             d.style = 3;
+        // Reserve an uphill transfer in each group of four.
+        bool raised = j >= 3 && j % 4 == 3 && j + 1 < count;
+        if (raised) {
+            d.style = -1;
+            d.climb = j == 3 && !difficulty ? 2 : 3;
+        }
         cargo = d.compact();
         if (j) {
             bool prev = fleet.back().compact();
@@ -89,6 +95,11 @@ void Game::generate(uint32_t s, int mode) {
                 up = max(.65f, up);
             if (alt > 3.f)
                 up = min(-.6f, up);
+            if (raised) {
+                up = (d.climb == 2 ? 4.55f : 5.38f) + .27f * level + .31f * (s >> (j % 16) & 1);
+                gap = min(gap, 13.4f + level);
+            } else if (fleet.back().climb)
+                up = -3.2f - .5f * level;
             alt += up;
             z -= reach + gap;
         }
@@ -98,6 +109,10 @@ void Game::generate(uint32_t s, int mode) {
         d.surge = j ? rnd(.74f, 1.45f) + .39f * level : .66f;
         d.phase = rnd(0, 6.28318f);
         d.freq = rnd(.74f, 1.03f) + (cargo ? .25f : 0);
+        if (raised) {
+            d.heave *= .45f;
+            d.side *= .71f;
+        }
         fleet.push_back(d);
     }
     retry();
@@ -117,6 +132,7 @@ void Game::retry() {
     }
     p = fleet[0].pose.world({0, 0, 4.85f});
     dist = -fleet.back().base.z;
+    placeBox();
 }
 vec3 Game::target(int id, float ahead) const {
     auto &d = fleet[id];
@@ -172,6 +188,85 @@ float footSurface(int hull, vec3 at) {
             top = max(top, c.parts[k].hi);
     return top;
 }
+
+// Solid tops of exposed nacelles and outriggers can support boots. Keep
+// those separate from the handholds the manual grip search can reach.
+float supportSurface(int hull, vec3 foot) {
+    float h = footSurface(hull, foot);
+    if (hull == 5 || h > -20 || (hull == 0 && abs(foot.x) < 4.f))
+        return h;
+    auto c = profile(hull, foot.x, foot.z);
+    for (int k = 0; k < c.n; ++k)
+        h = max(h, c.parts[k].hi);
+    return h;
+}
+
+struct Strike {
+    vec3 clear;
+    Slab solid;
+};
+
+bool intersects(int hull, vec3 foot, Slab &part) {
+    auto c = profile(hull, foot.x, foot.z);
+    for (int k = 0; k < c.n; ++k) {
+        auto slab = c.parts[k];
+        if (foot.y < slab.hi - .001f && foot.y + bodyHeight > slab.lo + .001f) {
+            part = slab;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Find the first interior interval along a step in the moving frame.
+// Refine the entry instead of pushing from a possibly unrelated surface
+// at the endpoint (a nacelle and a wing can share a column).
+bool sweepBody(int hull, vec3 a, vec3 b, Strike &hit) {
+    int count = clamp(int(ceilf(glm::distance(a, b) / .05f)), 1, 64);
+    vec3 clear = a;
+    for (int j = 1; j <= count; j++) {
+        vec3 test = glm::mix(a, b, float(j) / count);
+        Slab solid;
+        if (!intersects(hull, test, solid)) {
+            clear = test;
+            continue;
+        }
+        if (j == 1 && intersects(hull, a, solid))
+            return false; // allow an old overlap to separate
+        for (int k = 0; k < 8; ++k) {
+            vec3 mid = .5f * (clear + test);
+            if (intersects(hull, mid, solid))
+                test = mid;
+            else
+                clear = mid;
+        }
+        // A world/deck round trip near a vertical cut can round back
+        // inside, especially far along the route. Leave 2 mm of skin.
+        const float gap = glm::distance(clear, a);
+        if (gap > .0001f)
+            clear = glm::mix(clear, a, min(1.f, .002f / gap));
+        hit = {clear, solid};
+        return true;
+    }
+    return false;
+}
+
+// At long travel distances converting a point back to world coordinates
+// can round it past a sharp step, e.g. from a nacelle into the wing wall.
+// Prefer the neighbouring representable point on the clear side.
+vec3 worldContact(const Pose &pose, int hull, vec3 foot) {
+    vec3 out = pose.world(foot);
+    Slab part;
+    if (intersects(hull, pose.local(out), part)) {
+        for (vec3 delta : {vec3(0, 0, .001f), vec3(0, 0, -.001f), vec3(.001f, 0, 0), vec3(-.001f, 0, 0)}) {
+            auto n = pose.world(foot + delta);
+            if (!intersects(hull, pose.local(n), part))
+                return n;
+        }
+    }
+    return out;
+}
+
 bool insideHold(vec3 q) {
     return q.z <= 1.5f && q.z >= bulkhead + radius && abs(q.x) <= doorway - radius && q.y >= -.025f &&
            q.y + bodyHeight <= clearance + .01f;
@@ -184,6 +279,11 @@ Column profile(int kind, float x, float z) {
     Column c;
     if (kind == 5)
         return carrierColumn(x, z);
+    if (kind >= 7) {
+        if (abs(x) <= 3.17f && z >= -3.69f && z <= 3.78f)
+            c.add(Craft::bottom(kind - 6), .025f);
+        return c;
+    }
     if (kind >= 3)
         return vehicleProfile(kind, x, z);
     bool heli = kind == 1;
@@ -266,9 +366,11 @@ void Game::land(int id, float y) {
                 flags |= Boost;
             }
         }
-        if (id > last)
+        if (id > last) {
             chain++;
-        else
+            yb = sat(yb + ((flags & Perfect) || mantle >= 0 ? .50f : .25f));
+            echoReady = run.stage > interval;
+        } else
             chain = 0;
     }
     floor = id;
@@ -276,39 +378,12 @@ void Game::land(int id, float y) {
     p.y = y;
     velocity.y = 0;
     carry = {};
-    gliding = diving = false;
+    slowed = gliding = diving = false;
 }
-bool Game::nearBox() const {
-    if (fleet.empty() || (run.completed & Run::Power) || fleet[0].wreck >= 0)
-        return false;
-    vec3 q = fleet[0].pose.local(p);
-    return floor == 0 && q.x > .55f && abs(q.z - boxZ) < 1.32f && q.x < 2.1f;
-}
-namespace {
-// Snap the hands to the rail on the cabinet, then ease the body out
-// beneath it. Reaching the hatch from the side uses the same pose.
-bool panelInReach(const Game &g) {
-    return g.mantle == 0 && g.lip.x > 1.3f && abs(g.lip.z - Game::boxZ) < 1.3f &&
-           !(g.run.completed & Run::Power);
-}
-vec3 panelLip() {
-    return {2.11f, -.24f, Game::boxZ};
-}
-vec3 panelFloor() {
-    return {1.13f, roof(0, 1.13f, Game::boxZ), Game::boxZ};
-}
-void holdPanel(Game &g) {
-    g.atBox = g.panelLatch = true;
-    g.anchor = g.hook;
-    g.lip = panelLip();
-    g.haul = panelFloor();
-    g.gripAge = 0;
-    g.yaw = 1.57079633f + g.fleet[0].pose.yaw;
-    g.pitch = -.62f;
-    g.inertia = {};
-}
-} // namespace
+#include "panel.inc"
+#include "climbing.inc"
 void Game::detach() {
+    resetClimb();
     auto &m = fleet[mantle].pose;
     carry = m.v - wind;
     vec3 outward = lip - haul;
@@ -325,15 +400,19 @@ void Game::detach() {
 void Game::edgeTick(Input i) {
     auto &d = fleet[mantle];
     auto &m = d.pose;
+    if (rung && !pulling) {
+        climbTick(i);
+        return;
+    }
     if (!pulling) {
         releaseGrace = max(0.f, releaseGrace - timestep);
         repairGrace = max(0.f, repairGrace - timestep);
-        int requested = (i.grab ? 2 : 0) | (i.fire ? 1 : 0);
+        int requested = (i.grab ? 2 : 0) | (i.fire && !weapon ? 1 : 0);
         if (requested)
             hands = requested;
         gripAge += timestep * (hands == 3 ? .6f : 1.f);
-        if ((requested == 0 && !i.jump && releaseGrace <= 0 && repairGrace <= 0) || gripAge > 6.f || i.dive ||
-            d.wreck >= 0) {
+        if ((requested == 0 && !i.jump && releaseGrace <= 0 && repairGrace <= 0) || gripAge > 6.f ||
+            (i.dive && !slideLatch) || d.wreck >= 0) {
             detach();
             return;
         }
@@ -360,7 +439,13 @@ void Game::edgeTick(Input i) {
         }
         vec3 to = lip - forward * (atBox ? .51f : .43f);
         to.y = lip.y - 1.54f;
-        hook = glm::mix(anchor, to, ease(gripAge / (atBox ? .3f : .21f)));
+        if (atBox && anchor.x < lip.x) {
+            // Step off the crown before lowering onto the service rail.
+            float t = gripAge / .33f;
+            hook = glm::mix(anchor, to, ease(t * 1.65f));
+            hook.y = std::lerp(anchor.y, to.y, ease((t - .45f) / .55f));
+        } else
+            hook = glm::mix(anchor, to, ease(gripAge / .21f));
         p = m.world(hook);
         speed *= .985f;
         inertia *= .988f;
@@ -379,6 +464,8 @@ void Game::edgeTick(Input i) {
 void Game::attach(int id, vec3 a, vec3 b, vec3 edge) {
     // Start from the precise contact point. Never drop or pull the body back
     // to a canned hanging pose. A low lip takes only a fraction of a stride.
+    resetClimb();
+    stepUp = fleet[id].climb > 0;
     hook = anchor = a;
     atBox = pulling = false;
     gripAge = repairGrace = 0;
@@ -391,6 +478,8 @@ void Game::attach(int id, vec3 a, vec3 b, vec3 edge) {
     grip = 0;
     float depth = clamp(b.y - a.y, 0.f, 2.4f);
     gripDuration = clamp(.065f + .084f * depth - .0008f * speed, .064f, .254f);
+    float span = glm::length(vec2(edge.x - a.x, edge.z - a.z));
+    gripDuration = max(gripDuration, min(.21f, .064f + .071f * max(0.f, span - .6f)));
     inertia = velocity * std::lerp(.98f, .77f, sat(depth / 2.f));
     inertia.y = 0;
     velocity.y = 0;
@@ -426,7 +515,7 @@ void Game::contacts(vec3 from, Input input) {
         f.y = 0;
         f = glm::normalize(f);
         int heli = d.hull();
-        float h = footSurface(heli, b);
+        float h = supportSurface(heli, b);
         bool fin =
             d.finned() && abs(b.x) < .38f && b.z > 7.5f && b.z < 13.72f && b.y < 3.96f && b.y + 1.7f > -1.26f;
         bool on = oldFloor == i;
@@ -436,7 +525,7 @@ void Game::contacts(vec3 from, Input input) {
         auto support = [&](vec3 foot) {
             if (on)
                 floor = i;
-            p = m.world(foot);
+            p = worldContact(m, heli, foot);
             land(i, p.y);
         };
         bool crossing = a.y >= h - .095f && b.y <= h + .014f && b.y <= a.y + .002f;
@@ -453,7 +542,7 @@ void Game::contacts(vec3 from, Input input) {
             for (int k = 0; k < 6; ++k) {
                 float t = (lo + hi) * .5f;
                 vec3 mid = glm::mix(a, b, t);
-                mid.y = footSurface(heli, mid);
+                mid.y = supportSurface(heli, mid);
                 if (abs(mid.y - a.y) <= step) {
                     foot = mid;
                     lo = t;
@@ -462,62 +551,65 @@ void Game::contacts(vec3 from, Input input) {
                 }
             }
             if (lo > 0) {
-                support(foot);
-                return;
+                // Leave room for the world-space round trip at a sharp
+                // step, e.g. the higher wing behind an exposed nacelle.
+                float stride = glm::length(vec2(b.x - a.x, b.z - a.z));
+                foot = glm::mix(a, b, max(0.f, lo - .002f / max(stride, .002f)));
+                foot.y = supportSurface(heli, foot);
+                if (abs(foot.y - a.y) <= step) {
+                    support(foot);
+                    return;
+                }
             }
         }
-        if ((input.grab || (!weapon && input.fire)) && !on && grace <= 0 && velocity.y < 3.6f && !fin &&
-            glm::dot(dir, vec3(-sinf(yaw), 0, -cosf(yaw))) > -.3f) {
-            for (float reach : {.03f, .25f, .48f, .72f, .91f}) {
-                vec3 edge = b + f * reach;
-                float top = footSurface(heli, edge);
-                if (heli == 5 && top == 0 && edge.z <= 4.6f)
-                    continue;
-                float delta = top - b.y;
-                if (delta < .10f || delta > 2.04f)
-                    continue;
-                vec3 inside = edge + f * clamp(.38f + speed * .032f, .53f, 1.14f);
-                if (d.finned() && abs(inside.x) < .46f && inside.z > 7.2f)
-                    continue;
-                float upper = footSurface(heli, inside);
-                if (upper < top - .48f || upper > top + .81f)
-                    continue;
-                edge.y = top;
-                inside.y = upper;
-                // Do not grab the underside as the jumper passes under a wing.
-                if (a.y + 2.05f < top || (delta > 1.92f && velocity.y < -15))
-                    continue;
-                attach(i, b, inside, edge);
-                hands = (input.grab ? 2 : 0) | (input.fire ? 1 : 0);
+        if ((input.grab || (!weapon && input.fire)) && !on && !fin) {
+            Hold h = findHold(i, b, f);
+            if (h.ready) {
+                attach(i, b, h.top, h.edge);
+                hands = (input.grab ? 2 : 0) | (input.fire && !weapon ? 1 : 0);
+                if (h.rung) {
+                    rung = h.rung;
+                    lastButtons = hands;
+                    stepHand = (hands & 2) ? 2 : 1;
+                    hands = stepHand;
+                    lastLip = lip;
+                    shiftTime = handTime;
+                    releaseGrace = .11f;
+                }
                 if (panelInReach(*this))
                     holdPanel(*this);
                 return;
             }
         }
+        // A shoulder can contact the aircraft even if the boots miss it.
+        // Gather the whole cross-section before resolving the response.
         bool wall = fin;
         vec3 gradient{};
-        // Offset probes form the sides of the player cylinder, so even a
-        // shoulder strike at an oblique angle cannot slip through the shell.
+        float ceiling = 1e5f;
         for (vec2 q : {vec2(0), vec2(.245f, 0), vec2(-.245f, 0), vec2(0, .245f), vec2(0, -.245f)}) {
             auto col = profile(heli, b.x + q.x, b.z + q.y);
             for (int k = 0; k < col.n; k++) {
                 auto part = col.parts[k];
-                if (part.hi < b.y + .035f || part.lo > b.y + 1.79f)
+                if (part.hi < b.y + .035f || part.lo > b.y + bodyHeight)
                     continue;
                 if (part.walk && on && part.hi - b.y < .64f)
                     continue;
                 if (part.walk && b.y >= part.hi - .105f && velocity.y >= 0)
                     continue;
-                if (a.y + 1.79f <= part.lo + .04f && velocity.y > 0) {
-                    p = m.world({b.x, part.lo - 1.81f, b.z});
-                    velocity.y = -1;
-                    flags |= Bump;
-                    return;
+                if (a.y + bodyHeight <= part.lo + .04f && b.y > a.y) {
+                    ceiling = min(ceiling, part.lo);
+                    continue;
                 }
                 wall = true;
-                float depth = min(part.hi - b.y, b.y + 1.79f - part.lo);
+                float depth = min(part.hi - b.y, b.y + bodyHeight - part.lo);
                 gradient -= vec3(q.x, 0, q.y) * min(depth, .245f);
             }
+        }
+        vec3 fix = b;
+        if (ceiling < 1e5f) {
+            fix.y = ceiling - bodyHeight - .005f;
+            velocity.y = min(velocity.y, -.35f);
+            flags |= Bump;
         }
         if (wall) {
             vec3 n = -f;
@@ -530,13 +622,10 @@ void Game::contacts(vec3 from, Input input) {
                                                         : vec3(0, 0, a.z < 0 ? -1 : 1);
             else if (abs(a.x) < 2.4f && abs(a.z) < 10)
                 n = {a.x < 0 ? -1.f : 1.f, 0, 0};
-            // A glancing impact slides along the aircraft. Correct only
-            // penetration, never add an impulse for a persistent overlap.
             float normalStep = glm::dot(n, b - a);
-            vec3 fix = b + n * max(0.f, .028f - normalStep);
+            fix += n * max(0.f, .028f - normalStep);
             if (fin)
                 fix.x = n.x * .405f;
-            p = m.world(fix);
             vec3 norm = m.rot * n;
             norm.y = 0;
             norm = glm::normalize(norm);
@@ -544,15 +633,65 @@ void Game::contacts(vec3 from, Input input) {
             flags |= Bump;
             bounce = .16f;
             dashLeft = 0;
-            float top = footSurface(heli, fix);
-            if (on && abs(a.y - top) <= .145f)
+            float top = supportSurface(heli, fix);
+            if ((on && abs(a.y - top) <= .145f) ||
+                (!on && a.y >= top - .095f && fix.y <= top + .014f && fix.y <= a.y + .002f)) {
                 support({fix.x, top, fix.z});
+                return;
+            }
+        }
+        Strike hit;
+        if (sweepBody(heli, a, fix, hit)) {
+            vec3 safe = hit.clear;
+            float top = supportSurface(heli, safe);
+            if (abs(safe.y - top) < .006f && top - a.y <= .145f && safe.y <= a.y + .002f) {
+                support({safe.x, top, safe.z});
+                return;
+            }
+            if (safe.y + bodyHeight <= hit.solid.lo + .006f) {
+                velocity.y = min(velocity.y, -.35f);
+                safe.y = min(safe.y, hit.solid.lo - bodyHeight - .003f);
+            } else {
+                // A vertical edge blocks the body but must not pin the
+                // player in midair. Preserve the fall when clear below.
+                vec3 slide{safe.x, fix.y, safe.z};
+                Slab unused;
+                if (!intersects(heli, slide, unused))
+                    safe = slide;
+                dashLeft = 0;
+            }
+            p = worldContact(m, heli, safe);
+            flags |= Bump;
+            return;
+        }
+        if (wall || ceiling < 1e5f) {
+            p = worldContact(m, heli, fix);
             return;
         }
     }
 }
 
+// Follow the centre of mass at the physics rate, independent of render FPS.
+// Only the view and rig consume these values. They never steer a jump.
+void Game::poseTick() {
+    if (flags & Touch)
+        weightSpeed += clamp(slam, .15f, 1.f) * 25.f;
+    if (flags & Catch)
+        weightSpeed += 7.f;
+    weightSpeed += (-301.f * weight - 24.f * weightSpeed) * timestep;
+    weight = clamp(weight + weightSpeed * timestep, -.22f, 1.05f);
+    slidePose = std::lerp(slidePose, sliding() ? 1.f : 0.f, sliding() ? .145f : .115f);
+    if (slidePose < .001f)
+        slidePose = 0;
+    lean = std::lerp(lean, clamp(-roll / .095f, -1.f, 1.f), .107f);
+    airborne = moveTo(airborne, floor < 0 ? 1.f : 0.f, timestep * 8.6f);
+    rush = std::lerp(rush, ease(dashFX / .33f), .18f);
+    tuck = std::lerp(tuck, (floor < 0 && mantle < 0) ? sat(velocity.y / 9.f) : 0.f, .097f);
+    readyHand =
+        moveTo(readyHand, (floor < 0 && !fleet.empty() && nextHold().ready) ? 1.f : 0.f, 12.f * timestep);
+}
 void Game::tick(Input i) {
+    poseTick();
     flags = 0;
     if (dead || won)
         return;
@@ -564,6 +703,10 @@ void Game::tick(Input i) {
     for (auto &d : fleet)
         if (d.wreck >= 0)
             d.wreck += dt;
+    slideCooldown = max(0.f, slideCooldown - dt);
+    slideTime = (floor >= 0 && i.dive) ? max(0.f, slideTime - dt) : 0.f;
+    if (!i.dive)
+        slideLatch = false;
     if (ride >= 0)
         return;
     if (i.jump || i.dash || abs(i.x) + abs(i.f) > .05f)
@@ -607,8 +750,10 @@ void Game::tick(Input i) {
         float u = sat(grip / gripDuration);
         // Keep moving through the grab, lift over the edge and blend the
         // runner's current strafe into the exit velocity.
-        float lift = 1.f - std::pow(1.f - sat(u * 1.23f), 2.f);
-        vec3 path = glm::mix(hook, haul, u * (.62f + .38f * u));
+        float lift = 1.f - std::pow(1.f - sat(u * 1.51f), 2.f);
+        // Get the boots clear before crossing the face of a tall load.
+        float delay = .53f * ease((haul.y - hook.y) / .72f);
+        vec3 path = glm::mix(hook, haul, ease((u - delay) / (1 - delay)));
         path.y = std::lerp(hook.y, haul.y, lift) + .055f * sinf(u * 3.141593f);
         p = m.world(path);
         speed = std::lerp(speed, glm::length(inertia), .19f);
@@ -618,6 +763,9 @@ void Game::tick(Input i) {
             velocity = inertia;
             if (glm::length(wish) > .01f)
                 velocity = glm::mix(inertia, glm::normalize(wish) * speed, .25f);
+            if (stepUp && id > last)
+                ++climbed;
+            resetClimb();
             land(id, p.y);
             mantle = -1;
             pulling = atBox = false;
@@ -636,7 +784,7 @@ void Game::tick(Input i) {
         carry = adv / dt - wind;
         hang = .105f;
         if (i.grab && !i.jump && !panelLatch && nearBox()) {
-            attach(0, d.pose.local(p), panelFloor(), panelLip());
+            attach(boxCraft, d.pose.local(p), panelFloor(*this), panelLip(*this));
             holdPanel(*this);
             started = true;
             return;
@@ -648,6 +796,22 @@ void Game::tick(Input i) {
     if (len > 1)
         intent /= len;
     bool grounded = floor >= 0;
+    // Holding Dive through touchdown starts a slide on the first grounded
+    // step. Releasing it at contact still gives a normal precision landing.
+    if (grounded && i.dive && !slideLatch && !slideCooldown && !i.dash) {
+        float pace = glm::length(vec2(velocity.x, velocity.z));
+        if (pace >= 9.f) {
+            // Carry the current line across the moving deck. A fast arrival
+            // keeps its speed, but can't stack a second boost on an air burst.
+            float launch = max(pace, clamp(pace + 6.f, 18.f, 23.f));
+            velocity = vec3(velocity.x, 0, velocity.z) * (launch / pace);
+            slideTime = .60f;
+            slideCooldown = .94f;
+            slideLatch = true;
+            dashLeft = stride = 0;
+            flags |= Slide;
+        }
+    }
     if (buffer > 0 && hang > 0) {
         float spring = landingAge < .17f && chain > 0 ? 1.f : 0.f;
         float boost = 2.3f * spring + (dashLeft > 0 ? 1.25f : 0.f);
@@ -670,8 +834,13 @@ void Game::tick(Input i) {
         grounded = false;
         hang = buffer = 0;
     }
-    if (i.dash && (charged || extra) && dashLeft <= 0) {
-        if (!charged)
+    bool echo = !charged && !extra && echoReady && slowed && yb >= .25f && !grounded;
+    if (i.dash && (charged || extra || echo) && dashLeft <= 0) {
+        if (echo) {
+            yb -= .25f;
+            echoReady = false;
+            vaultFX = .25f;
+        } else if (!charged)
             extra = false;
         vec3 ray = len > .01f ? glm::normalize(intent) : forward;
         float power = grounded ? 22.f : 31.f;
@@ -679,12 +848,25 @@ void Game::tick(Input i) {
         dashLeft = grounded ? .35f : .185f;
         dashFX = .35f;
         charged = false;
+        slideTime = 0;
         flags |= Burst;
         dashes++;
     }
-    gliding = !grounded && i.hold && velocity.y < 0 && !i.dive;
-    diving = !grounded && i.dive;
-    if (!dashLeft) {
+    // The press that started a slide cannot also force a dive on takeoff.
+    diving = !grounded && i.dive && !slideLatch;
+    gliding = !grounded && i.hold && velocity.y < 0 && !diving;
+    if (sliding()) {
+        vec3 h(velocity.x, 0, velocity.z);
+        float pace = glm::length(h);
+        if (pace > 1.f) {
+            vec3 heading = h / pace;
+            // Only steer across the slide, so reversing the stick can't
+            // instantly reverse the runner or add another burst of speed.
+            vec3 turn = intent - heading * glm::dot(intent, heading);
+            velocity = glm::normalize(heading + turn * (1.45f * dt)) * (pace - 7.6f * dt);
+        } else
+            slideTime = 0;
+    } else if (!dashLeft) {
         float goal = 15.5f + min(chain, 5) * .51f;
         float acc = grounded ? 77.f : (len > .01f ? 32.f : 6.f);
         vec3 h = {velocity.x, 0, velocity.z}, target = intent * goal;
@@ -713,17 +895,21 @@ void Game::tick(Input i) {
     if (grounded)
         velocity.y = 0;
     contacts(from, i);
+    if (floor < 0 || (flags & Bump))
+        slideTime = 0;
     speed = glm::length(vec2(velocity.x, velocity.z));
     roll = std::lerp(roll, clamp(-glm::dot(velocity, right) * .0042f, -.095f, .095f), .085f);
     if (floor >= 0) {
-        gait += speed * dt;
+        if (!sliding())
+            gait += speed * dt;
         if (fleet[floor].style == 3 && !boostUsed && speed > 14 && fleet[floor].pose.local(p).z < .1f) {
             boostUsed = true;
             extra = true;
             flags |= Boost;
             padFX = .46f;
         }
-        stride += speed * dt;
+        if (!sliding())
+            stride += speed * dt;
         if (stride >= 2.95f) {
             stride -= 2.95f;
             flags |= Foot;

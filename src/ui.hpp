@@ -37,15 +37,19 @@ struct HUD {
     bool hasSave = false;
     int savedStage = 1;
     ATM atm;
-    void rewindHUD(Game &g,Renderer &r);
+    void rewindHUD(Game &g, Renderer &r);
     Settings settings;
     Wiring wires;
     void flightHUD(Game &g, Renderer &r);
+    void gripHUD(Game &g, Renderer &r);
     bool contracts = false;
+    float resetProgress = 0;
+    void resetMeter(Renderer &r);
     struct Glyph {
         float left, up, w, h, u, v, adv;
     };
-    Glyph glyphs[2][128]{};
+    std::vector<std::array<Glyph, 128>> glyphs;
+    float pixelScale = 1;
     struct Pt {
         vec2 xy, uv;
         glm::vec4 col;

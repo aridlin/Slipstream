@@ -54,13 +54,15 @@ struct Pose {
     vec3 local(vec3 w) const { return glm::transpose(rot) * (w - p); }
 };
 struct Craft {
-    int style = 0;
+    int style = 0, climb = 0;
+    static constexpr float rungY(int i) { return i ? -1.42f * i : .025f; }
+    static constexpr float bottom(int n) { return n < 2 ? -2.02f : n == 2 ? -3.48f : -4.92f; }
     float wreck = -1;
     bool weak() const { return compact() || style == 3; }
     bool heli() const { return style < 0; }
     bool compact() const { return heli() || style == 4 || style == 6; }
     bool finned() const { return style >= 0 && style <= 2; }
-    int hull() const { return heli() ? 1 : std::max(0, style < 3 ? 0 : style); }
+    int hull() const { return climb ? 6 + climb : heli() ? 1 : std::max(0, style < 3 ? 0 : style); }
     vec3 base{};
     float side = 0, heave = 0, surge = 0, phase = 0, freq = 1;
     Pose pose, old;
@@ -94,18 +96,36 @@ enum Event {
     Pulse = 8192,
     Impact = 16384,
     Board = 32768,
-    Saved = 65536
+    Saved = 65536,
+    Volley = 131072,
+    Snap = 262144,
+    Contact = 524288,
+    Detonation = 1048576,
+    Slide = 2097152,
+    Flyby = 4194304
 };
-enum Threat { Hornet, Kite, Dart, Splitter };
+enum Threat { Hornet, Kite, Dart, Splitter, Gunship };
 struct Enemy {
     int kind = 0, hp = 0, deck = -1;
     float age = 0, duration = 3, bank = 0, yaw = 0, hit = 0, side = 1, pitch = 0;
     vec3 pos{}, aim{}, start{}, entry{};
+    float volley = 0, muzzle = 0, stagger = 0;
+    vec3 shot{};
+    float arrival = 0, arrivalLength = 0, flyTime = 0;
+    vec3 fighter{}, source{};
     bool locked = false;
+    bool mounted() const { return kind == Dart && arrival > .33f; }
+    int plating() const {
+        return kind == Gunship ? 16 : kind == Kite ? 8 : kind == Dart ? 5 : kind == Splitter ? 5 : 2;
+    }
     bool mountable() const { return kind == Kite || kind == Dart; }
     float remaining() const { return duration - age; }
     const char *name() const {
-        return kind == Kite ? "KITE" : kind == Dart ? "MISSILE" : kind == Splitter ? "BROOD" : "FPV";
+        return kind == Gunship    ? "GUNSHIP"
+               : kind == Kite     ? "KITE"
+               : kind == Dart     ? "MISSILE"
+               : kind == Splitter ? "BROOD"
+                                  : "FPV";
     }
 };
 struct Debris {
@@ -121,8 +141,24 @@ struct Game {
     bool panelLatch = false;
     int hands = 0;
     vec3 anchor{};
-    static constexpr float boxZ = -6.6f;
-    vec3 panel() const { return fleet.front().pose.world({2.01f,-.79f,boxZ}); }
+    int boxCraft = -1;
+    vec3 boxBase{};
+    void placeBox();
+    vec3 panel() const;
+    struct Hold {
+        int craft = -1, rung = 0;
+        vec3 edge{}, top{};
+        bool ready = false;
+    };
+    Hold findHold(int id, vec3 at, vec3 travel, bool anticipate = false) const;
+    Hold nextHold() const;
+    int rung = 0, stepHand = 0, lastButtons = 0, stepQueue = 0, climbed = 0;
+    float shiftTime = 0;
+    bool stepUp = false;
+    vec3 lastLip{};
+    static constexpr float handTime = .19f;
+    void resetClimb();
+    void climbTick(Input);
     bool nearBox() const;
     void detach();
     void edgeTick(Input);
@@ -144,10 +180,37 @@ struct Game {
     void step(Input i);
     void combat(Input i);
     void explode(vec3 at, float scale);
-    void spawn(int type, float side, float seconds);
+    Enemy *spawn(int type, float side, float seconds, bool incoming = false);
     void rideOn(int index);
     void rideTick(Input i);
     void strike(Enemy &e);
+    void hitRunner(int amount);
+    void gunshipTick(Enemy &e);
+    void missileApproach(Enemy &e);
+    void approach(Enemy &e);
+    void arrivalTick(Enemy &e);
+    void flybyTick(Enemy &e);
+    void poseTick();
+    void wreckCraft(int id);
+    float yb = 1.f;
+    bool slowed = false, echoReady = false;
+    float timeStep(float dt, bool held) {
+        slowed = held && yb > 0 && floor < 0 && mantle < 0 && ride < 0 && !dead && !won;
+        if (!slowed)
+            return dt;
+        float active = min(dt, 2.f * yb);
+        yb = max(0.f, yb - active * .5f);
+        return dt - .65f * active;
+    }
+    float slideTime = 0, slidePose = 0, slideCooldown = 0;
+    bool slideLatch = false;
+    bool sliding() const { return floor >= 0 && slideTime > 0; }
+    float eyeHeight() const { return 1.59f - .68f * slidePose; }
+    float airborne = 0, lean = 0, weight = 0, weightSpeed = 0, rush = 0, readyHand = 0, tuck = 0;
+    float recoil() const {
+        float age = .16f - shotFX;
+        return ease(age / .019f) * (1 - ease((age - .019f) / .101f));
+    }
     bool inReach(const Enemy &e) const;
     bool canWreck(const Enemy &e, int i) const {
         return i >= 0 && fleet[i].style != 5 && (fleet[i].weak() || e.kind == Dart);

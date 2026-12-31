@@ -16,6 +16,8 @@ int nextPart = 0;
 Missile rocket{};
 float blastFX = 0;
 vec3 blastPoint{}, rocketHeading{}, grabPoint{}, lootPoint{}, tether{};
+static constexpr float summonTime = .42f;
+float summon = 0;
 float rocketFX = 0, reloadFX = 0, lootFX = 0;
 int lootAmount = 0;
 bool clinging = false, tearing = false;
