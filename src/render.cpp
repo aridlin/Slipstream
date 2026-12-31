@@ -108,7 +108,7 @@ void Renderer::init() {
  uniform sampler2D plate;
  uniform float pixel;
  in vec3 w,n,style;out vec4 color;
- const vec3 inks[4]=vec3[4](vec3(25,24,21),vec3(148,56,35),vec3(238,101,60),vec3(244,237,218));
+ uniform vec3 inks[4];
  void main(){
    vec3 N=normalize(n),V=normalize(camera-w);
    if(dot(N,V)<0.)N=-N;
@@ -131,6 +131,7 @@ void Renderer::init() {
  }
  )");
     modelLoc = glGetUniformLocation(prog, "model");
+    setTheme(0);
     for (int k = 0; k < 2; k++) {
         std::vector<Vertex> v;
         for (int s : {-1, 1})
@@ -144,6 +145,18 @@ void Renderer::init() {
                 }
         marks[k].upload(v.data(), v.size());
     }
+}
+void Renderer::setTheme(size_t index) {
+    themeIndex = index % std::size(themes);
+    const auto &p = theme();
+    glUseProgram(prog);
+    const unsigned inks[] = {p.ink, p.shadow, p.accent, p.paper};
+    GLfloat rgb[12];
+    for (size_t i = 0; i < std::size(inks); ++i) {
+        const auto color = channels(inks[i]);
+        std::copy_n(glm::value_ptr(color), 3, rgb + i * 3);
+    }
+    glUniform3fv(glGetUniformLocation(prog, "inks[0]"), 4, rgb);
 }
 void Renderer::draw(Mesh &m, const mat4 &model) {
     glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));

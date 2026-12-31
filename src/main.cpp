@@ -20,7 +20,7 @@ struct App {
     Input input;
     std::mt19937 seeds{std::random_device{}()};
     std::map<uint64_t, float> scores;
-    std::string scorePath, logPath;
+    std::string scorePath, logPath, themePath;
     Logbook log;
     int notes = 0;
     bool muted = false, running = true, full = false, testing = false;
@@ -69,11 +69,37 @@ struct App {
             if (char *dir = SDL_GetPrefPath("Aridlin", "Slipstream")) {
                 scorePath = std::string(dir) + "times-v2.txt";
                 logPath = std::string(dir) + "beacon-v1.txt";
+                themePath = std::string(dir) + "theme.txt";
                 SDL_free(dir);
+                loadTheme();
                 readProfile();
             }
         }
         begin(seed, diff);
+    }
+    void loadTheme() {
+        std::string name;
+        std::ifstream file(themePath);
+        if (file >> name) {
+            for (size_t i = 0; i < std::size(themes); i++)
+                if (name == themes[i].name) {
+                    world.setTheme(i);
+                    return;
+                }
+        }
+        world.setTheme(0);
+    }
+    void cycleTheme(bool reverse) {
+        const size_t count = std::size(themes);
+        world.setTheme(world.themeIndex + (reverse ? count - 1 : 1));
+        if (themePath.empty())
+            return;
+        const auto tmp = themePath + ".tmp";
+        std::ofstream out(tmp);
+        out << world.theme().name << '\n';
+        out.close();
+        if (!out || std::rename(tmp.c_str(), themePath.c_str()) != 0)
+            std::cerr << "Could not save colour theme\n";
     }
     void readProfile() {
         Logbook saved;
@@ -160,6 +186,10 @@ struct App {
             begin(game.run.root, game.difficulty, game.attempt + 1);
             setMode(Mode::Running);
             break;
+        case PrevTheme:
+        case NextTheme:
+            cycleTheme(id == PrevTheme);
+            break;
         case ToggleMusic:
             hud.quiet = !hud.quiet;
             break;
@@ -204,6 +234,10 @@ struct App {
         }
     }
     void keydown(SDL_Keycode k) {
+        if (k == SDLK_t) {
+            act(NextTheme);
+            return;
+        }
         if (k == SDLK_b) {
             act(ToggleMusic);
             return;
@@ -379,9 +413,47 @@ struct App {
             world.screenshot(path);
         SDL_GL_SwapWindow(window);
     }
+    void verifyThemes() {
+        themePath = "work/test-theme.txt";
+        auto check = [&](size_t index) {
+            if (world.themeIndex != index || glGetError() != GL_NO_ERROR)
+                throw std::runtime_error("Theme selection failed");
+        };
+        auto click = [&](float x, float y, Action expected) {
+            hud.draw(game, world, mode, x / hud.width, y / 810.f, muted, 0);
+            if (hud.hot != expected)
+                throw std::runtime_error("Theme selector hitbox failed");
+            act(hud.hot);
+        };
+        const auto seed = game.seed;
+        const auto difficulty = game.difficulty;
+        check(0);
+        const float right = hud.width * .954f;
+        click(right - 327, 53, NextTheme);
+        check(1);
+        frame("work/menu-blue.png");
+        world.setTheme(0);
+        loadTheme();
+        check(1);
+        for (size_t i = 2; i < std::size(themes); i++) {
+            keydown(SDLK_t);
+            check(i);
+            frame("work/menu-" + std::string(world.theme().name) + ".png");
+        }
+        keydown(SDLK_t);
+        check(0);
+        click(right - 521, 53, PrevTheme);
+        check(std::size(themes) - 1);
+        std::ofstream(themePath) << "INVALID\n";
+        loadTheme();
+        check(0);
+        if (game.seed != seed || game.difficulty != difficulty || mode != Mode::Menu)
+            throw std::runtime_error("Theme change affected the course");
+    }
     void verify(std::string record) {
         tm = .33f;
         frame("work/menu.png");
+        verifyThemes();
         keydown(SDLK_RETURN);
         frame("work/start.png");
         float old = game.pitch;
@@ -401,6 +473,12 @@ struct App {
         game.weapon = 0;
         keydown(SDLK_ESCAPE);
         frame("work/pause.png");
+        hud.draw(game, world, mode, .5f + 212.f / hud.width, 244.f / 810.f, muted, 0);
+        if (hud.hot != NextTheme)
+            throw std::runtime_error("Pause theme selector missing");
+        act(hud.hot);
+        frame("work/pause-blue.png");
+        act(PrevTheme);
         keydown(SDLK_ESCAPE);
         keydown(SDLK_r);
         if (mode != Mode::Running || game.elapsed != 0 || game.attempt != 2)
@@ -432,8 +510,12 @@ struct App {
                 game.pitch = p;
                 game.yaw = y;
             }
-            if (count == 407)
+            if (count == 407) {
                 frame("work/crossing.png");
+                keydown(SDLK_t);
+                frame("work/crossing-blue.png");
+                act(PrevTheme);
+            }
             if (game.mantle >= 0 && !seen && game.lip.y - game.hook.y > 1.15f &&
                 game.grip > .105f * game.gripDuration) {
                 frame("work/catch.png");
@@ -450,6 +532,9 @@ struct App {
         }
         auto proof = game;
         frame("work/complete.png");
+        keydown(SDLK_t);
+        frame("work/shop-blue.png");
+        act(PrevTheme);
         if (mode != Mode::Shop)
             throw std::runtime_error("Missed the shop");
         auto cargo = game.run;

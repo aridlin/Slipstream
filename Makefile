@@ -6,7 +6,8 @@ LDLIBS += $(shell pkg-config --libs $(PKGS))
 OBJECTS = $(patsubst src/%.cpp,work/obj/%.o,$(wildcard src/*.cpp))
 outputs/Slipstream: $(OBJECTS)
 	@mkdir -p outputs
-	$(CXX) $(OBJECTS) $(LDLIBS) -o $@
+	$(CXX) $(OBJECTS) $(LDLIBS) -o $@.new
+	mv -f $@.new $@
 work/obj/%.o: src/%.cpp $(wildcard src/*.hpp)
 	@mkdir -p work/obj
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@

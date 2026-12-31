@@ -19,7 +19,25 @@ struct Mesh {
     int n = 0;
     void upload(const void *, int, bool dynamic = false);
 };
+// The art stores indices into four inks. Only the UI uses the muted fifth colour.
+struct Theme {
+    const char *name;
+    unsigned ink, shadow, accent, paper, disabled;
+};
+inline constexpr Theme themes[] = {
+    {"ORANGE", 0x191815, 0x943823, 0xee653c, 0xf4edda, 0xd9d3c2},
+    {"BLUE",   0x10182a, 0x234796, 0x419aff, 0xe9f5ff, 0xc6d8e6},
+    {"MINT",   0x0d1e1b, 0x106554, 0x2cc99c, 0xe3faec, 0xc0d9ce},
+    {"VIOLET", 0x1b1127, 0x67368e, 0xb77aff, 0xf7ecff, 0xdacde5},
+    {"MONO",   0x131313, 0x535353, 0xa2a2a2, 0xf6f6f6, 0xd3d3d3},
+};
+inline vec3 channels(unsigned c) {
+    return vec3(c >> 16, (c >> 8) & 255, c & 255);
+}
 struct Renderer {
+    size_t themeIndex = 0;
+    const Theme &theme() const { return themes[themeIndex]; }
+    void setTheme(size_t index);
     GLuint prog{}, plate{};
     Sky sky;
     Mesh planes[10], parts[17], effects, marks[2];

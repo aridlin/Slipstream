@@ -23,7 +23,9 @@ enum Action {
     Depart,
     Heal,
     Salvage,
-    ToggleMusic
+    ToggleMusic,
+    PrevTheme,
+    NextTheme
 };
 struct HUD {
     struct Glyph {

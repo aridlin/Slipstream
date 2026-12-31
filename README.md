@@ -22,7 +22,7 @@ A shallow miss rolls into a fast step up. A deeper catch costs more speed. Press
 
 ## A moving target
 
-The first two legs of the journey are free of enemies. Starting on stage three, shoot incoming FPV drones, intercept a fixed-wing Kite, or let a Brood get close enough to release its two drones. A red lock means the attacker has committed. Jump, fire or discharge an EMP.
+The first two legs of the journey are free of enemies. Starting on stage three, shoot incoming FPV drones, intercept a fixed-wing Kite, or let a Brood get close enough to release its two drones. The LOCKED warning means the attacker has committed. Jump, fire or discharge an EMP.
 
 - Drones can break a light frame under you. Flying wings, tiltrotors and helicopter cargo are vulnerable.
 - A missile can destroy any occupied crossing platform. The extraction aircraft stays intact. If the deck breaks, there’s a short window to jump clear.
@@ -30,6 +30,12 @@ The first two legs of the journey are free of enemies. Starting on stage three, 
 - Your standard riveter is automatic. The scattergun can clear multiple close targets and the rail lance pierces a line. Each new purchase replaces the equipped weapon.
 
 ![A Brood approaching the formation](docs/pursuit.png)
+
+## Colour themes
+
+Choose **Theme** on the main menu or pause screen, or press **T** at any time to cycle through Orange, Blue, Mint, Violet and Mono. The change applies immediately to the aircraft, suit, weapons, shop and interface. The sky stays grayscale. The game remembers your choice between launches.
+
+![Blue theme in the main menu](docs/blue.png)
 
 ## Controls
 
@@ -46,6 +52,7 @@ The first two legs of the journey are free of enemies. Starting on stage three, 
 | Esc | Pause, inspect equipment or resume |
 | R in flight | Restart the whole run on this seed |
 | N in the menu | New seed |
+| T | Cycle the colour theme |
 | B, M, F11 | Toggle music, all audio, fullscreen |
 
 ## The beacon

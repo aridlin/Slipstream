@@ -5,12 +5,11 @@
 INCLUDE_ASSET(barlow, "display.ttf");
 INCLUDE_ASSET(plex, "mono.ttf");
 namespace {
-constexpr unsigned black = 0x191815, white = 0xf4edda, red = 0xee653c, rust = 0x943823;
 constexpr float texW = 2048, texH = 2048;
 constexpr float dims[2] = {42, 208};
 const char *labels[3] = {"SPORT", "RUSH", "REDLINE"};
 glm::vec4 rgba(unsigned c, float a = 1) {
-    return glm::vec4(c >> 16, (c >> 8) & 255, c & 255, 255 * a) / 255.f;
+    return glm::vec4(channels(c), 255 * a) / 255.f;
 }
 std::string two(int x) {
     return (x < 10 ? "0" : "") + std::to_string(x);
@@ -118,6 +117,7 @@ bool HUD::button(Action id, Hit b) {
     return false;
 }
 void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, float best) {
+    const auto &[themeName, black, shadow, accent, white, disabled] = r.theme();
     rows.clear();
     hot = None;
     width = 810.f * r.w / r.h;
@@ -131,11 +131,25 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     auto primary = [&](float x, float y, float w, Action action, std::string label) {
         bool over = button(action, {x, y, w, 73});
         rect(x + 5, y + 5, w, 73, black);
-        box(x, y, w, 73, over ? white : red);
+        box(x, y, w, 73, over ? white : accent);
         text(x + 21, y + 51, label, 47, black, true);
         line({x + w - 66, y + 37}, {x + w - 24, y + 37}, 8, black);
         for (float d : {1.f, -1.f})
             line({x + w - 41, y + 37 + 14 * d}, {x + w - 23, y + 37}, 7, black);
+    };
+    auto themeSelector = [&](float x, float y) {
+        const bool back = button(PrevTheme, {x, y, 34, 37});
+        const bool forward = button(NextTheme, {x + 34, y, 192, 37});
+        box(x, y, 226, 37, white);
+        if (back || forward)
+            rect(x + (back ? 2 : 192), y + 2, 32, 33, accent);
+        center(x + 17, y + 25, "<", 20, black);
+        center(x + 209, y + 25, ">", 20, black);
+        rect(x + 34, y + 2, 2, 33, black);
+        rect(x + 190, y + 2, 2, 33, black);
+        rect(x + 46, y + 9, 20, 19, shadow);
+        quad({x + 55, y + 9}, {x + 66, y + 9}, {x + 66, y + 28}, {x + 46, y + 28}, accent);
+        text(x + 74, y + 24, std::string("THEME ") + themeName, 15, black);
     };
     if (mode == Mode::Menu) {
         float sc = std::min(width / 1440.f, 1.f);
@@ -146,14 +160,17 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         }
         text(edge + 67, 59, "AIRBORNE ROGUE", 16, black);
         float right = width - edge;
-        rect(edge + 235, 52, right - edge - 577, 2, black);
+        const bool compact = right - edge < 800;
+        if (!compact)
+            rect(edge + 235, 52, right - edge - 790, 2, black);
+        themeSelector(compact ? right - 226 : right - 538, compact ? 83 : 35);
         bool musicOver = button(ToggleMusic, {right - 304, 35, 70, 37});
-        box(right - 304, 35, 70, 37, musicOver ? red : white);
+        box(right - 304, 35, 70, 37, musicOver ? accent : white);
         center(right - 269, 59, quiet ? "B OFF" : "MUSIC", 15, black);
         for (int i = 0; i < 3; i++) {
             float x = right - 226 + 78 * i;
             bool over = button(i == 0 ? Mute : i == 1 ? Full : Quit, {x, 35, 70, 37});
-            box(x, 35, 70, 37, over ? red : white);
+            box(x, 35, 70, 37, over ? accent : white);
             center(x + 35, 59, i == 0 ? (mute ? "UNMUTE" : "MUTE") : i == 1 ? "F11" : "QUIT", 15, black);
         }
         float x = edge + 8, y = 263;
@@ -169,7 +186,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             text(x + 4 * sc * cosf(a), y + 5 * sc + 8 * sc * sinf(a), "STREAM", 190 * sc, black, true,
                  -.065f);
         }
-        text(x, y, "STREAM", 190 * sc, red, true, -.065f);
+        text(x, y, "STREAM", 190 * sc, accent, true, -.065f);
         float bw = 326;
         rect(edge, 441, 326, 33, black);
         const auto parts = g.run.book.parts;
@@ -183,7 +200,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         for (int j : {0, 1}) {
             float a = edge + 3 + (bw - 47) * j;
             if (button(j ? Next : Prev, {a, 489, 44, 45}))
-                rect(a, 491, 42, 42, red);
+                rect(a, 491, 42, 42, accent);
             center(a + 21, 520, j ? ">" : "<", 24, black);
         }
         center(edge + bw * .5f, 518,
@@ -193,7 +210,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         bool over = button(New, {edge, 545, bw, 42});
         rect(edge, 545, bw, 42, black);
         text(edge + 14, 572, "SEED " + serial(g.seed), 16, white);
-        text(edge + 226, 572, "[N] NEW", 17, over ? white : red);
+        text(edge + 226, 572, "[N] NEW", 17, over ? white : accent);
         primary(edge, 600, bw, Play, "START RUN");
         rect(edge, 689, 326, 33, black);
         text(edge + 12, 712,
@@ -204,8 +221,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         }
         rect(0, 738, width, 72, black);
         std::string keys = "WASD  MOVE    MOUSE  LOOK    SPACE  JUMP / HOLD TO GLIDE    SHIFT  BURST    CTRL "
-                           " DIVE    R  RESET    ESC  PAUSE";
-        center(cx, 780, keys, min(17.f, width / 71), white);
+                           " DIVE    T  THEME    R  RESET    ESC  PAUSE";
+        center(cx, 780, keys, min(17.f, width / 77), white);
     } else if (g.shop) {
         const auto &c = g.run;
         float w = min(543.f, width * .475f), a = width - w - 34, x = a + 24, right = a + w - 24;
@@ -214,7 +231,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         box(a, 37, w, 727, white);
         rect(a, 37, w, 43, black);
         text(x, 65, "STAGE " + two(c.stage) + "   /   " + stageName(c.stage), 16, white);
-        text(right - 111, 65, "SCRAP  " + two(c.scrap), 16, red);
+        text(right - 111, 65, "SCRAP  " + two(c.scrap), 16, accent);
         text(x, 146,
              shop  ? "LEV'S SALVAGE"
              : end ? "OVER THE LINE"
@@ -229,11 +246,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                  "/" + two(c.capacity),
              min(17.f, w * .036f), black);
         for (int j = 0; j < 24; j++)
-            rect(x + j * (w - 48) / 24, 243, (w - 48) / 24 - 2, 9, j < c.book.parts ? red : black);
+            rect(x + j * (w - 48) / 24, 243, (w - 48) / 24 - 2, 9, j < c.book.parts ? accent : black);
         auto option = [&](Action action, int k, float y, std::string title, std::string sub,
                           std::string price, bool enabled = true) {
             bool over = enabled && button(action, {x, y, w - 48, 92});
-            box(x, y, w - 48, 92, over ? red : enabled ? white : 0xd9d3c2);
+            box(x, y, w - 48, 92, over ? accent : enabled ? white : disabled);
             rect(x, y, 38, 92, black);
             center(x + 19, y + 54, std::to_string(k), 21, white);
             text(x + 51, y + 41, title, min(37.f, w * .07f), black, true);
@@ -251,7 +268,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             }
             bool available = c.reshuffles < 2 && c.scrap >= 2;
             bool hover = available && button(Shuffle, {x, 584, w - 48, 44});
-            box(x, 584, w - 48, 44, hover ? red : white);
+            box(x, 584, w - 48, 44, hover ? accent : white);
             center(a + w * .5f, 612, c.reshuffles >= 2 ? "NO MORE REROLLS" : "[R]  NEW STOCK   /   2 SCRAP",
                    16, black);
         } else if (!end) {
@@ -308,52 +325,52 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 vec2 v = dir * (strength * (28 + float(j % 6) * 12));
                 vec2 n = side * strength * (1.f + (j % 4));
                 quad(b, b + v + n, b + 1.6f * v, b + v - n,
-                     g.damage > .7f ? rust
+                     g.damage > .7f ? shadow
                      : j % 3        ? white
-                                    : red,
+                                    : accent,
                      .77f);
             }
         }
         rect(30, 26, 287, 51, black);
-        rect(30, 26, 6, 51, red);
+        rect(30, 26, 6, 51, accent);
         text(50, 60, timeText(g.elapsed), 23, white);
         const float target = g.goal() * (g.elapsed <= g.goal()           ? 1.f
                                          : g.elapsed <= 1.21f * g.goal() ? 1.21f
                                                                          : 1.50f);
         text(180, 57, g.elapsed <= target ? std::string(g.grade()) + " " + timeText(target) : "NO MEDAL", 14,
-             red);
+             accent);
         rect(width - 273, 26, 243, 51, black);
         text(width - 257, 58, "STAGE " + two(c.stage) + " / 06", 17, white);
-        text(width - 103, 58, two(c.scrap) + " SC", 15, red);
+        text(width - 103, 58, two(c.scrap) + " SC", 15, accent);
         if (width > 992) {
             float a = cx - 156;
             box(a, 49, 312, 8, white);
             for (int j = 0; j <= length; j++)
-                box(a + j * 312.f / length - 6, 43, 12, 20, j <= g.last ? red : white);
+                box(a + j * 312.f / length - 6, 43, 12, 20, j <= g.last ? accent : white);
         }
         rect(30, 733, 144, 46, black);
         center(102, 763, std::to_string(int(g.speed * 3.6f + .5f)) + " KM/H", 20, white);
-        box(182, 733, 163, 46, g.extra || g.charged ? red : white);
+        box(182, 733, 163, 46, g.extra || g.charged ? accent : white);
         center(263, 763,
                g.extra && g.charged   ? "BURST  x2"
                : g.charged || g.extra ? "SHIFT BURST"
                                       : "RECHARGE",
                17, black);
         for (int j = 0; j < 3; j++)
-            box(182 + j * 55, 718, 53, 11, g.flow > j * .34f ? red : white);
+            box(182 + j * 55, 718, 53, 11, g.flow > j * .34f ? accent : white);
         if (g.weapon) {
             if (g.floor >= 0 && g.fleet[g.floor].weak()) {
                 rect(30, 83, 133, 30, black);
                 center(96, 104, "LIGHT FRAME", 15, white);
             }
             for (int i = 0; i < c.capacity; i++)
-                box(width - 61 - i * 35, 87, 31, 16, i < c.hearts ? red : white);
+                box(width - 61 - i * 35, 87, 31, 16, i < c.hearts ? accent : white);
             for (int j = 0; j < c.shields; j++)
                 box(width - 61 - j * 35, 109, 31, 9, white);
             rect(width - 282, 733, 252, 46, black);
             text(width - 267, 762, gunName(g.weapon), 19, white);
             text(width - 143, 762, g.pulseCD > 0 ? "EMP  " + two(int(ceilf(g.pulseCD))) : "Q   EMP", 18,
-                 g.pulseCD > 0 ? white : red);
+                 g.pulseCD > 0 ? white : accent);
         }
         if (!g.dead) {
             rect(cx - 4, 401, 8, 8, black);
@@ -365,7 +382,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                         float a = 9 + g.shotFX * 43 + (g.weapon == 2 ? 7 : 0);
                         line(vec2(cx, 405) + d * a, vec2(cx, 405) + d * (a + 5), 5, black);
                         line(vec2(cx, 405) + d * a, vec2(cx, 405) + d * (a + 5), 3,
-                             g.hitFX > 0 ? red : white);
+                             g.hitFX > 0 ? accent : white);
                     }
             auto badge = [&](float x, float y, const std::string &str, unsigned col) {
                 float half = 11 + str.size() * 5.28f;
@@ -400,13 +417,13 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                         vec2 b = q + vec2(h * s, h * .72f * t);
                         for (vec2 v : {vec2(-10 * s, 0), vec2(0, -10 * t)}) {
                             line(b, b + v, 6, black);
-                            line(b, b + v, 3, e.locked ? red : white);
+                            line(b, b + v, 3, e.locked ? accent : white);
                         }
                     }
                 float y = max(110.f, q.y - .72f * h - 32);
                 rect(q.x - 45, y, 90, 25, black);
-                center(q.x, y + 17, e.name(), 14, white);
-                rect(q.x - 45, y + 25, 90 * sat(e.remaining() / e.duration), 4, red);
+                center(q.x, y + 17, e.locked ? "LOCKED" : e.name(), 14, e.locked ? accent : white);
+                rect(q.x - 45, y + 25, 90 * sat(e.remaining() / e.duration), 4, accent);
             }
             std::string call;
             if (g.ride >= 0)
@@ -442,7 +459,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             else if (g.floor >= 0 && g.fleet[g.floor].style == 4)
                 call = "SPRING DECK   /   SPACE";
             if (!call.empty() && g.started)
-                badge(cx, 657, call, red);
+                badge(cx, 657, call, accent);
             if (!g.started) {
                 const char *message[] = {
                     "You deserted Ukraine's special forces. Ride the supply flights out.",
@@ -453,7 +470,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     "The border is below. Get inside the last transport."};
                 float w = min(748.f, width - 68);
                 rect(cx - w / 2, 591, w, 98, black);
-                center(cx, 619, std::string("SOVA   /   ") + stageName(c.stage), 16, red);
+                center(cx, 619, std::string("SOVA   /   ") + stageName(c.stage), 16, accent);
                 center(cx, 648, message[c.stage - 1], min(16.f, w / 44), white);
                 center(cx, 675,
                        !g.weapon ? "JUMP AT THE ARROWS   /   REACH THE OPEN CARGO BAY"
@@ -471,7 +488,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             float left = a - 233;
             rect(left, 131, 222, 556, black);
             text(left + 15, 174, "LOADOUT", 34, white, true);
-            text(left + 15, 211, g.weapon ? gunName(g.weapon) : "UNARMED", 18, red);
+            text(left + 15, 211, g.weapon ? gunName(g.weapon) : "UNARMED", 18, accent);
             int y = 256;
             for (int i = 0; i < Count; i++)
                 if (g.run.has(i)) {
@@ -480,13 +497,15 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 }
             text(left + 15, 583, "RESCUE LINES    " + two(g.run.saves), 16, white);
             text(left + 15, 622, "ARMOUR          " + two(g.run.shields), 16, white);
-            text(left + 15, 659, "SCRAP           " + two(g.run.scrap), 16, red);
+            text(left + 15, 659, "SCRAP           " + two(g.run.scrap), 16, accent);
         }
         text(a + 29, 176,
              std::string(labels[g.difficulty]) + "  /  " + serial(g.run.root) + "  /  STAGE " +
                  two(g.run.stage),
              17, black);
         rect(a + 29, 193, 458, 2, black);
+        if (!lost)
+            themeSelector(a + 261, 226);
         text(a + 27, 272, lost ? "RUN LOST" : "PAUSED", 80, black, true);
         text(a + 29, 310,
              "BEACON " + two(g.run.book.parts) + "/24    KILLS " + two(g.run.kills) + "    RIDES " +
@@ -498,14 +517,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         text(a + 29, 348, info, 16, black);
         text(a + 29, 384,
              lost    ? "Beacon parts carry over. Gear is lost."
-             : quiet ? "B  MUSIC OFF      M  AUDIO     F11  SCREEN"
-                     : "B  MUSIC ON       M  AUDIO     F11  SCREEN",
+             : quiet ? "B  MUSIC OFF   M  AUDIO   T  THEME   F11  SCREEN"
+                     : "B  MUSIC ON    M  AUDIO   T  THEME   F11  SCREEN",
              16, black);
         primary(a + 29, 420, 458, lost ? Retry : Play, lost ? "RETRY RUN" : "RESUME");
         for (int j : {0, 1}) {
             float y = 528 + j * 61;
             bool over = button(j ? Home : lost ? New : Retry, {a + 29, y, 458, 48});
-            box(a + 29, y, 458, 48, over ? red : white);
+            box(a + 29, y, 458, 48, over ? accent : white);
             center(cx, y + 31, j ? "MAIN MENU" : lost ? "NEW SEED   [N]" : "RESTART RUN   [R]", 17, black);
         }
     }
