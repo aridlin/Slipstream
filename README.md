@@ -8,7 +8,7 @@ You’re Sova, a Ukrainian special forces deserter. Six supply flights stand bet
 
 ## First crossing
 
-Extract the Linux archive and run `./Slipstream`. The native C++20 executable embeds the game data and plays offline. It needs SDL2, libepoxy, OpenGL 3.3 core, FreeType, libpng and a recent GNU C++ runtime.
+Extract the Linux archive and run `./Slipstream`. The native C++20 executable embeds the game data and plays offline. It needs SDL2, libepoxy, OpenGL 3.3 core, FreeType, libpng and a recent GNU C++ runtime. The published binary targets glibc 2.38 or newer and libstdc++ with GLIBCXX_3.4.32. For older systems, build from source.
 
 Pick **Sport** for 9 transfers per stage, **Rush** for 13 or **Redline** for 17. The timer starts on your first move. Aim for the double arrows on the nose and jump to one side of the next jet’s vertical fin. Hold Space to glide. Use Shift late in the jump to close a wide gap. Your speedometer measures speed relative to the formation.
 

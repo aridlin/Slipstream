@@ -7,6 +7,12 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <vector>
+// Select the long-standing x86-64 libm entry points so that binaries built
+// with glibc 2.43 can still run on systems with the 2.38 runtime.
+#if defined(__GLIBC__) && defined(__x86_64__) && !defined(__ILP32__)
+asm(".symver atan2f,atan2f@GLIBC_2.2.5");
+asm(".symver sqrtf,sqrtf@GLIBC_2.2.5");
+#endif
 using glm::mat3;
 using glm::mat4;
 using glm::vec2;
