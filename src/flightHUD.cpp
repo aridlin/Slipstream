@@ -192,11 +192,12 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     const bool airborne = g.floor < 0 && g.mantle < 0 && g.ride < 0;
     const bool canEcho = airborne && !g.extra && !g.charged && c.stage >= 6 && g.echoReady && g.yb >= .25f;
     rect(lifeX, topRow, 225, 69, ink);
-    for (int j = 0; j < 2; ++j) {
-        vec2 p{lifeX + 11 + j * 11, topRow + 14};
-        quad(p, p + vec2(10, -7), p + vec2(10, 7), p, j < c.lives ? mark : t.shadow);
+    const float step = min(11.f, 28.f / max(1, c.rewindLimit));
+    for (int j = 0; j < c.rewindLimit; ++j) {
+        vec2 p{lifeX + 8 + j * step, topRow + 14};
+        quad(p, p + vec2(step - 1, -7), p + vec2(step - 1, 7), p, j < c.lives ? mark : t.shadow);
     }
-    text(lifeX + 41, topRow + 19, "REWIND " + std::to_string(c.lives) + "/2", 14, paper);
+    text(lifeX + 41, topRow + 19, c.rewindLimit ? "REWIND " + std::to_string(c.lives) + "/" + std::to_string(c.rewindLimit) : "REWIND OFF", 14, paper);
     std::string destination = c.sector() == 6 ? "EXIT 30"
                                               : "BEACON " + std::string(c.sector() == 1 ? "0" : "") +
                                                     std::to_string(c.sector() * interval);
@@ -546,7 +547,7 @@ void HUD::rewindHUD(Game &g, Renderer &r) {
     }
     text(cx - 132, 646, "REWIND", 47, t.paper, true, -.04f);
     text(cx + 44, 632, "-" + timeText(ease(u) * r.rewindSeconds), 21, mark);
-    text(cx + 44, 654, std::to_string(g.run.lives) + "/2 CHARGES", 14, t.paper);
+    text(cx + 44, 654, std::to_string(g.run.lives) + "/" + std::to_string(g.run.rewindLimit) + " CHARGES", 14, t.paper);
     for (int k = 0; k <= 60; k++) {
         float x = cx + 199 - k * 6.8f;
         rect(x, 665, 2.7f, k % 5 ? 7 : 15, (k / 60.f <= ease(u)) ? mark : t.paper);

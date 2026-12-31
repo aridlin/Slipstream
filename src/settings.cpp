@@ -24,18 +24,44 @@ float leftEdge(float width, S::View view) {
 }
 constexpr Hit patch{0, 410, span, 83};
 constexpr Hit spectrum{0, 508, span, 34};
-constexpr Hit paceChoice{0,610,249,45}, graphChoice{265,610,263,45};
+constexpr Hit paceChoice{0, 610, 166, 45}, graphChoice{180, 610, 160, 45}, styleChoice{354, 610, 174, 45};
 constexpr Hit field{324, 289, 204, 48};
 constexpr Hit option{0, 675, 249, 55};
 Hit done(S::View view) {
-    if (view == S::Experimental || view == S::Data || (mobile && view == S::Display))
+    if (view == S::Data || (mobile && view == S::Display))
         return {0, 675, span, 55};
     return {265, 675, sizeOf(view) - 265, 55};
 }
 Hit tab(int i) {
-    constexpr float edges[]{164, 235, 313, 369, 480, 533};
-    return {edges[i], 81, edges[i + 1] - edges[i] - 5, 44};
+    constexpr float desktop[]{0, 97, 197, 271, 424, 533};
+    constexpr float compact[]{0, 122, 251, 356, 533};
+    const auto *edges = S::Views == S::Data ? compact : desktop;
+    return {edges[i], 91, edges[i + 1] - edges[i] - 5, 45};
 }
+using Rules = FlightRules;
+struct RuleField {
+    const char *name;
+    int Rules::*member;
+    int low, high, step;
+    const char *unit;
+};
+constexpr RuleField fields[]{
+    {"COYOTE TIME", &Rules::coyoteMs, 0, 300, 5, " MS"},
+    {"GRAB REACH", &Rules::reachPct, 75, 175, 1, "%"},
+    {"ENEMY SPAWNS", &Rules::enemiesPct, 0, 200, 1, "%"},
+    {"GUN DAMAGE", &Rules::damagePct, 50, 200, 1, "%"},
+    {"REWINDS", &Rules::rewinds, 0, 5, 1, ""},
+    {"AIR CONTROL", &Rules::airControlPct, 50, 200, 1, "%"},
+    {"JUMP BUFFER", &Rules::bufferMs, 0, 300, 5, " MS"},
+    {"ENEMY ATTACK INTERVAL", &Rules::attackPct, 50, 200, 1, "%"},
+    {"POST-HIT IMMUNITY", &Rules::immunityMs, 0, 3000, 50, " MS"},
+    {"TIME SLIP DURATION", &Rules::timeSlipPct, 50, 200, 1, "%"}
+};
+static_assert(std::size(fields) == 2 * S::rulesPerPage);
+constexpr const char *presets[]{"ASSIST", "STANDARD", "EXPERT", "CUSTOM"};
+Hit difficultyChoice(int i) { return {i * 135.f, 166, 123, 48}; }
+Hit ruleBar(int i) { return {66, 252 + i * 87.f, span - 132, 46}; }
+Hit nudge(int i, int direction) { return {direction < 0 ? 0.f : span - 46, ruleBar(i).y, 46, 46}; }
 Hit dataChoice(int row, int i) {
     return {365 + 86.f * i, 170 + 255.f * row, 77, 46};
 }
@@ -248,6 +274,25 @@ std::string Settings::label(Bind id) const {
     return name.substr(0, 13);
 }
 
+void Settings::selectPreset(FlightRules::Preset preset) {
+    if (currentPreset() == FlightRules::Custom)
+        customRules = rules;
+    editingCustom = preset == FlightRules::Custom;
+    rules = editingCustom ? customRules : FlightRules::preset(preset);
+}
+
+void Settings::adjustRule(int direction) {
+    if (!ruleFocus) {
+        const int next = (int(currentPreset()) + direction + int(std::size(presets))) % int(std::size(presets));
+        selectPreset(FlightRules::Preset(next));
+        return;
+    }
+    const auto &field = fields[rulePage * rulesPerPage + ruleFocus - 1];
+    int &v = rules.*field.member;
+    v = std::clamp(v + direction * field.step, field.low, field.high);
+    editingCustom = true;
+}
+
 void Settings::write(std::ostream &out) const {
     out << "OPTIONS " << percent(sensitivity) << ' ' << percent(master) << ' ' << percent(music) << ' '
         << percent(effects) << ' ' << fullscreen << ' ' << muted << ' ' << musicOff << "\nKEYS";
@@ -256,11 +301,20 @@ void Settings::write(std::ostream &out) const {
     // A player can deliberately rebind the entire previous layout.
     // The suffix is ignored by older builds that read only the key list.
     out << " V2\nBALANCE " << sharing << ' ' << (sharing && !playerId.empty() ? playerId : "-") << '\n';
-    out<<"RENDER "<<limitIndex<<' '<<graph<<'\n'<<"EXPERIMENTAL "<<style<<'\n';
+    // Keep the original file key so existing profiles and older builds agree.
+    out << "RENDER " << limitIndex << ' ' << graph << '\n' << "EXPERIMENTAL " << style << '\n';
     out << "FOV " << verticalFov << '\n';
+    const auto preset = currentPreset();
+    const auto &saved = preset == FlightRules::Custom ? rules : customRules;
+    out << "RULES " << int(preset);
+    for (const auto &field : fields)
+        out << ' ' << saved.*field.member;
+    out << '\n';
 }
 void Settings::read(std::istream &in) {
     verticalFov = defaultFov;
+    rules = customRules = {};
+    editingCustom = false;
     sharing = false;
     playerId.clear();
     std::string token;
@@ -359,6 +413,24 @@ void Settings::read(std::istream &in) {
             int degrees;
             if (in >> token >> degrees && token == "FOV" && degrees >= minFov && degrees <= maxFov)
                 verticalFov = degrees;
+            int preset;
+            if (in >> token >> preset && token == "RULES" && preset >= FlightRules::Assist &&
+                preset <= FlightRules::Custom) {
+                FlightRules saved;
+                std::getline(in, line);
+                std::istringstream values(line);
+                for (int i = 0; i < int(std::size(fields)); ++i) {
+                    // Early profiles only contain the first page of sliders.
+                    if (i == rulesPerPage && (values >> std::ws).eof())
+                        break;
+                    const auto &field = fields[i];
+                    int &v = saved.*field.member;
+                    if (!(values >> v) || v < field.low || v > field.high)
+                        return;
+                }
+                customRules = saved;
+                selectPreset(FlightRules::Preset(preset));
+            }
         }
     }
 }
@@ -384,7 +456,7 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
                 view = View(i);
                 return;
             }
-        if (view != Experimental && view != Data && (!mobile || view != Display) && option.has(x, y)) {
+        if (view < Difficulty && (!mobile || view != Display) && option.has(x, y)) {
             if (view == Display)
                 fullscreen = !fullscreen;
             else
@@ -395,11 +467,30 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
             open = false;
             return;
         }
-        if(view == Experimental){
-            if(Hit{0,224,span,64}.has(x,y)) style=!style;
-            return;
-        }
-        if (view == Data) {
+        if (view == Difficulty) {
+            if (option.has(x, y)) {
+                flipRules();
+                return;
+            }
+            for (int i = 0; i < int(std::size(presets)); ++i)
+                if (difficultyChoice(i).has(x, y)) {
+                    ruleFocus = 0;
+                    selectPreset(FlightRules::Preset(i));
+                    return;
+                }
+            for (int i = 0; i < rulesPerPage; ++i) {
+                for (int dir : {-1, 1})
+                    if (nudge(i, dir).has(x, y)) {
+                        ruleFocus = i + 1;
+                        adjustRule(dir);
+                        return;
+                    }
+                if (ruleBar(i).has(x, y)) {
+                    ruleFocus = i + 1;
+                    dragging = Rule;
+                }
+            }
+        } else if (view == Data) {
             for (int i : {0, 1}) {
                 if (dataChoice(0, i).has(x, y)) {
                     sharing = i;
@@ -431,7 +522,10 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
             if (slider(Fov).has(x, y))
                 dragging = Fov;
             if (paceChoice.has(x,y)) limitIndex=(limitIndex+1)%std::size(limits);
-            if (graphChoice.has(x,y)) graph=!graph;
+            if (graphChoice.has(x, y))
+                graph = !graph;
+            if (styleChoice.has(x, y))
+                style = !style;
             if (!mobile && field.has(x, y))
                 editing = true;
             for (int i = 0; i < Sky::ModeCount; ++i)
@@ -450,6 +544,14 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
     }
     if (dragging == Idle)
         return;
+    if (dragging == Rule) {
+        const auto &field = fields[rulePage * rulesPerPage + ruleFocus - 1];
+        const Hit b = ruleBar(ruleFocus - 1);
+        const float t = sat((x - b.x) / b.w);
+        rules.*field.member = field.low + field.step * int(std::round(t * (field.high - field.low) / field.step));
+        editingCustom = true;
+        return;
+    }
     if (dragging >= Fov) {
         auto b = slider(dragging);
         float t = sat((x - b.x) / b.w);
@@ -482,10 +584,10 @@ void Settings::draw(HUD &ui, Renderer &r) {
         ui.rect(x + b.x, b.y, b.w, b.h, fill);
     };
     auto over = [&](Hit b) { return b.has(ui.mouseX - x, ui.mouseY); };
-    ui.rect(x - leftPad + 8, 59, panel, 708, p.ink);
-    frame({-leftPad, 51, panel, 708}, p.paper, p.ink, 3);
-    ui.text(x, 123, "SETTINGS", 49, p.ink, true, -.05f);
-    constexpr const char *titles[] = {"DISPLAY", "CONTROLS", "AUDIO", "EXPERIMENTAL", "DATA"};
+    ui.rect(x - leftPad + 8, 43, panel, 724, p.ink);
+    frame({-leftPad, 35, panel, 724}, p.paper, p.ink, 3);
+    ui.text(x, 81, "SETTINGS", 41, p.ink, true, -.05f);
+    constexpr const char *titles[] = {"DISPLAY", "CONTROLS", "AUDIO", "DIFFICULTY", "DATA"};
     for (int i = 0; i < Views; i++) {
         Hit b = tab(i);
         bool active = view == i;
@@ -512,7 +614,7 @@ void Settings::draw(HUD &ui, Renderer &r) {
             alt = "CANCEL";
         accept = resetting ? "RESTORE DEFAULTS" : "DONE";
     }
-    if (view != Experimental && view != Data && (!mobile || view != Display)) {
+    if (view < Difficulty && (!mobile || view != Display)) {
         frame(option, over(option) ? p.disabled : p.paper, p.ink);
         ui.center(x + option.w / 2, option.y + 35, alt, 19, p.ink);
     }
@@ -520,16 +622,49 @@ void Settings::draw(HUD &ui, Renderer &r) {
     frame(end, darkButton ? p.ink : p.accent, p.ink);
     ui.center(x + end.x + end.w / 2, end.y + 35, accept, resetting && view == Audio ? 15 : 19,
               darkButton ? p.paper : accentText(p));
-    auto bar = [&](Drag d) {
-        Hit b = slider(d);
-        float v = d == Fov ? float(verticalFov - minFov) / (maxFov - minFov) : level(*this, d);
-        float t = d == Sensitivity ? (v - .1f) / 2.9f : v;
+    auto track = [&](Hit b, float t, bool focus) {
         auto y = b.y + b.h * .5f;
         frame({b.x, y - 6, b.w, 12}, p.disabled, p.ink);
         ui.rect(x + b.x, y - 6, b.w * t, 12, p.accent);
         float thumb = x + b.x + b.w * t;
         ui.line({thumb, y - 18}, {thumb, y + 18}, 16, p.ink);
-        ui.line({thumb, y - 14}, {thumb, y + 14}, 8, dragging == d || over(b) ? legibleAccent(p) : p.paper);
+        ui.line({thumb, y - 14}, {thumb, y + 14}, 8, focus || over(b) ? legibleAccent(p) : p.paper);
+        return y;
+    };
+    if (view == Difficulty) {
+        ui.center(x + span - 37, 76, rulePage ? "2 / 2" : "1 / 2", 18, p.ink);
+        frame(option, over(option) ? p.disabled : p.paper, p.ink);
+        ui.center(x + option.w * .5f, option.y + 35, rulePage ? "<  PREVIOUS PAGE" : "NEXT PAGE  >", 19, p.ink);
+        for (int i = 0; i < int(std::size(presets)); ++i) {
+            Hit b = difficultyChoice(i);
+            bool active = currentPreset() == i;
+            frame(b, active ? p.ink : over(b) ? p.disabled : p.paper, p.ink);
+            ui.center(x + b.x + b.w * .5f, b.y + 30, presets[i], 18, active ? p.paper : p.ink);
+            if (!ruleFocus && active)
+                ui.rect(x + b.x + 8, b.y + b.h - 7, b.w - 16, 3, legibleAccent(p));
+        }
+        for (int i = 0; i < rulesPerPage; ++i) {
+            const auto &field = fields[rulePage * rulesPerPage + i];
+            const Hit b = ruleBar(i);
+            const int value = rules.*field.member;
+            const float t = float(value - field.low) / (field.high - field.low);
+            const bool focus = ruleFocus == i + 1;
+            ui.text(x, b.y - 7, field.name, 19, p.ink);
+            ui.center(x + span - 40, b.y - 7, std::to_string(value) + field.unit, 18, p.ink);
+            for (int dir : {-1, 1}) {
+                Hit button = nudge(i, dir);
+                frame(button, over(button) ? p.disabled : p.paper, p.ink);
+                ui.center(x + button.x + button.w * .5f, button.y + 30, dir < 0 ? "-" : "+", 25, p.ink);
+            }
+            track(b, t, focus);
+        }
+        return;
+    }
+    auto bar = [&](Drag d) {
+        Hit b = slider(d);
+        float v = d == Fov ? float(verticalFov - minFov) / (maxFov - minFov) : level(*this, d);
+        float t = d == Sensitivity ? (v - .1f) / 2.9f : v;
+        const float y = track(b, t, dragging == d);
         if (d == Fov) {
             ui.text(x, y + 7, "VERTICAL FOV", 18, p.ink);
             ui.center(x + w - 39, y + 7, std::to_string(verticalFov) + " DEG", 17, p.ink);
@@ -599,16 +734,6 @@ void Settings::draw(HUD &ui, Renderer &r) {
         }
         ui.text(x, 633, "MOUSE SENSITIVITY", 19, p.ink);
         bar(Sensitivity);
-        return;
-    }
-    if(view==Experimental) {
-        ui.text(x,202,"EXPERIMENTAL",40,p.ink,true);
-        Hit row{0,224,span,64};
-        frame(row,over(row)?p.disabled:p.paper,p.ink);
-        ui.text(x+18,267,"STYLE METER",33,p.ink,true);
-        ui.center(x+466,265,style?"ON":"OFF",20,p.ink);
-        ui.text(x,332,"Chain tricks and takedowns for a style rank.",18,p.ink);
-        ui.text(x,365,"Style has no effect on contract pay.",17,p.ink);
         return;
     }
     if (view == Data) {
@@ -692,10 +817,13 @@ void Settings::draw(HUD &ui, Renderer &r) {
     ui.rect(x, 275, span, 2, p.ink);
     ui.text(x, 320, "ACCENT", 34, p.ink, true);
     bar(Fov);
-    frame(paceChoice, over(paceChoice)?p.disabled:p.paper, p.ink);
-    frame(graphChoice,graph?p.ink:over(graphChoice)?p.disabled:p.paper,p.ink);
-    ui.center(x+124,639,limit()?"LIMIT    "+std::to_string(limit())+" FPS":"LIMIT    DISPLAY",18,p.ink);
-    ui.center(x+396,639,std::string(mobile?"GRAPH   ":"[F3]  GRAPH   ")+(graph?"ON":"OFF"),18,graph?p.paper:p.ink);
+    auto displayChoice = [&](Hit b, const std::string &text, bool on) {
+        frame(b, on ? p.ink : over(b) ? p.disabled : p.paper, p.ink);
+        ui.center(x + b.x + b.w * .5f, b.y + 29, text, 16, on ? p.paper : p.ink);
+    };
+    displayChoice(paceChoice, limit() ? "LIMIT " + std::to_string(limit()) + " FPS" : "LIMIT DISPLAY", false);
+    displayChoice(graphChoice, std::string(mobile ? "GRAPH " : "[F3] GRAPH ") + (graph ? "ON" : "OFF"), graph);
+    displayChoice(styleChoice, style ? "STYLE METER ON" : "STYLE METER OFF", style);
     frame(field, p.paper, p.ink, editing ? 4 : 2);
     frame({field.x + 9, field.y + 8, 40, 32}, p.accent, p.ink, 1);
     char label[8];

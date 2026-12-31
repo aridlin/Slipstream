@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include "difficulty.hpp"
 #include "expedition.hpp"
 #include <array>
 #include <cmath>
@@ -117,6 +118,7 @@ struct Enemy {
     vec3 fighter{}, source{};
     bool locked = false, boarded = false, stolen = false;
     int pilot = 3;
+    int hullFraction = 0, pilotFraction = 0;
     float fall = 0, pistol = 0, detachTime = 0, approachLock = 0;
     bool mounted() const { return kind == Dart && arrival > .33f; }
     int plating() const {
@@ -174,6 +176,10 @@ struct Game {
         vec3 edge{}, top{};
         bool ready = false;
     };
+    float holdRadius() const { return (run.has(LongReach) ? 2.85f : 2.16f) * (weapon ? 1.f : 1.48f); }
+    // Expand broad-phase bounds for extended reaches, keeping previews
+    // and contact checks in step on the widest wing and tail surfaces.
+    float holdMargin() const { return max(0.f, rules.reach(holdRadius()) - holdRadius()); }
     Hold findHold(int id, vec3 at, vec3 travel, bool anticipate = false) const;
     Hold nextHold() const;
     int rung = 0, stepHand = 0, lastButtons = 0, stepQueue = 0, climbed = 0;
@@ -188,6 +194,7 @@ struct Game {
     void edgeTick(Input);
     uint32_t seed = 0;
     int difficulty = 1;
+    FlightRules rules{};
     int weapon = 0;
     static constexpr float katanaTime = .46f;
     float katanaFX = 0;
@@ -207,6 +214,14 @@ struct Game {
     void combat(Input i);
     void explode(vec3 at, float scale);
     Enemy *spawn(int type, float side, float seconds, bool incoming = false);
+    // Round the cumulative count to the nearest whole contact. This
+    // accumulator travels with snapshots and resets for each leg.
+    int enemyFraction = 50;
+    int waveSize(int planned) {
+        int scaled = planned * rules.enemiesPct + enemyFraction;
+        enemyFraction = scaled % 100;
+        return scaled / 100;
+    }
     void rideOn(int index);
     void rideTick(Input i);
     static constexpr float panelLatchPoint = .55f;
@@ -221,7 +236,7 @@ struct Game {
     void hitRunner(const Enemy &attacker);
     void gunshipTick(Enemy &e);
     void specialistTick(Enemy &e);
-    bool primaryHit(Enemy &e, int amount);
+    bool primaryHit(Enemy &e, int amount, bool gun = true);
     bool canClimb() const { return !run.leftGun() || !run.rightGun(); }
     bool rightOnly() const { return run.rightGun() && !run.leftGun(); }
     bool leftSnag = false;
@@ -264,6 +279,9 @@ struct Game {
                 return true;
         return false;
     }
+    // Advance the hostile attack pattern in its own time. World drift,
+    // entry animations and hit cues stay on the normal simulation clock.
+    float attackStep() const { return timestep / (rules.attackPct / 100.f); }
     void heavyTick(Enemy &);
     void deployBoss();
     bool flagship = false, bossDown = false;
@@ -286,11 +304,14 @@ struct Game {
     float pulseRange() const { return run.kit == Run::BroadPulse ? 32.f : 16.f; }
     float yb = 1.f;
     bool slowed = false, echoReady = false;
+    float timeSlipDuration() const {
+        return (run.kit == Run::Cryostat ? 4.f : 2.f) * (rules.timeSlipPct / 100.f);
+    }
     float timeStep(float dt, bool held) {
         slowed = held && yb > 0 && floor < 0 && mantle < 0 && ride < 0 && !dead && !won;
         if (!slowed)
             return dt;
-        const float duration = run.kit == Run::Cryostat ? 4.f : 2.f;
+        const float duration = timeSlipDuration();
         float active = min(dt, duration * yb);
         yb = max(0.f, yb - active / duration);
         return dt - .65f * active;
@@ -310,7 +331,9 @@ struct Game {
         return i >= 0 && fleet[i].style != 5 && (fleet[i].weak() || e.kind == Dart);
     }
     vec3 sight() const { return mat3(Y(yaw) * X(pitch)) * vec3(0, 0, -1); }
-    float radius() const { return (run.has(LongReach) ? 8.f : 4.f) * (weapon ? 1.f : 1.48f); }
+    float radius(float extraReach = 0) const {
+        return rules.reach((run.has(LongReach) ? 8.f : 4.f) * (weapon ? 1.f : 1.48f) + extraReach);
+    }
     float time = 0, elapsed = 0, dist = 0;
     vec3 p{}, velocity{}, carry{};
     int floor = 0, last = 0, mantle = -1, chain = 0, flags = 0, attempt = 1, grabs = 0, dashes = 0;

@@ -332,7 +332,7 @@ void harpoon() {
     auto live = armed(Harpoon);
     auto &kite = aim(live, Kite, {12, 3, -38});
     live.step(fire);
-    live.step({});
+    live.step(fire);
     assert(live.harpoonTarget == 0);
     live.destroy(kite);
     assert(&place(live, Kite, 17, -34) == &kite && live.harpoonTarget < 0);
@@ -342,6 +342,29 @@ void harpoon() {
     dodge.dash = true;
     live.step(dodge);
     assert(live.harpoonFX <= Game::harpoonTail && (live.flags & Burst));
+
+    // Cut a loaded line on each trigger, including a dual-wield off hand.
+    // Coast for 0.4 s into open air without an extra dash or reattachment.
+    for (int layout = 0; layout < 3; ++layout) {
+        auto swing = layout ? armed(Riveter, Harpoon) : armed(Harpoon);
+        if (layout == 1) assert(swing.toggleHand(1));
+        swing.floor = -1;
+        swing.p += vec3(55, 24, 0);
+        aim(swing, Kite, {16, 5, -45});
+        Input hold;
+        swing.handInput(hold, layout == 0, layout != 0);
+        for (int n=0; n<24; ++n) swing.step(hold);
+        const vec3 v = swing.velocity;
+        assert(swing.harpoonTarget == 0 && swing.speed > 40);
+        Input cut;
+        cut.fire = layout == 2;  // Firing the other gun must not keep reeling.
+        swing.step(cut);
+        assert(swing.harpoonTarget < 0 && swing.harpoonFX <= Game::harpoonTail);
+        assert(abs(swing.velocity.x-v.x) < .01f && abs(swing.velocity.z-v.z) < .01f);
+        assert(abs(swing.velocity.y - (v.y - timestep * 23)) < .01f);
+        for (int n=0; n<58; ++n) swing.step({});
+        assert(swing.speed > 40 && swing.charged && swing.ride < 0);
+    }
 
     // A target beneath the launch deck never pulls the boots through it.
     auto deck = armed(Harpoon);

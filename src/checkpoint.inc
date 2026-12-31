@@ -82,7 +82,7 @@ bool writeCheckpoint(const Run &run, bko::Bank funds) {
         return false;
     checkpoint::State state{run,       game.difficulty, game.attempt,  aboard, game.elapsed,
                             game.time, game.shopTime,   game.perfects, funds,  true};
-    if (!aboard && run.leg() == 1 && run.stage > 1 && run.lives == 2) {
+    if (!aboard && run.leg() == 1 && run.stage > 1 && run.lives == run.rewindLimit && !run.excessSpent) {
         // Snapshot the equipment and medical choice taken from this beacon.
         state.anchored = true;
         state.anchor = run;
@@ -112,19 +112,23 @@ bool spendLife() {
         return testing;
     auto state = savedRun;
     if (!state.active || state.aboard || state.run.root != game.run.root ||
-        state.run.tender != game.run.tender || state.run.stage != game.run.stage || state.run.lives <= 0)
+        state.run.tender != game.run.tender || state.run.stage != game.run.stage || game.run.lives <= 0)
         return false;
-    --state.run.lives;
+    state.run.rewindLimit = game.run.rewindLimit;
+    state.run.excessSpent = 0;
+    state.run.lives = game.run.lives - 1;
     return commitCheckpoint(state);
 }
 bool restoreBeacon() {
     // Reaching a fifth flight protects its launch. A failed approach
     // must not erase that checkpoint or grant a free refill. Only the
-    // delivery awards the two rewinds and promotes the following launch.
+    // delivery restores the selected charge limit and promotes the following launch.
     if (game.run.beacon() && savedRun.active && !savedRun.aboard &&
         savedRun.run.stage == game.run.stage && savedRun.run.root == game.run.root &&
         savedRun.run.tender == game.run.tender) {
         auto state = savedRun;
+        state.run.rewindLimit = game.run.rewindLimit;
+        state.run.excessSpent = game.run.excessSpent;
         state.run.lives = 0;
         ++state.attempt;
         if (!commitCheckpoint(state))
@@ -170,6 +174,8 @@ void resumeCheckpoint() {
     auto &s = savedRun;
     // Profile and best times are independent. Never overwrite either from a save.
     s.run.book = log;
+    game.rules = hud.settings.rules;
+    updateLoadout(s.run);
     game.stage(s.run, s.difficulty);
     rewind.reset();
     game.attempt = s.attempt;

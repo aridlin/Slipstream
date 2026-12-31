@@ -100,6 +100,7 @@ void executeCommand() {
     r.tender = game.run.tender;
     r.stage = stage;
     rewind.reset();
+    updateLoadout(r);
     game.stage(r, game.difficulty);
     setMode(Mode::Running);
     if(cmd=="floormart"){
@@ -111,6 +112,7 @@ void executeCommand() {
     if(cmd=="missile"){
         r.begin(1,{});
         r.stage=5;
+        updateLoadout(r);
         game.stage(r,0);
         game.run.scrap=3;
     }

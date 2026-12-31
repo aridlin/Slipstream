@@ -414,7 +414,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                  -.065f);
         }
         text(x, y, "STREAM", 190 * sc, accent, true, -.065f);
-        // Keep the machine's two rewind charges distinct from its renewable
+        // Keep the machine's rewind charges distinct from its renewable
         // in-flight meter and from the permanent salvage milestones.
         const bool stacked = width < 1220;
         const float cardW = min(615.f, right - edge - (stacked ? 340.f : 570.f));
@@ -430,8 +430,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                      color);
             };
             caption(24, "You stole your unit's last Ytterbium.", white);
-            caption(50, "It powers your time machine. Two rewinds.", white);
-            caption(76, "Beacons at 05/10/15/20/25 save and refill both.", legible);
+            int limit = settings.rules.rewinds;
+            caption(50, limit ? "Rewinds per sector   /   " + std::to_string(limit)
+                              : "Rewinds disabled for this flight.", white);
+            caption(76, limit ? "Beacons at 05/10/15/20/25 save and recharge."
+                              : "Beacons at 05/10/15/20/25 save your progress.", legible);
         }
         float bw = 326;
         rect(edge, 441, 326, 33, black);
@@ -513,9 +516,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         if (shop || end) {
             rowText(197, std::string(g.grade()) + "   " + timeText(g.elapsed) + "   CONTRACTS +" +
                              c.money(c.earned));
-            std::string saved = console.practice ? "PRACTICE   /   2 REWINDS"
-                                : saveFailed ? "SAVE FAILED   /   2 REWINDS"
-                                : "BEACON SAVED   /   STAGE " + two(c.stage + 1) + "   /   2 REWINDS";
+            std::string saved = console.practice ? "PRACTICE" : saveFailed ? "SAVE FAILED"
+                                : "BEACON SAVED   /   STAGE " + two(c.stage + 1);
+            if (c.rewindLimit) saved += "   /   REWINDS " + std::to_string(c.lives);
             rowText(228, c.beacon() ? saved + "   " + health
                                     : "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" +
                                           two(c.deposited) + "    " + health + "    REWINDS " +
@@ -674,10 +677,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             rect(36, 683, 6, 81, accent);
             caption(712, "NEXT    /    " + two(c.stage + 1) + "    " + stageName(c.stage + 1), legible);
             caption(744,
-                    c.beacon()        ? "Beacon saved. Both rewinds restored."
+                    c.beacon()        ? (c.rewindLimit ? "Beacon saved. Rewinds restored." : "Beacon saved.")
                     : c.stage == 2    ? "'They're sending drones. Load up.'"
                     : c.sector() == 6 ? "No more beacons before the border."
-                    : c.leg() == 4    ? "Reach the beacon to refill both rewinds."
+                    : c.leg() == 4    ? (c.rewindLimit ? "Reach the beacon to refill rewinds." : "Reach the beacon to save.")
                                       : "Next beacon at stage " + two(interval * c.sector()) + ".",
                     white);
         } else {
@@ -980,7 +983,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                                       : "BEACON AT " + two(interval * c.sector());
                 brief(28, "SOVA   /   " + two(c.stage) + "  " + stageName(c.stage) + "   /   " + route,
                       legible);
-                brief(57, story::brief(c.stage), white);
+                brief(57, c.quietFlight && c.stage == 3 ? "Watch your footing. Stay with the convoy."
+                                                        : story::brief(c.stage), white);
                 const auto slow = key(Settings::TimeSlip);
                 std::string lesson = weapons;
                 if (c.stage == 1)
@@ -989,18 +993,18 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                          " TO GLIDE   /   REACH THE OPEN BAY";
                 else if (c.stage == stages)
                     lesson = "BREAK BOTH RELAYS   /   DESTROY CATHEDRAL   /   REACH THE BAY";
-                else if (c.stage==5)
+                else if (c.stage==5 && !c.quietFlight)
                     lesson="JUMP ON A MISSILE   /   HOLD "+key(Settings::Board)+" TO TAKE ITS AIRBURST MODULE";
                 else if ((c.stage==3 || c.stage==8 || c.stage==12) && c.second)
                     lesson=key(Settings::Swap)+"  LEFT   /   "+key(Settings::RightGun)+"  RIGHT   /   STOW BOTH FOR LONGER GRABS";
                 else if (c.beacon())
                     lesson =
-                        "REACH THE BEACON   /   RESUME AT " + two(c.stage + 1) + "   /   REFILL BOTH REWINDS";
+                        "REACH THE BEACON   /   RESUME AT " + two(c.stage + 1) + (c.rewindLimit ? "   /   RECHARGE" : "");
                 else if (c.stage == 6)
                     lesson = "ECHO BURST   /   AFTER A BURST, HOLD " + slow + " AND TAP " + dash +
                              " AGAIN   /   25% Yb";
                 else if (c.leg() == 2)
-                    lesson = "HOLD " + slow + " IN AIR TO SLOW TIME   /   2 SECONDS PER FULL BAR";
+                    lesson = "HOLD " + slow + " IN AIR TO SLOW TIME   /   " + timeText(g.timeSlipDuration()) + " PER FULL BAR";
                 else if (c.leg() == 4)
                     lesson = "Yb RECHARGE   /   NEW DECK +25%   /   CLEAN LANDING OR CLIMB +50%";
                 else if (c.stage > 6 && c.leg() == 1)
@@ -1048,8 +1052,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         if (anchored) {
             detail(310, g.run.hearts ? "Fell from the convoy. No rewinds left."
                                      : "Suit breached. No rewinds left.");
-            detail(348, approach ? "Retry this flight. Land to refill both rewinds."
-                                 : (touch ? "BEACON " : "[ENTER]  BEACON ") + two(savedStage - 1) + "    /    2 REWINDS");
+            detail(348, approach ? (settings.rules.rewinds ? "Retry this flight. Land to refill rewinds." : "Retry this flight. Land to save.")
+                                 : (touch ? "BEACON " : "[ENTER]  BEACON ") + two(savedStage - 1) + (settings.rules.rewinds ? "    /    REWINDS " + std::to_string(settings.rules.rewinds) : ""));
             detail(384, touch ? "Resume at the beacon or pick a new seed." : reset);
         } else {
             detail(310, "PARTS " + two(g.run.book.parts) + "/24    KILLS " + two(g.run.kills) + "    RIDES " +

@@ -14,6 +14,7 @@ struct Missile {
 };
 std::array<Wreckage, 12> parts{};
 int nextPart = 0;
+float scrapReach() const { return radius(1.5f) * (run.perk(bko::Magnet) ? 1.25f : 1.f); }
 Missile rocket{};
 float blastFX = 0, rocketJumpWindow = 0;
 static constexpr float blastRadius = 8.3f, fallWindow = .46f;
@@ -26,7 +27,7 @@ int arcCount = 0;
 float harpoonFX = 0, shotgunFX = 0, flakFX = 0;
 static constexpr float harpoonTime = 1.65f, harpoonTail = .11f;
 int harpoonTarget = -1, harpoonDeck = -1;
-bool harpoonRight = false;
+bool harpoonRight = false, winchHeld = false;
 vec3 harpoonTip() const {
     return harpoonTarget >= 0 && foes[harpoonTarget].hp > 0 ? foes[harpoonTarget].pos : harpoonPoint;
 }

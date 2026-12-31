@@ -613,8 +613,119 @@ void gunCounter() {
     assert(seen == (1u << Count) - 1);
     puts("Gun counter and salvage stock, price, rerolls, blocked purchases, pickup and resale passed");
 }
+void flightRules() {
+    static_assert(FlightRules{}.mode() == FlightRules::Standard);
+    auto assist = FlightRules::preset(FlightRules::Assist);
+    auto expert = FlightRules::preset(FlightRules::Expert);
+    Game g;
+    g.rules = assist;
+    for (int n = 1; n <= stages; ++n) {
+        auto reference = stage(n);
+        g.stage(reference.run, 0);
+        assert(g.rules == assist && reference.fleet.size() == g.fleet.size());
+        for (size_t j = 0; j < g.fleet.size(); ++j)
+            assert(g.fleet[j].base == reference.fleet[j].base && g.fleet[j].style == reference.fleet[j].style);
+    }
+    g.retry();
+    assert(g.rules == assist);
+
+    // Vary threat timing without altering the aircraft's world drift.
+    auto firstAttack = [](int kind, int interval) {
+        Game g = stage(4);
+        g.rules.attackPct = interval;
+        g.trigger = 99;
+        g.spawn(kind, 1, 2);
+        for (int t = 1; t <= 900; ++t) {
+            g.combat({});
+            if (g.flags & (Volley | Blast))
+                return t;
+        }
+        return -1;
+    };
+    for (int kind : {Hornet, Gunship, Harrier, Mortar}) {
+        int quick = firstAttack(kind, 50), base = firstAttack(kind, 100), late = firstAttack(kind, 200);
+        assert(quick > 0 && abs(quick * 2 - base) <= 2 && abs(late - base * 2) <= 2);
+    }
+    for (int ms : {0, 1100, 3000}) {
+        auto vulnerable = stage(4);
+        vulnerable.rules.immunityMs = ms;
+        Enemy attacker;
+        attacker.pos = vulnerable.p + vec3(3, 0, 0);
+        vulnerable.hitRunner(attacker);
+        assert(vulnerable.damage == ms / 1000.f && vulnerable.run.hearts == 2);
+        vulnerable.hitRunner(attacker);
+        assert(vulnerable.run.hearts == (ms ? 2 : 1));
+    }
+    for (int multiplier : {50, 100, 200}) {
+        auto slow = stage(4);
+        slow.floor = -1;
+        slow.rules.timeSlipPct = multiplier;
+        float duration = multiplier / 50.f;
+        assert(slow.timeSlipDuration() == duration);
+        assert(abs(slow.timeStep(duration / 2, true) - duration * .175f) < .0001f && slow.yb == .5f);
+        assert(abs(slow.timeStep(duration, true) - duration * .675f) < .0001f && !slow.yb);
+        slow.run.kit = Run::Cryostat;
+        assert(slow.timeSlipDuration() == 2 * duration);
+    }
+
+    // Independent fractional damage follows each target through a replay
+    // and is cleared when that slot is reused.
+    g = stage(3);
+    g.rules = expert;
+    auto &a = *g.spawn(Hornet, 1, 3);
+    auto &b = *g.spawn(Hornet, -1, 3);
+    assert(!g.primaryHit(a, 1) && a.hp == 2);
+    Game snapshot = g;
+    assert(!g.primaryHit(b, 1) && b.hp == 2);
+    assert(!g.primaryHit(a, 1) && a.hp == 1);
+    assert(!snapshot.primaryHit(snapshot.foes[0], 1) && snapshot.foes[0].hp == a.hp);
+    assert(g.primaryHit(a, 1));
+    assert(g.spawn(Hornet, 1, 3) == &a && !a.hullFraction);
+    g.rules.damagePct = 200;
+    assert(g.primaryHit(a, 1));
+
+    g = stage(4);
+    g.floor = -1;
+    g.pitch = g.yaw = 0;
+    auto &kite = *g.spawn(Kite, 1, 3);
+    kite.pos = g.p + vec3(0, 0, -4.5f);
+    auto &part = g.parts.front();
+    part.age = 0;
+    part.pos = g.p + vec3(0, 1.41f, -6);
+    assert(!g.inReach(kite) && !g.grabbable(kite) && !g.recoverable(part));
+    g.rules = assist;
+    assert(g.inReach(kite) && g.grabbable(kite) && g.recoverable(part));
+
+    auto waves = [](int percent) {
+        Game g = stage(3);
+        g.rules.enemiesPct = percent;
+        g.started = true;
+        int contacts = 0;
+        for (int i = 0; i < 4; ++i) {
+            g.foes = {};
+            g.trigger = 0;
+            g.combat({});
+            for (auto &e : g.foes)
+                contacts += e.hp > 0;
+            if (g.foes[1].hp)
+                assert(g.foes[1].arrival > 0 && g.foes[1].pos != g.foes[0].pos);
+        }
+        return contacts;
+    };
+    assert(waves(0) == 0 && waves(50) == 2 && waves(100) == 4 && waves(150) == 6 && waves(200) == 8);
+    // Turning off ordinary arrivals cannot remove the required finale.
+    auto finale = stage(stages);
+    finale.rules.enemiesPct = 0;
+    finale.started = true;
+    finale.combat({});
+    assert(finale.flagship && finale.bossShielded() && finale.foes[0].kind == Cathedral);
+    finale.foes[0].pistol = 0;
+    finale.combat({});
+    assert(!finale.foes[3].hp);
+}
 } // namespace
 int main() {
+    flightRules();
     gunCounter();
     {
         auto g = stage(12);

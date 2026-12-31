@@ -47,7 +47,7 @@ inline constexpr Stock stock[Count] = {{"Shotgun", "Both barrels fire at once. A
                                        {"Slip drive", "Start each stage with a spare burst", 5},
                                        {"Arc mesh", "A burst can deflect an impact", 7},
                                        {"Arc caster", "Chain a stun through three targets", 10},
-                                       {"Harpoon", "Reel yourself in. Kills collect scrap", 11},
+                                       {"Harpoon", "Hold to reel. Release to coast", 11},
                                        {"Flak", "Burst nearby missiles out of the sky", 9}};
 // Numeric IDs 1–3 are retained for older checkpoints and replays.
 enum Primary { Riveter = 1, Shotgun, RailLance, ArcCaster, Harpoon, Flak };
@@ -70,7 +70,20 @@ struct Run {
     Logbook book{};
     int stage = 1, scrap = 0, earned = 0, deposited = 0, hearts = 3, capacity = 3, gun = 1, kills = 0,
         rides = 0;
-    int lives = 2;
+    int lives = 2, rewindLimit = 2, excessSpent = 0;
+    bool quietFlight = false;
+    // Preserve spent charges across moves through a lower limit, including
+    // zero. Dragging the slider back cannot refill the time machine.
+    void setRewinds(int limit) {
+        const int spent = rewindLimit - lives + excessSpent;
+        rewindLimit = std::clamp(limit, 0, 5);
+        lives = std::max(0, rewindLimit - spent);
+        excessSpent = std::max(0, spent - rewindLimit);
+    }
+    void refillRewinds() {
+        lives = rewindLimit;
+        excessSpent = 0;
+    }
     int second = 0, handsOut = 1;
     bool owns(int w) const { return w >= Riveter && w <= Flak && (w == gun || w == second); }
     int leftGun() const { return (handsOut&1) && (stage>=3 || gun!=Riveter) ? gun : 0; }
@@ -101,6 +114,12 @@ struct Run {
     }
     bool canPay(int price) const { return price >= 0 && cash >= price; }
     std::string balance() const { return bank::price(tender, cash, change); }
+    bool perk(bko::PerkId id) const { return (perks & (1 << id)) != 0; }
+    void startGear(int owned) {
+        perks = owned;
+        if (perk(bko::Stash)) salvage(3);
+        if (perk(bko::Plating)) ++shields;
+    }
     int rerollLimit() const { return perks & (1 << bko::Shipments) ? 3 : 2; }
     int rerollCost() const {
         if (reshuffles == 0 && (perks & (1 << bko::First)))
@@ -137,10 +156,10 @@ struct Run {
         return stage == 1 ? 2 : stage == 2 ? 3 : leg() == 5 ? 1 : stage % 6 == 0 ? 4 : 2;
     }
     int progress(int perfect) const {
-        return stage < 3 ? perfect : leg() == 5 ? rides - initialRides : drones - initialDrones;
+        return stage < 3 || quietFlight ? perfect : leg() == 5 ? rides - initialRides : drones - initialDrones;
     }
     const char *mission() const {
-        return stage < 3 ? "Clean landings" : leg() == 5 ? "Ride a drone" : "Down drones";
+        return stage < 3 || quietFlight ? "Clean landings" : leg() == 5 ? "Ride a drone" : "Down drones";
     }
     // The third payout slot retains its original bit in saved runs. Rotate
     // a six-job sheet from the root seed, dealing each job once per six flights.
@@ -255,7 +274,7 @@ struct Run {
         int aid = PlatePack;
         if (hearts < capacity)
             aid = capacity - hearts >= 2 && (mix & 0x40) ? MedRoll : FieldPack;
-        else if (lives < 2 && (mix & 0x400))
+        else if (lives < rewindLimit && (mix & 0x400))
             aid = SpareTape;
         else if (!saves && (mix & 0x200))
             aid = DropLine;
@@ -316,6 +335,8 @@ struct Run {
             saves = 1;
             break;
         case SpareTape:
+            if (lives >= rewindLimit) return false;
+            excessSpent = 0;
             ++lives;
             break;
         case Case:
@@ -475,8 +496,11 @@ struct Run {
     void deliver(float seconds, float target, int perfect) {
         kit = Empty;
         clock += seconds;
-        if (beacon())
-            lives = 2;
+        if (beacon()) {
+            refillRewinds();
+            if (perk(bko::Medic)) hearts = std::min(capacity, hearts + 1);
+            if (perk(bko::Depot)) salvage(3);
+        }
         int bonus = seconds <= target ? 6 : seconds <= target * 1.21f ? 4 : seconds <= target * 1.5f ? 2 : 0;
         checkContracts(perfect);
         if (seconds <= target * 1.5f)

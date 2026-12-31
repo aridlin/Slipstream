@@ -17,7 +17,7 @@ work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/t
 work/obj/render.o: assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/room.o: assets/aurelia.xz assets/rookfall.png
 work/obj/runner.o: assets/runner.bin
-work/obj/combat.o: src/pursuit.inc src/boarding.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc
+work/obj/combat.o: src/raids.inc src/pursuit.inc src/boarding.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc
 work/obj/flight.o: src/panel.inc src/climbing.inc
 work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katana.inc
 work/obj/threats.o: src/heavymodels.inc

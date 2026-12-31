@@ -2,6 +2,7 @@
 // impact and fly off the far side instead of tracking a dodge indefinitely.
 void Game::specialistTick(Enemy &e) {
     constexpr float dt = timestep;
+    const float step = attackStep();
     const float t = e.age, s = e.side;
     vec3 centre = p + vec3(0, .97f - .52f * slidePose, 0);
     e.pos += wind * dt;
@@ -27,7 +28,7 @@ void Game::specialistTick(Enemy &e) {
     if (e.kind == Harrier) {
         // A brief flash fixes the sightline. Stay on that line and the
         // cannon can still hit even if you've run toward the attacker.
-        if (u < .92f && u + dt >= .92f) {
+        if (u < .92f && u + step >= .92f) {
             vec3 dir = glm::normalize(e.aim - e.pos);
             float along = glm::dot(dir, centre - e.pos);
             if (along > 0 && along < 52 && glm::distance(centre, e.pos + dir * along) < 1.17f)
@@ -37,7 +38,7 @@ void Game::specialistTick(Enemy &e) {
         }
         if (u > 1.08f) {
             e.locked = false;
-            e.pos += vec3(-s * 31, 14, 24) * dt;
+            e.pos += vec3(-s * 31, 14, 24) * step;
             e.bank = s * .72f;
             if (u > 2.65f)
                 e.hp = 0;
@@ -48,11 +49,11 @@ void Game::specialistTick(Enemy &e) {
         if (u < 1.46f && e.pistol == 0 && ride < 0 && dashLeft <= 0 && glm::distance(p, e.pos) < 33.f) {
             e.shot = centre;
             e.volley = 1;
-            e.pos += dt * vec3(s * 3, 1, -7);
+            e.pos += step * vec3(s * 3, 1, -7);
             if (mantle < 0) {
-                velocity.x += s * dt * (floor < 0 ? 14.f : 28.f);
+                velocity.x += s * step * (floor < 0 ? 14.f : 28.f);
                 if (floor < 0)
-                    velocity.y += dt * 7.f;
+                    velocity.y += step * 7.f;
             }
         } else {
             if (!e.pistol) {
@@ -61,7 +62,7 @@ void Game::specialistTick(Enemy &e) {
             }
             e.locked = false;
             e.volley = 0;
-            e.pos += dt * vec3(s * 24, 9, -14);
+            e.pos += step * vec3(s * 24, 9, -14);
             e.bank = -s * .63f;
             if (t - e.pistol > 1.75f)
                 e.hp = 0;
@@ -69,7 +70,7 @@ void Game::specialistTick(Enemy &e) {
     } else {
         // Raster across the captured deck height. Swept test against
         // Sova's stance, including crouch clearance and jump height.
-        e.pos += dt * vec3(-s * 3.5f, 0, 20);
+        e.pos += step * vec3(-s * 3.5f, 0, 20);
         e.yaw = 3.141593f - s * .173f;
         e.bank = 0;
         if (!e.pistol && abs(p.z - e.pos.z) < 1.25f && abs(p.x - e.pos.x) < 5.35f && e.pos.y > p.y + .04f &&
@@ -79,7 +80,7 @@ void Game::specialistTick(Enemy &e) {
         }
         if (u > 1.22f) {
             e.locked = false;
-            e.pos.y += (u - 1.22f) * dt * 13;
+            e.pos.y += (u - 1.22f) * step * 13;
             e.bank = s * .53f;
         }
         if (u > 2.75f)

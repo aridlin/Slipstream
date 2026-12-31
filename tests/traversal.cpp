@@ -130,6 +130,85 @@ void sliding() {
     assert(!idle.sliding() && !idle.diving && !idle.started);
 }
 
+void traversalRules() {
+    Input jump;
+    jump.jump = true;
+    auto leap = [&](int milliseconds, int delay) {
+        Game g;
+        g.rules.coyoteMs = milliseconds;
+        g.generate(1, 0);
+        g.step({});
+        assert(g.floor == 0 && g.hang == milliseconds / 1000.f);
+        if (delay) {
+            g.floor = -1;
+            g.p.x += 24.f;
+            for (int j = 1; j < delay; ++j)
+                g.step({});
+        }
+        g.step(jump);
+        return (g.flags & Leap) != 0;
+    };
+    // Zero disables late jumps without disabling ordinary grounded jumps.
+    assert(leap(0, 0) && !leap(0, 1));
+    assert(leap(105, 15) && !leap(105, 16));
+    assert(leap(180, 25) && !leap(180, 26));
+
+    // Queue a jump just before touchdown. Early presses expire even
+    // with an active coyote setting. A fresh press always works.
+    for (int ms : {0, 145, 300}) {
+        Game g;
+        g.generate(1, 0);
+        g.rules.bufferMs = ms;
+        g.floor = -1;
+        g.p.y += 15;
+        g.step(jump);
+        assert(g.buffer == ms / 1000.f && !(g.flags & Leap));
+        for (int i = 0; i < 24; ++i)
+            g.step({});
+        g.floor = 0;
+        g.p = g.fleet[0].pose.world({0, 0, 2});
+        g.velocity = {};
+        g.step({});
+        assert(bool(g.flags & Leap) == (ms == 300));
+        if (ms == 0) {
+            g.step(jump);
+            assert(g.flags & Leap);
+        }
+    }
+
+    auto steer = [](int percent, bool air) {
+        Game g;
+        g.generate(1, 0);
+        g.rules.airControlPct = percent;
+        if (air) {
+            g.p.y += 3;
+            g.floor = -1;
+        }
+        Input strafe;
+        strafe.x = 1;
+        g.step(strafe);
+        return g.velocity;
+    };
+    auto slow = steer(50, true), fast = steer(200, true);
+    assert(slow.x > 0 && fast.x == 4 * slow.x && slow.y == fast.y);
+    assert(steer(50, false) == steer(200, false));
+
+    Input grab;
+    grab.grab = true;
+    auto edge = approach(3, 3.6f);
+    assert(!edge.nextHold().ready);
+    edge.rules = FlightRules::preset(FlightRules::Assist);
+    assert(edge.nextHold().ready);
+    edge.step(grab);
+    assert(edge.mantle == cargo && (edge.flags & Catch));
+    auto close = approach(3, 2.f, true);
+    assert(close.nextHold().ready);
+    close.rules = FlightRules::preset(FlightRules::Expert);
+    assert(!close.nextHold().ready);
+    close.step(grab);
+    assert(close.mantle < 0 && !(close.flags & Catch));
+}
+
 void previewAndDrop() {
     Input right;
     right.grab = true;
@@ -329,6 +408,7 @@ void playerPose() {
 } // namespace
 
 int main() {
+    traversalRules();
     playerPose();
     sliding();
     previewAndDrop();

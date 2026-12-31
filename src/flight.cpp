@@ -122,7 +122,10 @@ void Game::retry() {
     auto keep = std::move(fleet);
     auto s = seed;
     int l = difficulty, n = attempt;
+    auto chosen = rules;
     *this = Game{};
+    rules = chosen;
+    rules.clamp();
     fleet = std::move(keep);
     seed = s;
     difficulty = l;
@@ -512,6 +515,7 @@ void Game::contacts(vec3 from, Input input) {
     // At 144 Hz maximum relative displacement is smaller than the 26 cm
     // body radius. Sweep the feet, shoulders and reach ahead in deck space.
     int oldFloor = floor;
+    const float margin = grabHands(input) ? holdMargin() : 0.f;
     floor = -1;
     vec3 horizontal = {p.x - from.x, 0, p.z - from.z + cruise * timestep};
     float len = glm::length(horizontal);
@@ -521,7 +525,7 @@ void Game::contacts(vec3 from, Input input) {
         if (d.wreck >= 0)
             continue;
         auto &m = d.pose;
-        if (abs(p.z - m.p.z) > (d.style == 5 ? 35.f : 17.f) || abs(p.x - m.p.x) > 17)
+        if (abs(p.z - m.p.z) > (d.style == 5 ? 35.f : 17.f) + margin || abs(p.x - m.p.x) > 17 + margin)
             continue;
         vec3 b = m.local(p), a = d.old.local(from);
         vec3 f = glm::transpose(m.rot) * dir;
@@ -776,6 +780,22 @@ void Game::reelHarpoon(bool launch) {
 void Game::tick(Input i) {
     if (harpoonFX && (floor >= 0 || ride >= 0 || mantle >= 0 || won || dead || harpoonFX <= harpoonTail))
         releaseHarpoon();
+    if (harpoonFX > harpoonTail) {
+        // Input.fire follows the only weapon in a right-only layout. With
+        // both hands occupied, only the matching trigger owns the cable.
+        const bool held = harpoonRight ? run.rightGun() == Harpoon && (rightOnly() ? i.fire : i.altFire)
+                                       : run.leftGun() == Harpoon && i.fire;
+        // A single tap with a queued board/grip still completes its approach.
+        // Once the trigger has been held, releasing it always cuts the line.
+        if (held) winchHeld = true;
+        else if (winchHeld || (!i.grab && !i.board && rideBuffer <= 0)) {
+            releaseHarpoon();
+            rideBuffer = 0;
+            // Keep the last pull's full vector. Air steering can bend the
+            // launch but must not brake it to running pace or spend a burst.
+            rocketCarry = max(rocketCarry, .78f);
+        }
+    }
     poseTick();
     rocketCarry = floor < 0 ? max(0.f,rocketCarry-timestep) : 0.f;
     if (run.rotary && i.board && (run.scrap || run.belt))
@@ -826,7 +846,7 @@ void Game::tick(Input i) {
         padFX = .60f;
         gliding = diving = false;
     } else if (i.jump)
-        buffer = .145f;
+        buffer = rules.bufferMs / 1000.f;
     if (!grabHands(i))
         panelLatch = false;
     if (mantle >= 0) {
@@ -872,7 +892,7 @@ void Game::tick(Input i) {
         vec3 adv = d.pose.world(d.old.local(p)) - p;
         p += adv;
         carry = adv / dt - wind;
-        hang = .105f;
+        hang = rules.coyoteMs / 1000.f;
         if (grabHands(i) && !i.jump && !panelLatch && nearBox()) {
             attach(boxCraft, d.pose.local(p), panelFloor(*this), panelLip(*this));
             hands = grabHands(i);
@@ -903,7 +923,8 @@ void Game::tick(Input i) {
             flags |= Slide;
         }
     }
-    if (buffer > 0 && hang > 0) {
+    // A zero buffer disables early presses, never the current input.
+    if ((i.jump || buffer > 0) && (grounded || hang > 0)) {
         float spring = landingAge < .17f && chain > 0 ? 1.f : 0.f;
         float boost = 2.3f * spring + (dashLeft > 0 ? 1.25f : 0.f);
         velocity += intent * boost;
@@ -979,6 +1000,10 @@ void Game::tick(Input i) {
             mag = glm::length(change);
             if (spinning) acc = min(acc, 7.f);
         }
+        // Scale deliberate horizontal steering after the high-speed
+        // limits. Coasting drag, jumps and the active dash stay unchanged.
+        if (!grounded && len > .01f)
+            acc *= rules.airControlPct / 100.f;
         if (mag > .00001f)
             velocity += change * (min(mag, dt * acc) / mag);
         if (grounded && landingAge > .9f)

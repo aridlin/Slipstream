@@ -52,6 +52,31 @@ void verifyRewind() {
     require(mode == Mode::Lost, "No game over");
     act(Retry);
     require(game.run.lives == 2, "Fresh run did not restore lives");
+    // A reduced cap cannot create charges, even after reloading or rewinding
+    // to a frame recorded on another preset.
+    for (int j = 0; j < 80; ++j) physics();
+    hud.settings.rules.rewinds = 5;
+    applyRules();
+    require(game.run.lives == 5, "Higher limit not applied");
+    fall();
+    require(rewind.active && game.run.lives == 4, "Five-charge rewind did not start");
+    rewind.advance(game, 2);
+    require(!rewind.active && game.rules.rewinds == 5 && game.run.lives == 4, "Rewind lost new limit");
+    act(Home);
+    keydown(SDLK_RETURN);
+    require(game.run.lives == 4 && game.run.rewindLimit == 5, "Custom charge save failed");
+    hud.settings.rules.rewinds = 0;
+    applyRules();
+    require(!game.run.lives, "Rewinds still enabled");
+    hud.settings.rules.rewinds = 5;
+    applyRules();
+    require(game.run.lives == 4, "Spent charge returned after changing cap");
+    hud.settings.rules.rewinds = 0;
+    applyRules();
+    fall();
+    require(game.dead && !rewind.active, "Disabled rewind still triggered");
+    hud.settings.rules = {};
+    applyRules();
     std::filesystem::remove_all(dir);
     std::cout << "Both rewinds, discarded contracts, reload and last death passed\n";
 }

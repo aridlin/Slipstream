@@ -8,13 +8,13 @@ The ARM64 and x86-64 packages support Android 8 or later and OpenGL ES 3.
 | `bash tooling/android/build.sh slipstream` | `Slipstream-Android.apk` | `pl.aridlin.slipstream` |
 | `bash tooling/android/build.sh local` | `Rookfall-Local.apk` | `pl.aridlin.blacksun` |
 
-Rookfall 0.25.4 (119) keeps the original Android save location, online
+Rookfall 0.25.5 (120) keeps the original Android save location, online
 services and updater. The build checks that the signer matches the public
 certificate of release 0.24.0 and enforces the updater's 32 MiB limit.
 Rookfall launches Slipstream in a private SDL activity. Leaving the flight
 returns to Rookfall.
 
-Standalone Slipstream 0.4.4 (5) has its own icon, saves and settings. It
+Standalone Slipstream 0.4.5 (6) has its own icon, saves and settings. It
 checks GitHub Releases for a signed manifest when launched. Gameplay remains
 available offline. A player can download an offered update or defer it.
 Before opening Android’s installer, the client verifies the APK size,

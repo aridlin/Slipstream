@@ -27,7 +27,7 @@ struct State {
     bool unreadable = false, closedBook = false;
 
     // Explicit fields avoid depending on struct padding or compiler ABI.
-    static constexpr int format = 7;
+    static constexpr int format = 8;
     template <class Archive> void fields(int version, Archive archive) {
         auto &r = run;
         archive(r.root, difficulty, attempt, r.stage, aboard, elapsed, time, shopTime, perfects, r.clock,
@@ -44,6 +44,8 @@ struct State {
             archive(r.airburst, r.second, r.handsOut, r.pendingGun, r.pickupStage);
         else if(r.gun != Riveter)
             r.second = Riveter;
+        if (version >= 8)
+            archive(r.rewindLimit, r.excessSpent);
     }
     bool valid() const {
         if (unreadable || !account.valid())
@@ -60,7 +62,7 @@ struct State {
             start.account = account;
             if (anchor.root != run.root || anchor.tender != run.tender || anchor.stage <= 1 ||
                 anchor.leg() != 1 || anchor.stage > run.stage || anchor.withdrawn != run.withdrawn ||
-                anchor.lives != 2 || !start.valid())
+                anchor.lives != anchor.rewindLimit || anchor.excessSpent || !start.valid())
                 return false;
         }
         auto &r = run;
@@ -83,7 +85,8 @@ struct State {
             !between(r.initialDrones, 0, r.drones) || !between(r.rides, 0, 1000000) ||
             !between(r.initialRides, 0, r.rides) || !between(r.cash, 0, 1000) ||
             !between(r.deposited, 0, beaconParts) || !between(r.reshuffles, 0, r.rerollLimit()) ||
-            !between(r.lives, 0, 2) || !between(r.change, 0, bank::groszPerDollar - 1) ||
+            !between(r.rewindLimit, 0, 5) || !between(r.lives, 0, r.rewindLimit) ||
+            !between(r.excessSpent, 0, 5 - r.rewindLimit) || (r.lives && r.excessSpent) || !between(r.change, 0, bank::groszPerDollar - 1) ||
             !between(r.withdrawn, 0, bko::limit) || r.perks != account.upgrades ||
             !between(r.completed, 0, Run::Express | Run::Mission | Run::Power))
             return false;

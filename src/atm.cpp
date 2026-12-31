@@ -12,8 +12,11 @@ constexpr Hit confirm{86, 527, 498, 73}, phoneKey{86, 391, 498, 52};
 Hit menu(int i) {
     return {86, 298.f + i * 87, 498, 74};
 }
+constexpr int perPage = 3, total = int(bko::perks.size());
+static_assert(total % perPage == 0 && total <= 9);
+constexpr Hit previous{86, 549, 161, 55}, following{423, 549, 161, 55};
 Hit perk(int i) {
-    return {86, 266.f + i * 110, 498, 98};
+    return {86, 255.f + i * 97, 498, 87};
 }
 Hit quick(int i) {
     return {86.f + i * 169, 391, 160, 52};
@@ -198,9 +201,16 @@ void ATM::key(SDL_Keycode k, Game &g, const Transaction &commit) {
             change(CashOut);
         if (k == SDLK_u || k == SDLK_3)
             change(Upgrades);
-    } else if (page == Upgrades && k >= SDLK_1 && k <= SDLK_3) {
-        selected = k - SDLK_1;
-        change(Review);
+    } else if (page == Upgrades) {
+        // The printed number is the account slot, even on the last page.
+        // Derive the page from that slot so Back restores the correct list.
+        if (k >= SDLK_1 && k < SDLK_1 + total) {
+            selected = k - SDLK_1;
+            change(Review);
+        } else if (k == SDLK_LEFT || k == SDLK_PAGEUP)
+            selected = (selected + total - perPage) % total;
+        else if (k == SDLK_RIGHT || k == SDLK_PAGEDOWN)
+            selected = (selected + perPage) % total;
     } else if (page == CashIn || page == CashOut || page == Pin) {
         message.clear();
         if (k == SDLK_BACKSPACE) {
@@ -250,10 +260,15 @@ void ATM::pointer(float canvas, float mx, float my, Game &g, const Transaction &
             tap(keys[i]);
             return;
         }
+    if (page == Upgrades && (hit(previous) || hit(following))) {
+        tap(hit(previous) ? SDLK_LEFT : SDLK_RIGHT);
+        return;
+    }
     if (page == Home || page == Upgrades) {
+        int first = page == Home ? 0 : selected / perPage * perPage;
         for (int i = 0; i < 3; i++)
             if (hit(page == Home ? menu(i) : perk(i))) {
-                tap(SDLK_1 + i);
+                tap(SDLK_1 + first + i);
                 return;
             }
     } else if (hit(confirm))
@@ -276,6 +291,10 @@ void ATM::event(const SDL_Event &e, SDL_Window *window, Game &g, const Transacti
         return;
     if (e.type == SDL_KEYDOWN && (!e.key.repeat || e.key.keysym.sym == SDLK_BACKSPACE))
         key(e.key.keysym.sym, g, commit);
+    if (page == Upgrades && e.type == SDL_MOUSEWHEEL && e.wheel.y) {
+        bool next = (e.wheel.y < 0) != (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED);
+        key(next ? SDLK_RIGHT : SDLK_LEFT, g, commit);
+    }
     if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         int w, h;
         SDL_GetWindowSize(window, &w, &h);
@@ -571,7 +590,7 @@ struct Console {
             l({-18, 13}, {-6, 21}, 3, fg);
             l({-8, 21}, {4, 21}, 5, fg);
             star(0, -4, 9, fg);
-        } else {
+        } else if (id == 3 + bko::First) {
             // Punched ticket with a priority star.
             q({-27, -9}, {20, -24}, {28, 7}, {-18, 23}, fg);
             q({-24, -7}, {18, -20}, {25, 5}, {-16, 19}, hi);
@@ -580,9 +599,49 @@ struct Console {
             for (int i = 0; i < 5; i++)
                 l({5.f + i * 1.6f, -15.f + i * 5.5f}, {6.f + i * 1.6f, -12.f + i * 5.5f}, 2, fg);
             star(-5, 1, 13, fg);
+        } else if (id == 3 + bko::Stash) {
+            for (vec2 p : {vec2(-13, 9), vec2(13, 9), vec2(0, -13)}) {
+                float a = x + p.x, b = y + p.y;
+                plate(a - 12, b - 11, 24, 22, 6, fg);
+                arc(a, b, 40, 205, 9, 3, hi);
+                dot(a, b, 5, bg);
+            }
+        } else if (id == 3 + bko::Plating) {
+            for (float side : {-1.f, 1.f}) {
+                q({0, -25}, {side * 22, -18}, {side * 17, 10}, {0, 25}, fg);
+                q({0, -19}, {side * 16, -14}, {side * 12, 8}, {0, 18}, side < 0 ? hi : bg);
+            }
+            l({0, -18}, {0, 19}, 3, fg);
+        } else if (id == 3 + bko::Magnet) {
+            arc(x, y + 3, 0, 180, 22, 12, hi);
+            for (float side : {-1.f, 1.f}) {
+                float a = x + side * 16;
+                u.rect(a - 6, y - 10, 12, 14, hi);
+                u.rect(a - 6, y - 21, 12, 9, fg);
+            }
+            star(0, -10, 9, fg);
+        } else if (id == 3 + bko::Relay) {
+            for (float start : {-55.f, 125.f}) {
+                arc(x, y, start, start + 110, 26, 4, fg);
+                arc(x, y, start + 11, start + 99, 18, 3, fg);
+            }
+            q({2, -22}, {11, -22}, {0, 0}, {-11, 4}, hi);
+            q({-2, -1}, {11, -4}, {-8, 24}, {-4, 3}, hi);
+        } else if (id == 3 + bko::Medic) {
+            plate(x - 11, y - 22, 22, 12, 4, fg);
+            u.rect(x - 7, y - 18, 14, 6, bg);
+            plate(x - 25, y - 14, 50, 34, 6, fg);
+            u.rect(x - 4, y - 9, 8, 24, bg);
+            u.rect(x - 12, y - 1, 24, 8, bg);
+        } else if (id == 3 + bko::Depot) {
+            arc(x, y - 3, 180, 360, 23, 23, fg);
+            for (float dx : {-21.f, -7.f, 7.f, 21.f})
+                l({dx, -4}, {dx * .5f, 8}, 2, fg);
+            plate(x - 14, y + 7, 28, 17, 3, hi);
+            u.rect(x - 3, y + 7, 6, 17, fg);
         }
     }
-    void choice(int i) {
+    void choice(int i, int installed) {
         Hit b = menu(i);
         bool hot = over(b);
         unsigned bg = hot ? accent : paper, fg = hot ? onAccent : ink;
@@ -591,7 +650,12 @@ struct Console {
         u.quad({b.x, b.y}, {b.x + 90, b.y}, {b.x + 68, b.y + b.h}, {b.x, b.y + b.h}, ink);
         badge(b.x + 40, b.y + 37, i, paper, ink, glow);
         const char *names[] = {"DEPOSIT", "PLIK WITHDRAWAL", "PERMANENT UPGRADES"};
-        u.text(b.x + 98, b.y + 49, names[i], 36, fg, true, -.015f);
+        if (i == 2) {
+            u.text(b.x + 98, b.y + 35, names[i], 32, fg, true, -.015f);
+            u.text(b.x + 98, b.y + 58, std::to_string(installed) + " / " + std::to_string(total) +
+                       " installed", 17, fg);
+        } else
+            u.text(b.x + 98, b.y + 49, names[i], 36, fg, true, -.015f);
         mid(b.x + b.w - 39, b.y + 43, i == 0 ? "[D]" : i == 1 ? "[W]" : "[U]", 19, fg);
     }
 };
@@ -740,8 +804,11 @@ void ATM::draw(HUD &u, Game &g, Renderer &r) {
         c.mid(468, 264, bko::pln(g.run.walletPLN()), 18, ink);
         u.rect(333, 190, 2, 79, ink);
         u.rect(86, 280, 498, 2, ink);
+        int installed = 0;
+        for (int i = 0; i < total; ++i)
+            installed += account->has(i);
         for (int i = 0; i < 3; i++)
-            c.choice(i);
+            c.choice(i, installed);
         c.mid(335, 592, "Withdrawals left this run   " + bko::pln(left) + " / " + bko::pln(bko::limit), 16,
               ink);
     } else if (page == CashOut || page == CashIn) {
@@ -774,19 +841,24 @@ void ATM::draw(HUD &u, Game &g, Renderer &r) {
         c.button(confirm, "WITHDRAW   " + bko::pln(amount) + "   [ENTER]", true);
     } else if (page == Upgrades) {
         title("PERMANENT UPGRADES");
-        u.text(86, 249, "Account   " + bko::pln(account->balance), 17, ink);
-        for (int i = 0; i < 3; i++) {
-            Hit b = perk(i);
+        u.text(86, 244, "Account   " + bko::pln(account->balance), 17, ink);
+        int sheet = selected / perPage;
+        for (int row = 0; row < perPage; ++row) {
+            Hit b = perk(row);
+            int i = sheet * perPage + row;
             const auto &p = bko::perks[i];
             unsigned bg = c.over(b) ? c.accent : c.paper, fg = c.over(b) ? c.onAccent : ink;
             u.rect(b.x, b.y, b.w, b.h, ink);
             u.rect(b.x + 79, b.y + 2, b.w - 81, b.h - 4, bg);
-            c.badge(b.x + 39, b.y + 49, 3 + i, c.paper, ink, c.glow);
-            u.text(177, b.y + 40, "[" + std::to_string(i + 1) + "]", 17, fg);
-            u.text(218, b.y + 43, p.title, 33, fg, true, -.015f);
-            u.text(177, b.y + 74, p.desc, 17, fg);
-            c.mid(514, b.y + 40, account->has(i) ? "OWNED" : bko::pln(p.price), 18, fg);
+            c.badge(b.x + 39, b.y + b.h * .5f, 3 + i, c.paper, ink, c.glow);
+            u.text(177, b.y + 35, "[" + std::to_string(i + 1) + "]", 17, fg);
+            u.text(218, b.y + 38, p.title, 32, fg, true, -.015f);
+            u.text(177, b.y + 67, p.desc, 17, fg);
+            c.mid(518, b.y + 35, account->has(i) ? "OWNED" : bko::pln(p.price), 18, fg);
         }
+        c.button(previous, "<  PREV");
+        c.button(following, "NEXT  >");
+        c.mid(335, 583, std::to_string(sheet + 1) + " / " + std::to_string(total / perPage), 20, ink);
     } else if (page == Review) {
         const auto &perk = bko::perks[selected];
         title("PERMANENT UPGRADE");

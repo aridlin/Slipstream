@@ -1,12 +1,13 @@
 // Each hand has its own cooldown. Both shotgun barrels fire in one blast.
 // Rewinds keep the same targets, traces and spent shots.
-bool Game::primaryHit(Enemy &e, int amount) {
+bool Game::primaryHit(Enemy &e, int amount, bool gun) {
     if (e.hp <= 0 || (e.kind == Cathedral && bossShielded()))
         return false;
     flags |= Contact;
     hitFX = .12f;
     e.hit = .11f;
-    e.hp -= amount + int(run.kit == Run::SplitTip);
+    amount += int(run.kit == Run::SplitTip);
+    e.hp -= gun ? rules.gunDamage(amount, e.hullFraction) : amount;
     if (e.hp > 0)
         return false;
     destroy(e);
@@ -99,6 +100,7 @@ void Game::primaryFire(int model, bool secondary, bool right) {
         harpoonFX = harpoonTime;
         harpoonPoint = trace;
         harpoonRight = right;
+        winchHeld = false;
         const int before = nextPart;
         const bool killed = primaryHit(e, 4);
         if (killed && nextPart != before) {

@@ -5,7 +5,7 @@ Game::Hold Game::findHold(int id, vec3 b, vec3 f, bool anticipate) const {
     if (!canClimb() || d.wreck >= 0 || grace > 0 || id == floor)
         return {};
     vec3 facing = glm::transpose(d.pose.rot) * vec3(-sinf(yaw), 0, -cosf(yaw));
-    const float radius = (run.has(LongReach) ? 2.85f : 2.16f) * (weapon ? 1.f : 1.48f);
+    const float radius = rules.reach(holdRadius());
     if (d.climb && b.z >= 3.55f && b.z < 28 && facing.z < -.16f) {
         float x = clamp(b.x, -2.36f, 2.36f);
         for (int k = 0; k <= d.climb; ++k) {
@@ -76,10 +76,11 @@ Game::Hold Game::nextHold() const {
     vec3 drift(velocity.x + carry.x, 0, velocity.z + carry.z);
     vec3 dir = glm::length(drift) > .1f ? glm::normalize(drift) : vec3(-sinf(yaw), 0, -cosf(yaw));
     Hold preview;
+    const float margin = holdMargin();
     for (int id = 0; id < int(fleet.size()); ++id) {
         const auto &d = fleet[id];
         vec3 b = d.pose.local(p);
-        if (abs(b.x) > 18 || abs(b.z) > (d.style == 5 ? 35.f : d.climb ? 28.f : 17.f))
+        if (abs(b.x) > 18 + margin || abs(b.z) > (d.style == 5 ? 35.f : d.climb ? 28.f : 17.f) + margin)
             continue;
         vec3 f = glm::transpose(d.pose.rot) * dir;
         f.y = 0;

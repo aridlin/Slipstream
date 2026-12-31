@@ -6,7 +6,7 @@ inline const char *brief(int stage) {
     // One radio line per flight. The controls and changing counts are drawn
     // separately so these lines never contradict a saved or resumed run.
     static constexpr const char *lines[] = {"AURELIA / Take the Ytterbium west. Leave your unit to me.",
-                                            "Ride the supply line west. That fuel buys you two rewinds.",
+                                            "Ride the supply line west. Keep that fuel close.",
                                             "The drones found the convoy. They want the fuel intact.",
                                             "A beacon is broadcasting your old call sign on the next flight.",
                                             "Get inside the transport. Its beacon can save this moment.",
@@ -35,7 +35,7 @@ inline const char *brief(int stage) {
                                             "Five beacons on the route. One left to reach.",
                                             "Last beacon before the border. Get aboard and set the anchor.",
 
-                                            "Five flights left. These two rewinds have to last.",
+                                            "Five flights left. No more beacons before the border.",
                                             "You can see the border lights through the gaps in the cloud.",
                                             "Your other voice comes back once. 'Send her back.'",
                                             "Lev is on the last supply flight. He waves you past.",

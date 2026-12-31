@@ -1,4 +1,5 @@
 #pragma once
+#include "difficulty.hpp"
 #include "render.hpp"
 #include <SDL_keycode.h>
 #include <array>
@@ -16,7 +17,7 @@ struct Settings {
         Display,
         Controls,
         Audio,
-        Experimental,
+        Difficulty,
         Data,
 #if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
         Views = Data
@@ -24,7 +25,7 @@ struct Settings {
         Views
 #endif
     } view = Display;
-    enum Drag { Idle, Shade, Hue, Fov, Sensitivity, Master, Music, Effects } dragging = Idle;
+    enum Drag { Idle, Shade, Hue, Rule, Fov, Sensitivity, Master, Music, Effects } dragging = Idle;
     enum Bind {
         Forward,
         Back,
@@ -74,6 +75,17 @@ struct Settings {
     std::string playerId;
     static constexpr int minFov = 50, defaultFov = 72, maxFov = 100;
     int verticalFov = defaultFov;
+    FlightRules rules{}, customRules{};
+    bool editingCustom = false;
+    static constexpr int rulesPerPage = 5;
+    int rulePage = 0, ruleFocus = 0;
+    void flipRules() {
+        rulePage = 1 - rulePage;
+        ruleFocus = 0;
+    }
+    FlightRules::Preset currentPreset() const { return editingCustom ? FlightRules::Custom : rules.mode(); }
+    void selectPreset(FlightRules::Preset);
+    void adjustRule(int direction);
     float sensitivity = 1, master = 1, music = 1, effects = 1;
     bool pending() const { return capture >= 0 || resetting; }
     void cancel();

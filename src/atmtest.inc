@@ -156,12 +156,58 @@ void verifyATM() {
                 !game.run.walletPLN() && game.run.lives == 2 && game.run.pendingGun == Shotgun,
             "Fifth stop or bank did not survive reload");
     frame("work/fifth-autosave.png");
+
+    // Go through the same finger-to-pointer dispatch as a tap on a phone.
+    auto touch = [&](float x, float y) {
+        for (auto type : {SDL_FINGERDOWN, SDL_FINGERUP}) {
+            SDL_Event e{};
+            e.type = type;
+            e.tfinger.fingerId = 1;
+            e.tfinger.x = x / 1440.f;
+            e.tfinger.y = y / 810.f;
+            require(!touchEvent(e), "ATM touch was not forwarded");
+            a.event(e, window, game, [&](bko::Action action, int n) { return transact(action, n); });
+        }
+    };
+    keydown(SDLK_a);
+    press(SDLK_u);
+    press(SDLK_RIGHT);
+    frame("work/atm-upgrades-2.png");
+    touch(615, 575); // Next
+    frame("work/atm-upgrades-3.png");
+    click(400, 490);
+    require(a.page == ATM::Review, "Last upgrade was not selectable");
+    press(SDLK_ESCAPE);
+    touch(400, 490);
+    enter();
+    int remaining = prior + 11259 - bko::perks[bko::Depot].price;
+    require(a.page == ATM::Receipt && account.has(bko::Depot) && account.balance == remaining,
+            "Back lost the selected upgrade page");
+    enter();
+    press(SDLK_u);
+    click(260, 575); // Previous
+    click(400, 300);
+    enter();
+    remaining -= bko::perks[bko::Stash].price;
+    require(a.page == ATM::Receipt && account.has(bko::Stash) && account.balance == remaining,
+            "Second page addressed the wrong account slot");
+    enter();
+    frame("work/atm-upgrades-owned.png");
+    press(SDLK_u);
+    press(SDLK_KP_9);
+    enter();
+    require(a.page == ATM::Review && account.balance == remaining, "Owned upgrade charged twice");
+    press(SDLK_ESCAPE);
+    press(SDLK_ESCAPE);
+    press(SDLK_ESCAPE);
+    require(!a.open, "Cannot leave upgrade pages");
     act(Depart);
     act(Home);
     loadCheckpoint();
     act(ContinueRun);
     require(mode == Mode::Running && game.run.stage == 6 && savedRun.anchored &&
-                game.run.root == fifth.root && account.balance == prior + 11259 && !game.run.walletPLN(),
+                game.run.root == fifth.root && account.balance == remaining && !game.run.walletPLN() &&
+                account.has(bko::Shipments) && account.has(bko::Stash) && account.has(bko::Depot),
             "Beacon failed to restore sixth launch");
     std::cout << "Flight five retry, 12499 KMF MAX, busy rollback, stop and flight six reload passed\n";
     std::filesystem::remove(checkpointFile);

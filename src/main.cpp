@@ -89,7 +89,18 @@ struct App {
     bool preview = false;
     bool muted = false, running = true, full = false, testing = false;
     float tm = 0, wait = 0, acc = 0, frameTime = .01f;
-    uint64_t key() const { return uint64_t(game.run.root) * 3 + game.difficulty; }
+    uint64_t key() const {
+        // Preserve the existing Standard time table. Compare other runs
+        // only with the same route, course difficulty and tuning.
+        uint64_t route = uint64_t(game.run.root) * 3 + game.difficulty;
+        const auto &r = game.rules;
+        if (r == FlightRules{}) return route;
+        uint64_t id = route;
+        for (int x : {r.coyoteMs, r.reachPct, r.enemiesPct, r.damagePct, r.rewinds, r.airControlPct,
+                      r.bufferMs, r.attackPct, r.immunityMs, r.timeSlipPct})
+            id = (id ^ uint64_t(x)) * 1099511628211ULL;
+        return id | (1ULL << 63);
+    }
     bool inheritedDisplay = false, storyMenu = false, returning = false;
     // The host keeps its GL context between visits. Reuse its flight meshes,
     // font atlas and shader programs, but start with fresh game and UI state.
@@ -233,6 +244,14 @@ struct App {
         }
         begin(seed, diff);
     }
+    void updateLoadout(Run &run) const {
+        run.setRewinds(hud.settings.rules.rewinds);
+        run.quietFlight = hud.settings.rules.enemiesPct < 50;
+    }
+    void applyRules() {
+        game.rules = hud.settings.rules;
+        updateLoadout(game.run);
+    }
 #include "settings.inc"
 #include "checkpoint.inc"
 #include "bank.inc"
@@ -277,7 +296,9 @@ struct App {
         do {
             r.tender = draw();
         } while (bank::currencyIndex(r.tender) == bank::currencyIndex(game.run.tender));
-        r.perks = account.upgrades;
+        r.startGear(account.upgrades);
+        game.rules = hud.settings.rules;
+        updateLoadout(r);
         game.stage(r, diff);
         game.attempt = attempt;
     }
@@ -430,6 +451,8 @@ struct App {
             }
             r.stage++;
             int attempt = game.attempt;
+            game.rules = hud.settings.rules;
+            updateLoadout(r);
             game.stage(r, game.difficulty);
             telemetry.next(game);
             game.attempt = attempt;

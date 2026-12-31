@@ -71,6 +71,7 @@ struct Rewind {
     void advance(Game &g, float dt) {
         phase = min(1.f, phase + dt / (.87f + .22f * min(4.f, seconds)));
         int back = int(ease(phase) * target + .5f);
+        const auto rules = g.rules;
         g = ago(back);
         // Keep the cause of this rewind on screen, never a prior impact
         // pulled out of history. Falling off with health left has no cue.
@@ -86,6 +87,11 @@ struct Rewind {
             active = false;
             head = count = skip = 0;
         }
+        // Rewinding restores a flight snapshot, never the settings menu.
+        g.rules = rules;
+        g.run.quietFlight = rules.enemiesPct < 50;
+        g.run.rewindLimit = rules.rewinds;
+        g.run.excessSpent = 0;
         g.run.lives = remaining;
     }
 };

@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.4.4**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.4.5**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -22,10 +22,10 @@ Three clean fast transfers store an extra burst. Cross the middle of a flying wi
 
 ## Stolen time
 
-- **Hold C in the air** to slow the world to 35% speed while you look around and line up your next move. A full Yb bar gives you two seconds. Reaching a new deck restores a quarter of the bar. A perfect landing or a climb restores half.
+- **Hold C in the air** to slow the world to 35% speed while you look around and line up your next move. A full Yb bar gives you two seconds on Standard. Reaching a new deck restores a quarter of the bar. A perfect landing or a climb restores half.
 - **Echo Burst** unlocks on flight 6. Once your bursts are spent, hold C and tap Shift to squeeze out another midair burst for a quarter bar. A new deck resets the ability.
-- **Two automatic rewinds** are separate from the bar. A fatal fall or hit plays the last few seconds backward to a safe foothold. Items, threats, contracts, ammunition and the clock return to that moment. A rescue line can catch a fall before you spend a rewind.
-- **Beacons at 5, 10, 15, 20 and 25** refill both rewinds and save your next departure with the gear you chose at the stop. If you die without a rewind, press Enter to return to the last beacon. Reaching a beacon flight protects its launch. If you run out of rewinds on flight 5, 10, 15, 20 or 25, retry that flight with your launch gear. The refill comes when you land. Hold R for 0.8 seconds to start over at flight 1 with a fresh seed.
+- **Automatic rewinds** (two by default) are separate from the bar. A fatal fall or hit plays the last few seconds backward to a safe foothold. Items, threats, contracts, ammunition and the clock return to that moment. A rescue line can catch a fall before you spend a rewind.
+- **Beacons at 5, 10, 15, 20 and 25** refill available rewinds and save your next departure with the gear you chose at the stop. If you die without a rewind, press Enter to return to the last beacon. Reaching a beacon flight protects its launch. If you run out of rewinds on flight 5, 10, 15, 20 or 25, retry that flight with your launch gear. The refill comes when you land. Hold R for 0.8 seconds to start over at flight 1 with a fresh seed.
 
 ![The open cargo ramp on approach](docs/approach.png)
 
@@ -36,7 +36,7 @@ Three clean fast transfers store an extra burst. Cross the middle of a flying wi
 Pat’s gun counter at Floormart opens after flights 3, 7, 11, 15, 19, 23 and 27. A final pickup counter opens after 29. Your first order reserves a slot and charges your wallet. Pat puts the gun in your left hand on the next visit. That leaves the other gun stowed on the right. You can sell either gun when both slots are full and order again on that same visit. You keep one gun for the next flight. Lev sells support gear and an immediate rail lance if you have a free slot.
 
 - Only Floormart sells the shotgun. Order it after flight 3 for pickup after flight 7. Both barrels fire together. Aim down and behind you to carry a jump farther.
-- The harpoon reels you toward a moving target. A lethal hit salvages the wreck and pulls you to the impact point.
+- Hold the harpoon trigger to reel toward a moving target. Release early to carry the pull into a jump or glide without spending a burst. Stay attached to brake near the target. A lethal hit salvages the wreck. Tap with Board to queue an automatic approach.
 - The arc caster stuns chains of up to three enemies. Flak makes a short-lived interception cloud.
 - The rail lance punches through lined-up targets. The stock riveter has sustained fire and light recoil.
 
@@ -65,6 +65,7 @@ Press **A** at a shop or supply stop to open the **BKO Bank Olski** ATM. Deposit
 - **D** deposits any amount you can cover, down to 0.01 zł.
 - **W** starts a withdrawal. Enter the amount, press **P** to raise your phone, type its six-digit PLIK code on the ATM and confirm. Each code lasts two minutes and a successful transfer consumes it. Withdrawals across all stops share a **25 zł** limit per run.
 - **U** spends savings on permanent shop improvements. Extra Shipment adds another reroll, Crew Rate halves the fee, and First Pick makes the first reroll at each shop free.
+- Use the page arrows to browse upgrades, or press **1–9** to review one. Scrap Stash gives you three extra scrap at launch and Hull Plating adds a shield. Magnetic Glove extends scrap reach by 25% and Pulse Relay cuts EMP cooldown by 20%. At each beacon, Beacon Medic heals one heart and Supply Depot adds three scrap. Starting gear is issued once per fresh run.
 
 ![PLIK on the phone and aircraft ATM](docs/plik.png)
 
@@ -104,11 +105,13 @@ Press backtick and enter `missile`, `boss`, `gunship` or `floormart` for practic
 
 ## Settings and accessibility
 
+**Settings → Difficulty** adjusts gameplay independently of route selection. Choose Assist, Standard (original balance), Expert or Custom. Custom lets you tune the jump window after leaving a deck (0–300 ms), reach (75–175%), enemy waves (0–200%), gun damage (50–200%) and rewinds per sector (0–5). The second page covers air control, jump buffering, enemy attack timing, invulnerability after a hit and Time Slip duration. Changes apply during a flight. Spent rewinds stay spent until you reach a beacon or pick up a refill. Below 50% spawn density, clean landings replace drone contracts. The final boss and its relays remain. **Display** sets the vertical field of view from 50° to 100°.
+
 Open **Settings** from the main menu or pause screen, or press **F1**. The default **Horizon** sky pairs smooth clouds with a dithered sun and distant ridges. **Smooth** removes sky patterns, reduces the hit reaction and removes the rewind streaks and field-of-view effect. **Halftone** restores the printed clouds. Press **F2** to cycle through the three skies in flight. Pick a custom accent with the colour field or enter a six-digit hex value. Controls supports key or mouse remapping for 23 actions and separate look sensitivity. White keycaps in the flight HUD follow your bindings. The new defaults replace untouched legacy layouts automatically. To switch a custom layout, choose **Reset Controls** and confirm. Audio has master, effects and music levels.
 
 **Settings → Display** follows the display refresh rate by default. You can also cap flight at 30, 60, 90, 120 or 144 FPS. Saved limits are preserved. Still menus are capped at 30. Press **F3** or use Graph in Display to see 120 frames of history. The white trace shows presentation intervals. The readout shows average FPS, mean frame time and the slowest of the last 60 frames. Desktop OpenGL also shows GPU draw time in the accent colour when timer queries are available. The horizontal guides mark 60 and 30 FPS. The simulation always steps at 144 Hz.
 
-**Settings → Experimental → Style meter** ranks each chain from D through SSS to SLIPSTREAM. Mix tricks and takedowns at speed or in midair for up to **3×** points. A movement trick scores once per aircraft. The segmented bar fills toward the next rank. After 1.35 seconds without a trick, your score starts to fall. An impact or a 3.8-second gap ends the chain. Rewinding restores the earlier chain. Style has no effect on pay or damage.
+**Settings → Display → Style meter** ranks each chain from D through SSS to SLIPSTREAM. Mix tricks and takedowns at speed or in midair for up to **3×** points. A movement trick scores once per aircraft. The segmented bar fills toward the next rank. After 1.35 seconds without a trick, your score starts to fall. An impact or a 3.8-second gap ends the chain. Rewinding restores the earlier chain. Style has no effect on pay or damage.
 
 **Settings → Data** starts with stage summaries and cross-run linking enabled for new desktop profiles. Each profile gets a random identifier. You can turn off linking separately or disable all sharing. Saved choices stay in effect. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
 

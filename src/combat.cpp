@@ -6,6 +6,11 @@ void Game::stage(Run campaign, int mode) {
     formation::arrange(*this, campaign.stage);
     run = campaign;
     run.newLeg();
+    // Vary the rounding phase between later legs. At 1% density, a
+    // short route should still see occasional threats across a campaign.
+    // The first three combat introductions keep the midpoint phase.
+    if (run.stage > 5 && run.stage < stages)
+        enemyFraction = (50 + 37 * (run.stage - 5)) % 100;
     if (run.sideJob() != Run::Rewire)
         boxCraft = -1;
     if (run.stage >= 4) {
@@ -77,13 +82,13 @@ bool Game::grabbable(const Enemy &e) const {
     if (!canClimb()) return false;
     if (e.kind == Gunship)
         return e.hp > 0 && e.pilot && !e.stolen && unhook <= 0 && e.arrival <= 0 &&
-               canSnag(*this, e.pos + mat3(Y(e.yaw)) * vec3(-1.7f * e.side, -.24f, .48f), radius() + 1.65f);
+               canSnag(*this, e.pos + mat3(Y(e.yaw)) * vec3(-1.7f * e.side, -.24f, .48f), radius(1.65f));
     return e.hp > 0 && !e.mounted() && (e.kind == Hornet || e.mountable()) && canSnag(*this, e.pos, radius());
 }
 bool Game::recoverable(const Wreckage &part) const {
     if (!canClimb() || part.age >= 3.f || floor >= 0 || mantle >= 0 || ride >= 0 || dead || won)
         return false;
-    return part.catchWindow > 0 || canSnag(*this, part.pos, radius() + 1.5f);
+    return part.catchWindow > 0 || canSnag(*this, part.pos, scrapReach());
 }
 
 // Several drops can cross a free hand on the same pass. Only the popup
@@ -250,7 +255,7 @@ void Game::detonate(bool manual, Input input) {
     for (int k = 0; k < int(foes.size()); k++) {
         auto &e = foes[k];
         if (e.hp > 0 && !e.mounted() && k != ride && glm::distance(e.pos, rocket.pos) < blastRadius) {
-            if(e.kind==Cathedral) primaryHit(e,10);
+            if(e.kind==Cathedral) primaryHit(e,10,false);
             else destroy(e);
         }
     }
@@ -703,21 +708,39 @@ void Game::combat(Input i) {
         }
         if(n>=10 && wave%4==1 && n%2==0) type=Mortar;
         if(n>=11 && wave%4==1 && n%2) type=Relay;
-        if(n>=16 && wave==0) spawn(n%2?Mortar:Relay,-s,7,true);
-        spawn(type, s, (type == Splitter ? 3.9f : 3.05f) - .09f * difficulty, true);
-        if ((n == 6 && wave % 2) || (n > 10 && wave == 2) || (n > 20 && wave == 3))
+        // Preserve the lead threat on reduced waves, and the original
+        // slot order at 100%. Extra escorts arrive on staggered passes.
+        const bool heavy = n >= 16 && wave == 0;
+        const bool wing = (n == 6 && wave % 2) || (n > 10 && wave == 2) || (n > 20 && wave == 3);
+        int planned = 1 + heavy + wing, count = waveSize(planned);
+        if (heavy && count >= 2)
+            spawn(n % 2 ? Mortar : Relay, -s, 7, true);
+        if (count)
+            spawn(type, s, (type == Splitter ? 3.9f : 3.05f) - .09f * difficulty, true);
+        if (wing && count >= 2)
             spawn(Hornet, -s, 3.45f, true);
+        for (int j = 0; j < count - planned; ++j) {
+            float side = j % 2 ? s : -s;
+            if (auto *escort = spawn(Hornet, side, 3.62f + .49f * j, true)) {
+                vec3 offset(side * 5.f, 4.f + 2.f * j, -8.f);
+                escort->start += offset;
+                escort->source += offset;
+                escort->pos += offset;
+                escort->arrival += .54f + .37f * j;
+                escort->arrivalLength = escort->arrival;
+            }
+        }
         trigger = last + (n == 3 || (run.leg() == 1 && n < 21) ? 3 : 2);
         wave++;
     }
     if (!occupied && i.pulse && pulseCD == 0 && mantle < 0) {
         pulseFX = .40f;
-        pulseCD = run.has(Capacitor) ? 3.f : 6.f;
+        pulseCD = (run.has(Capacitor) ? 3.f : 6.f) * (run.perk(bko::Relay) ? .8f : 1.f);
         flags |= Pulse;
         for (int k = 0; k < int(foes.size()); k++) {
             auto &e = foes[k];
             if (e.hp && !e.mounted() && ride != k && glm::distance(p, e.pos) < pulseRange()) {
-                if(e.kind==Cathedral) { primaryHit(e,3); continue; }
+                if(e.kind==Cathedral) { primaryHit(e,3,false); continue; }
                 if (e.kind == Gunship || e.kind == Kite || e.kind == Dart || e.kind==Mortar) {
                     e.hp -= 3;
                     e.hit = .12f;
@@ -736,9 +759,11 @@ void Game::combat(Input i) {
     const bool freeHand = !pulling && (right ? hands == 1 : hands == 2);
     if (!occupied && !summon && !rocketFX && (mantle < 0 || freeHand)) {
         const bool rightOnly = right && !run.leftGun();
-        if (i.fire && weapon && (rightOnly ? altCool : cool) <= 0)
+        if (i.fire && weapon && (rightOnly ? altCool : cool) <= 0 &&
+            !(weapon == Harpoon && harpoonFX > harpoonTail))
             primaryFire(weapon, false, rightOnly);
-        if (i.altFire && right && !rightOnly && altCool <= 0 && mantle < 0)
+        if (i.altFire && right && !rightOnly && altCool <= 0 && mantle < 0 &&
+            !(right == Harpoon && harpoonFX > harpoonTail))
             primaryFire(right, true, true);
     }
     if (flakFX > 0)
@@ -767,7 +792,7 @@ void Game::combat(Input i) {
             continue;
         }
         float old = e.remaining();
-        e.age += dt;
+        e.age += attackStep();
         fade(e.hit);
         e.start += wind * dt;
         e.aim += wind * dt;
@@ -855,7 +880,7 @@ void Game::step(Input i) {
         if (part.age >= 3.f) continue;
         if (!canClimb() || floor >= 0 || ride >= 0 || mantle >= 0)
             part.catchWindow = 0;
-        else if (canSnag(*this, part.pos, radius() + 1.5f))
+        else if (canSnag(*this, part.pos, scrapReach()))
             part.catchWindow = .075f;
         else
             part.catchWindow = max(0.f, part.catchWindow - timestep);

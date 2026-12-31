@@ -19,7 +19,7 @@ void Game::hitRunner(const Enemy &attacker) {
     if (hitCue.armor)
         --run.shields;
     run.hearts -= lost;
-    damage = 1.1f;
+    damage = rules.immunityMs / 1000.f;
     chain = 0;
     bounce = .18f;
     if (!run.hearts)
@@ -47,7 +47,7 @@ void Game::missileApproach(Enemy &e) {
     if (glm::dot(aim, e.entry) < -.94f)
         v.x += .09f * e.side;
     e.entry = glm::normalize(v);
-    e.pos += e.entry * (closing * timestep);
+    e.pos += e.entry * (closing * attackStep());
     e.yaw = atan2f(-e.entry.x, -e.entry.z);
     e.pitch = asinf(clamp(e.entry.y, -1.f, 1.f));
     e.bank = e.side * .21f * sinf(e.age * 4.4f);
@@ -94,7 +94,7 @@ void Game::gunshipTick(Enemy &e) {
     // A repeatable spread pattern, so a replay and rewind have identical impacts.
     e.aim = glm::mix(e.aim, centre, .032f);
     int round = int((phase - 1.62f) * 15.f);
-    if (int(floorf((phase - 1.62f - dt) * 15.f)) == round)
+    if (int(floorf((phase - 1.62f - attackStep()) * 15.f)) == round)
         return;
     float a = round * 2.399963f + e.age * .87f + e.side;
     float radius = .17f + 3.35f * sqrtf(float((round * 7 + 3) % 17) / 17.f);

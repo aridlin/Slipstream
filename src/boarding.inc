@@ -3,7 +3,7 @@
 void Game::cabinTick(Enemy &e, Input i) {
     constexpr float dt = timestep;
     elapsed += dt;
-    e.age += dt;
+    e.age += attackStep();
     e.muzzle = max(0.f, e.muzzle - dt);
     e.hit = max(0.f, e.hit - dt);
     if (!e.pilot)
@@ -63,7 +63,7 @@ void Game::cabinTick(Enemy &e, Input i) {
         if (glm::dot(sight(), glm::normalize(aim)) > .966f) {
             hitFX = e.hit = .115f;
             flags |= Contact;
-            e.pilot = max(0, e.pilot - (weapon == 1 ? 1 : 2));
+            e.pilot = max(0, e.pilot - rules.gunDamage(weapon == Riveter ? 1 : 2, e.pilotFraction));
             if (!e.pilot) {
                 e.muzzle = 0;
                 e.fall = dt;
@@ -72,7 +72,7 @@ void Game::cabinTick(Enemy &e, Input i) {
             }
         }
     }
-    if (e.pilot && (e.pistol -= dt) <= 0) {
+    if (e.pilot && (e.pistol -= attackStep()) <= 0) {
         e.pistol = 1.24f;
         e.muzzle = .14f;
         flags |= Volley;
@@ -166,7 +166,8 @@ void Game::rotaryTick(Input i) {
         // A three-round group does the damage of one standard rivet.
         if (rotaryClock % 3 == 1) {
             flags |= Contact;
-            if (--target->hp <= 0)
+            target->hp -= rules.gunDamage(1, target->hullFraction);
+            if (target->hp <= 0)
                 destroy(*target);
         }
     }

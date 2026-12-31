@@ -71,6 +71,7 @@ void loadTheme() {
     if (newProfile && hud.settings.sharing)
         saveTheme();
     applySwitches();
+    applyRules();
 }
 void saveTheme() {
     syncSwitches();
@@ -219,6 +220,20 @@ bool settingsKey(SDL_Keycode k) {
         s.fullscreen = !full;
         applySwitches();
         saveTheme();
+    } else if (s.view == Settings::Difficulty) {
+        // Keep a drag bound to the row where it began.
+        if (s.dragging == Settings::Rule)
+            return true;
+        if (k == SDLK_PAGEUP || k == SDLK_PAGEDOWN) {
+            s.flipRules();
+        } else if (k == SDLK_UP || k == SDLK_DOWN) {
+            constexpr int rows = Settings::rulesPerPage + 1;
+            s.ruleFocus = (s.ruleFocus + (k == SDLK_UP ? rows - 1 : 1)) % rows;
+        } else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+            s.adjustRule(k == SDLK_LEFT ? -1 : 1);
+            applyRules();
+            saveTheme();
+        }
     } else if (s.view == Settings::Audio) {
         if (k == SDLK_m)
             act(Mute);
@@ -264,8 +279,11 @@ bool settingsEvent(const SDL_Event &e) {
         SDL_GetWindowSize(window, &w, &h);
         if (h > 0) {
             float scale = 810.f / h;
+            const auto previous = s.rules;
             s.pointer(world, w * scale, (press ? e.button.x : e.motion.x) * scale,
                       (press ? e.button.y : e.motion.y) * scale, press, press ? e.button.button : 0);
+            if (s.rules != previous)
+                applyRules();
             if (press && s.dragging == Settings::Idle) {
                 applySwitches();
                 saveTheme();
@@ -403,7 +421,7 @@ void verifySettings() {
     loadTheme();
     require(s.verticalFov == Settings::maxFov - 1);
     s.verticalFov = Settings::defaultFov;
-    s.pointer(world, 1440, 320, 630, true);
+    s.pointer(world, 1440, 178, 630, true);
     s.pointer(world, 1440, 330, 450, true);
     require(world.customActive && s.dragging == Settings::Shade);
     s.pointer(world, 1440, 520, 316, true);
@@ -422,11 +440,19 @@ void verifySettings() {
         e.type = SDL_MOUSEBUTTONUP;
         require(settingsEvent(e));
     };
+    const bool graphBefore = s.graph;
+    const int limitBefore = s.limit();
+    press(539, 632);
+    require(s.style && s.graph == graphBefore && s.limit() == limitBefore);
+    s.style = false;
+    loadTheme();
+    require(s.style);
+    frame("work/style-meter.png");
     press(180, 700);
     require(full);
     keydown(SDLK_F11);
     require(!full);
-    press(387, 103);
+    press(220, 111);
     require(s.view == Settings::Controls);
     press(298, 444);
     require(s.capture == Settings::Grab);
@@ -473,12 +499,41 @@ void verifySettings() {
     keydown(SDLK_RETURN);
     require(s.master == 1 && s.music == 1 && s.effects == 1 && !hud.quiet);
     keydown(SDLK_TAB);
-    if(s.view==Settings::Experimental) {
-        press(300,250);
-        require(s.style);
-        frame("work/experimental.png");
-        keydown(SDLK_TAB);
-    }
+    require(s.view == Settings::Difficulty && s.rules == FlightRules{});
+    press(150, 189);
+    require(s.rules == FlightRules::preset(FlightRules::Assist));
+    press(362, 275);
+    require(s.currentPreset() == FlightRules::Custom && s.rules.coyoteMs == 150);
+    press(390, 188);
+    require(s.rules == FlightRules::preset(FlightRules::Expert));
+    loadTheme();
+    press(550, 188);
+    require(s.rules.coyoteMs == 150 && s.rules.rewinds == 4);
+    keydown(SDLK_DOWN);
+    keydown(SDLK_RIGHT);
+    require(s.rules.coyoteMs == 155 && game.rules == s.rules);
+    frame("work/difficulty.png");
+    press(210, 705);
+    require(s.rulePage == 1 && s.ruleFocus == 0 && s.rules.coyoteMs == 155);
+    press(362, 275);
+    press(362, 362);
+    press(362, 449);
+    press(362, 536);
+    press(362, 623);
+    press(600, 536);
+    require(s.rules.airControlPct == 125 && s.rules.bufferMs == 150 && s.rules.attackPct == 125 &&
+            s.rules.immunityMs == 1550 && s.rules.timeSlipPct == 125 && game.rules == s.rules);
+    frame("work/difficulty-2.png");
+    auto savedRules = s.rules;
+    press(150, 189);
+    loadTheme();
+    press(550, 188);
+    require(s.rules == savedRules && game.rules == savedRules);
+    keydown(SDLK_PAGEUP);
+    require(s.rulePage == 0);
+    press(300, 188);
+    require(s.rules == FlightRules{});
+    keydown(SDLK_TAB);
     require(s.view == Settings::Data && !s.sharing && s.playerId.empty());
     press(590, 448);
     require(!s.sharing && s.playerId.empty());
@@ -499,7 +554,7 @@ void verifySettings() {
     press(490, 193);
     loadTheme();
     require(!s.sharing && s.playerId.empty() && !telemetry.enabled());
-    press(387, 103);
+    press(220, 111);
     press(160, 700);
     press(579, 700);
     require(s.keys == Settings::defaults && s.sensitivity == 1);
