@@ -568,7 +568,11 @@ struct Suit {
         }
         discharge(gun.shifted(0, 0, length), g, eye);
     }
+#include "helm.inc"
+#include "talons.inc"
+#include "falcon.inc"
     void build(Renderer &r, const Game &g, float gait, float u, float vault) {
+        float form = ease(r.form);
         const mat3 turn = mat3(Y(g.yaw)), inverse = glm::transpose(turn);
         vec3 eye = inverse * (r.eye - g.p);
         float phase = gait * tau / 4.7f;
@@ -594,6 +598,8 @@ struct Suit {
             hips.z = .149f;
         }
         harness(hips, chest);
+        if (form > .01f)
+            breastplate(hips, chest, form);
         bool armed = g.weapon > 0 && !grab && !g.won && !g.dead;
         Frame gun{};
         if (armed) {
@@ -653,7 +659,10 @@ struct Suit {
                     ankle.y += clamp(y, -.125f, .125f);
                 }
             }
-            leg(hip, ankle, s, angle, support);
+            if (form > .01f)
+                talonLeg(hip, ankle, s, angle, support, form);
+            else
+                leg(hip, ankle, s, angle, support);
             // The leading arm opposes the leading knee. Tuck the wrists for
             // speed and spread the fingers at the apex of a glide.
             float pump = s * sinf(phase + .63f);
@@ -683,6 +692,7 @@ struct Suit {
             wrist = glm::mix(wrist, eye + vec3(-.311f, -.341f, -.522f), pulse);
             direction = unit(glm::mix(direction, vec3(.143f, .31f, -1.f), pulse));
             normal = unit(glm::mix(normal, vec3(-.154f, 1, .28f), pulse));
+            wrist += form * (1 - pulse) * vec3(-s * (.050f + .065f * glide), .076f + .064f * glide, -.07f);
             float reach = lock;
             if (grab) {
                 const Pose &m = g.fleet[g.mantle].pose;
@@ -725,6 +735,10 @@ struct Suit {
             }
             curl = std::lerp(curl, .068f, max(pulse, reach));
             glove(palm, hold ? .93f : curl, hold ? 0 : max(spread, pulse), s, hold);
+            if (form > .01f) {
+                pinions(elbow, wrist, s, .05f + .91f * glide, form, g.time, false);
+                falconHand(palm, form, hold || grab);
+            }
             if (pulse > 0)
                 arcs(palm.shifted(0, .01f, .16f), eye, g, .75f * pulse);
         }
@@ -742,4 +756,17 @@ void drawSuit(Renderer &r, const Game &g) {
     glUniform3f(feet, 0, 200, 0);
     r.draw(suit.mesh, T(g.p) * Y(g.yaw));
     glUniform3fv(feet, 1, glm::value_ptr(g.p));
+}
+void drawFalcon(Renderer &r, float t, float fov) {
+    static Suit suit;
+    suit.triangles.clear();
+    suit.triangles.reserve(75000);
+    suit.falconPose(t);
+    suit.mesh.upload(suit.triangles.data(), suit.triangles.size(), true);
+    float u = ease(r.form), ratio = float(r.w) / r.h;
+    float extent = 1.57f, z = extent / tanf(glm::radians(fov) * .5f);
+    vec3 centre{extent * ratio * (.40f + 1.6f * (1 - u)), .14f + .044f * sinf(t * 1.9f), -z};
+    mat4 m = T(centre) * Y(2.61f + .065f * sinf(.61f * t)) *
+             Z(-.13f - .34f * (1 - u) + .046f * sinf(t * 1.4f)) * T({0, -.89f, 0});
+    r.draw(suit.mesh, m);
 }

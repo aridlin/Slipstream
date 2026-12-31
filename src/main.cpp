@@ -23,6 +23,8 @@ struct App {
     std::string scorePath, logPath, themePath;
     Logbook log;
     int notes = 0;
+    bool falcon = false;
+    float commandTimeout = 0;
     bool muted = false, running = true, full = false, testing = false;
     float tm = 0, wait = 0, acc = 0, frameTime = .01f;
     uint64_t key() const { return uint64_t(game.run.root) * 3 + game.difficulty; }
@@ -127,6 +129,7 @@ struct App {
             resume = mode;
         mode = m;
         hud.hot = None;
+        hud.command.clear();
         game.shop = m == Mode::Shop || m == Mode::Supplies || m == Mode::Finish;
         if (!testing) {
             SDL_SetRelativeMouseMode(m == Mode::Running ? SDL_TRUE : SDL_FALSE);
@@ -233,7 +236,35 @@ struct App {
             break;
         }
     }
+    // Slash commands consume their own keystrokes, including the S and N
+    // normally bound to movement and the seed picker.
+    bool commandKey(SDL_Keycode k) {
+        auto &line = hud.command;
+        if (k == SDLK_SLASH || k == SDLK_KP_DIVIDE) {
+            input = {};
+            line = "/";
+            commandTimeout = 7;
+            return true;
+        }
+        if (line.empty())
+            return false;
+        commandTimeout = 7;
+        if (k == SDLK_ESCAPE || k == SDLK_RETURN || k == SDLK_KP_ENTER)
+            line.clear();
+        else if (k == SDLK_BACKSPACE)
+            line.pop_back();
+        else if (k >= SDLK_a && k <= SDLK_z && line.size() < 18) {
+            line += char(k);
+            if (line == "/soniic") {
+                falcon = !falcon;
+                line.clear();
+            }
+        }
+        return true;
+    }
     void keydown(SDL_Keycode k) {
+        if (commandKey(k))
+            return;
         if (k == SDLK_t) {
             act(NextTheme);
             return;
@@ -315,6 +346,11 @@ struct App {
                 setMode(Mode::Paused);
             if (e.type == SDL_KEYDOWN && !e.key.repeat)
                 keydown(e.key.keysym.sym);
+            if (!hud.command.empty()) {
+                if (e.type == SDL_MOUSEBUTTONDOWN)
+                    hud.command.clear();
+                continue;
+            }
             if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT && mode != Mode::Running)
                 act(hud.hot);
             if (e.type == SDL_MOUSEBUTTONDOWN && mode == Mode::Running) {
@@ -358,6 +394,13 @@ struct App {
     }
     void advance(float delta) {
         tm += delta;
+        world.form = moveTo(world.form, falcon ? 1.f : 0.f, delta * 2.45f);
+        if (!hud.command.empty()) {
+            commandTimeout -= delta;
+            if (commandTimeout <= 0)
+                hud.command.clear();
+            return;
+        }
         if (mode == Mode::Shop)
             game.shopTime += delta;
         frameTime = delta;
@@ -450,10 +493,53 @@ struct App {
         if (game.seed != seed || game.difficulty != difficulty || mode != Mode::Menu)
             throw std::runtime_error("Theme change affected the course");
     }
+    void verifyFalcon() {
+        auto type = [&] {
+            for (char k : std::string("/soniic"))
+                keydown(k);
+        };
+        const auto seed = game.seed;
+        const float initialTime = tm;
+        keydown(SDLK_SLASH);
+        keydown(SDLK_s);
+        keydown(SDLK_ESCAPE);
+        if (!running || falcon || !hud.command.empty())
+            throw std::runtime_error("Command cancellation failed");
+        type();
+        advance(.55f);
+        if (!falcon || world.form != 1 || game.seed != seed || mode != Mode::Menu)
+            throw std::runtime_error("Title transformation failed");
+        frame("work/falcon.png");
+        keydown(SDLK_t);
+        frame("work/falcon-blue.png");
+        act(PrevTheme);
+        keydown(SDLK_RETURN);
+        game.pitch = -1.31f;
+        frame("work/talon.png");
+        game.pitch = -.35f;
+        game.gliding = game.started = true;
+        game.velocity.y = -3.6f;
+        game.floor = -1;
+        frame("work/feathers.png");
+        keydown(SDLK_SLASH);
+        auto before = game.time;
+        advance(.5f);
+        if (game.time != before)
+            throw std::runtime_error("Game moved during command entry");
+        type();
+        if (falcon || mode != Mode::Running || !hud.command.empty())
+            throw std::runtime_error("In-flight command failed");
+        act(Home);
+        advance(.55f);
+        tm = initialTime;
+        if (world.form != 0 || game.seed != seed || glGetError() != GL_NO_ERROR)
+            throw std::runtime_error("Suit reset failed");
+    }
     void verify(std::string record) {
         tm = .33f;
         frame("work/menu.png");
         verifyThemes();
+        verifyFalcon();
         keydown(SDLK_RETURN);
         frame("work/start.png");
         float old = game.pitch;

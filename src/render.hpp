@@ -36,6 +36,7 @@ inline vec3 channels(unsigned c) {
 }
 struct Renderer {
     size_t themeIndex = 0;
+    float form = 0;
     const Theme &theme() const { return themes[themeIndex]; }
     void setTheme(size_t index);
     GLuint prog{}, plate{};

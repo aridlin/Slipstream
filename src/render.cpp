@@ -257,6 +257,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
         mat4 m = T({6.94f * scale, .08f + sinf(t * .79f) * .3f, -29.f - .7f * cosf(.39f * t)}) *
                  Y(2.51f + .055f * sinf(t * .3f)) * X(-.225f + .025f * cosf(t * .8f)) *
                  Z(.425f + .075f * sinf(t * .49f));
+        m = T({29.f * ease(form), -9.f * ease(form), -15.f * ease(form)}) * m;
         jet(g.difficulty == 1   ? 0
             : g.difficulty == 0 ? 1
                                 : 2,
@@ -392,6 +393,10 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     if (!strip.empty()) {
         effects.upload(strip.data(), strip.size(), true);
         draw(effects, mat4(1));
+    }
+    if (menu && form > 0) {
+        glClear(GL_DEPTH_BUFFER_BIT);
+        drawFalcon(*this, t, fov);
     }
     if (!menu && !g.shop) {
         glClear(GL_DEPTH_BUFFER_BIT);

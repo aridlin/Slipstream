@@ -41,6 +41,7 @@ struct HUD {
     float width = 1440, mouseX = 0, mouseY = 0;
     int hot = 0;
     bool quiet = false;
+    std::string command;
     void init();
     void quad(vec2, vec2, vec2, vec2, unsigned, float alpha = 1);
     void rect(float, float, float, float, unsigned, float alpha = 1);

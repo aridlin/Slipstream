@@ -12,6 +12,7 @@ work/obj/%.o: src/%.cpp $(wildcard src/*.hpp)
 	@mkdir -p work/obj
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 work/obj/render.o: assets/press.png assets/rig.bin assets/airframes.bin
+work/obj/suit.o: src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: assets/transport.bin
 work/obj/threats.o: assets/threats.bin
 work/obj/music.o: $(wildcard assets/band/*.pcm)

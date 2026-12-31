@@ -528,6 +528,12 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             center(cx, y + 31, j ? "MAIN MENU" : lost ? "NEW SEED   [N]" : "RESTART RUN   [R]", 17, black);
         }
     }
+    if (!command.empty()) {
+        hot = None;
+        rect(cx - 149, 719, 298, 49, black);
+        rect(cx - 149, 719, 6, 49, accent);
+        text(cx - 126, 750, command + "_", 21, white);
+    }
     glUseProgram(prog);
     glUniform1f(glGetUniformLocation(prog, "width"), width);
     glActiveTexture(GL_TEXTURE0);
