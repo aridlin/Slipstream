@@ -167,6 +167,15 @@ android = edit(android,'  bool presented=runFrame(elapsed);last=now;', '''
    blackSun::reset();
    if(!accepted)saveError=true;
   }''')
+# Preserve the room and player but invalidate geometry owned by a lost
+# graphics context. Cancel an interrupted drag along with ordinary input.
+android = edit(android,' initGame();eglSwapInterval(display,1);return true;', ''' // The passage grid survives Home, but its wall and floor buffers
+ // belong to the previous EGL context. Rebuild them on the next frame.
+ blackSun::passage::baked=false;
+ initGame();eglSwapInterval(display,1);return true;''')
+android = edit(android,'static void mobilePause(){','static void mobilePause(){\n if(blackSunActive)blackSun::pointerInput(3,{});')
+patch(' webContextLost=true;\n clearInput();pauseRun();',' webContextLost=true;\n if(blackSunActive)blackSun::pointerInput(3,{});\n clearInput();pauseRun();')
+patch(' initGame();\n webContextLost=false;', ' blackSun::passage::baked=false;\n initGame();\n webContextLost=false;')
 (out/'android.hpp').write_text(android)
 for path in (Path(__file__).parent/'rookfall').glob('*.hpp'):
     shutil.copyfile(path, out/path.name)
