@@ -1,4 +1,8 @@
 #include "sound.hpp"
+#include "checkpoint.hpp"
+#include "bank.hpp"
+#include "rewind.hpp"
+#include <png.h>
 #include "ui.hpp"
 #include <SDL.h>
 #include <chrono>
@@ -9,7 +13,26 @@
 #include <random>
 #include <stdexcept>
 
+INCLUDE_ASSET(iconPNG, "Slipstream.png");
+static void iconFor(SDL_Window *window) {
+    png_image img{};
+    img.version = PNG_IMAGE_VERSION;
+    if (!png_image_begin_read_from_memory(&img, iconPNG, iconPNG_end - iconPNG))
+        throw std::runtime_error("Unable to read game icon");
+    img.format = PNG_FORMAT_RGBA;
+    std::vector<unsigned char> data(PNG_IMAGE_SIZE(img));
+    if (!png_image_finish_read(&img, nullptr, data.data(), 0, nullptr))
+        throw std::runtime_error("Unable to decode game icon");
+    auto icon = SDL_CreateRGBSurfaceWithFormatFrom(data.data(), img.width, img.height, 32, img.width * 4,
+                                                   SDL_PIXELFORMAT_RGBA32);
+    png_image_free(&img);
+    if (!icon)
+        throw std::runtime_error(SDL_GetError());
+    SDL_SetWindowIcon(window, icon);
+    SDL_FreeSurface(icon);
+}
 struct App {
+    Rewind rewind;
     SDL_Window *window = nullptr;
     SDL_GLContext gl = nullptr;
     Game game;
@@ -53,6 +76,7 @@ struct App {
                                       (check ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN));
         if (!window)
             throw std::runtime_error(SDL_GetError());
+        iconFor(window);
         SDL_SetWindowMinimumSize(window, 880, 540);
         gl = SDL_GL_CreateContext(window);
         if (!gl)
@@ -75,33 +99,26 @@ struct App {
                 SDL_free(dir);
                 loadTheme();
                 readProfile();
+                loadCheckpoint();
             }
         }
         begin(seed, diff);
     }
-    void loadTheme() {
-        std::string name;
-        std::ifstream file(themePath);
-        if (file >> name) {
-            for (size_t i = 0; i < std::size(themes); i++)
-                if (name == themes[i].name) {
-                    world.setTheme(i);
-                    return;
-                }
-        }
-        world.setTheme(0);
-    }
-    void cycleTheme(bool reverse) {
-        const size_t count = std::size(themes);
-        world.setTheme(world.themeIndex + (reverse ? count - 1 : 1));
-        if (themePath.empty())
-            return;
-        const auto tmp = themePath + ".tmp";
-        std::ofstream out(tmp);
-        out << world.theme().name << '\n';
-        out.close();
-        if (!out || std::rename(tmp.c_str(), themePath.c_str()) != 0)
-            std::cerr << "Could not save colour theme\n";
+#include "settings.inc"
+#include "checkpoint.inc"
+#include "bank.inc"
+#include "atmtest.inc"
+#include "rewindtest.inc"
+    void interact() {
+        if (game.mantle == 0 && game.atBox && !game.pulling && !(game.run.completed & Run::Power)) {
+            hud.wires.begin(game.seed);
+            input = {};
+            if (!testing) {
+                SDL_SetRelativeMouseMode(SDL_FALSE);
+                SDL_ShowCursor(SDL_ENABLE);
+            }
+        } else
+            input.board = true;
     }
     void readProfile() {
         Logbook saved;
@@ -118,12 +135,18 @@ struct App {
     }
     void begin(uint32_t seed, int diff, int attempt = 1) {
         Run r;
+        rewind.reset();
         r.begin(seed, log);
+        r.perks = account.upgrades;
         game.stage(r, diff);
         game.attempt = attempt;
     }
     void setMode(Mode m) {
         input = {};
+        hud.contracts = false;
+        hud.atm.close();
+        if (hud.wires.open)
+            hud.wires.close(game);
         acc = 0;
         if (m == Mode::Paused)
             resume = mode;
@@ -151,6 +174,7 @@ struct App {
         }
         if (run.stage < stages) {
             setMode(run.stage % 2 ? Mode::Shop : Mode::Supplies);
+            saveCheckpoint();
             return;
         }
         if (scores[key()] == 0 || scores[key()] > run.clock) {
@@ -166,15 +190,22 @@ struct App {
                     std::cerr << "Could not save best time\n";
             }
         }
+        clearCheckpoint();
         setMode(Mode::Finish);
     }
     void act(int id) {
         switch (id) {
+        case ContinueRun:
+            if (mode == Mode::Menu && hud.hasSave)
+                resumeCheckpoint();
+            break;
         case Play:
             if (mode == Mode::Menu) {
                 begin(game.run.root, game.difficulty);
-            }
-            setMode(mode == Mode::Paused ? resume : Mode::Running);
+                setMode(Mode::Running);
+                saveCheckpoint();
+            } else if (mode == Mode::Paused)
+                setMode(resume);
             break;
         case Prev:
         case Next:
@@ -182,12 +213,15 @@ struct App {
             break;
         case New:
             begin(seeds(), game.difficulty);
-            if (mode != Mode::Menu)
+            if (mode != Mode::Menu) {
                 setMode(Mode::Running);
+                saveCheckpoint();
+            }
             break;
         case Retry:
             begin(game.run.root, game.difficulty, game.attempt + 1);
             setMode(Mode::Running);
+            saveCheckpoint();
             break;
         case PrevTheme:
         case NextTheme:
@@ -195,13 +229,16 @@ struct App {
             break;
         case ToggleMusic:
             hud.quiet = !hud.quiet;
+            saveTheme();
             break;
         case BuyA:
         case BuyB:
         case BuyC:
         case Shuffle:
-            if (mode == Mode::Shop && game.run.buy(id - BuyA))
+            if (mode == Mode::Shop && game.run.buy(id - BuyA)) {
                 notes |= Purchase;
+                saveCheckpoint();
+            }
             break;
         case Depart:
         case Heal:
@@ -217,15 +254,27 @@ struct App {
             game.stage(r, game.difficulty);
             game.attempt = attempt;
             setMode(Mode::Running);
+            saveCheckpoint();
             break;
         }
+        case OpenBank:
+            if (mode == Mode::Shop || mode == Mode::Supplies) {
+                hud.hot = None;
+                hud.atm.begin(account);
+            }
+            break;
+        case OpenSettings:
+            openSettings();
+            break;
         case Full:
             if (!testing && SDL_SetWindowFullscreen(window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) == 0)
                 full = !full;
+            saveTheme();
             break;
         case Mute:
             muted = !muted;
             sound.mute(muted);
+            saveTheme();
             break;
         case Home:
             begin(game.run.root, game.difficulty);
@@ -265,6 +314,20 @@ struct App {
         return true;
     }
     void keydown(SDL_Keycode k) {
+        if (rewind.active && mode == Mode::Running) {
+            if (k == SDLK_ESCAPE)
+                setMode(Mode::Paused);
+            return;
+        }
+        if (hud.wires.open) {
+            if (k == SDLK_ESCAPE) {
+                hud.wires.close(game);
+                setMode(Mode::Running);
+            }
+            return;
+        }
+        if (settingsKey(k))
+            return;
         if (commandKey(k))
             return;
         if (k == SDLK_t) {
@@ -279,12 +342,16 @@ struct App {
             act(Mute);
             return;
         }
-        if (k == SDLK_F11 || k == SDLK_f) {
+        if (k == SDLK_F11 || (k == SDLK_f && mode == Mode::Menu)) {
             act(Full);
             return;
         }
         if (k == SDLK_n && mode != Mode::Running) {
             act(New);
+            return;
+        }
+        if (mode == Mode::Running && k != SDLK_ESCAPE) {
+            runKey(k);
             return;
         }
         if (mode != Mode::Menu && mode != Mode::Shop && k == SDLK_r) {
@@ -296,7 +363,9 @@ struct App {
                 setMode(Mode::Paused);
                 return;
             }
-            if (k == SDLK_RETURN)
+            if (k == SDLK_a)
+                act(OpenBank);
+            else if (k == SDLK_RETURN)
                 act(Depart);
             else if (mode == Mode::Shop) {
                 if (k >= SDLK_1 && k <= SDLK_3)
@@ -320,20 +389,11 @@ struct App {
                 act(Home);
             return;
         }
-        if (mode == Mode::Running) {
-            if (k == SDLK_SPACE)
-                input.jump = true;
-            if (k == SDLK_LSHIFT || k == SDLK_RSHIFT)
-                input.dash = true;
-            if (k == SDLK_q)
-                input.pulse = true;
-            if (k == SDLK_e)
-                input.board = true;
-            if (k == SDLK_v && selected == Avatar::Sonic)
-                world.chase = !world.chase;
-            if (k == SDLK_p)
-                setMode(Mode::Paused);
-        } else if (k == SDLK_RETURN || k == SDLK_SPACE)
+        if (mode == Mode::Menu && (k == SDLK_c || k == SDLK_RETURN || k == SDLK_SPACE) && hud.hasSave)
+            act(ContinueRun);
+        else if (mode == Mode::Menu && k == SDLK_j && hud.hasSave)
+            act(Play);
+        else if (k == SDLK_RETURN || k == SDLK_SPACE)
             act(mode == Mode::Lost ? Retry : mode == Mode::Finish ? New : Play);
         else if (mode == Mode::Menu && k == SDLK_LEFT)
             act(Prev);
@@ -345,11 +405,46 @@ struct App {
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT)
                 running = false;
+            if (hud.atm.open) {
+                hud.atm.event(e, window, game, [&](bko::Action action, int value) {
+                    bool ok = transact(action, value);
+                    if (ok)
+                        notes |= Purchase;
+                    return ok;
+                });
+                continue;
+            }
+            if (hud.wires.open) {
+                if (e.type == SDL_KEYDOWN && !e.key.repeat)
+                    keydown(e.key.keysym.sym);
+                if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+                    setMode(Mode::Paused);
+                if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) &&
+                    e.button.button == SDL_BUTTON_LEFT) {
+                    int w, h;
+                    SDL_GetWindowSize(window, &w, &h);
+                    if (h > 0) {
+                        float scale = 810.f / h;
+                        hud.wires.pointer(game, vec2(e.button.x, e.button.y) * scale, w * scale,
+                                          e.type == SDL_MOUSEBUTTONDOWN);
+                        if (!hud.wires.open) {
+                            notes |= Purchase;
+                            sound.grab();
+                            setMode(Mode::Running);
+                        }
+                    }
+                }
+                continue;
+            }
+            if (settingsEvent(e))
+                continue;
             if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST &&
                 mode == Mode::Running)
                 setMode(Mode::Paused);
             if (e.type == SDL_KEYDOWN && !e.key.repeat)
                 keydown(e.key.keysym.sym);
+            if (rewind.active && mode == Mode::Running)
+                continue;
             if (!hud.command.empty()) {
                 if (e.type == SDL_MOUSEBUTTONDOWN)
                     hud.command.clear();
@@ -357,15 +452,11 @@ struct App {
             }
             if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT && mode != Mode::Running)
                 act(hud.hot);
-            if (e.type == SDL_MOUSEBUTTONDOWN && mode == Mode::Running) {
-                if (e.button.button == SDL_BUTTON_LEFT)
-                    input.fire = true;
-                if (e.button.button == SDL_BUTTON_RIGHT)
-                    input.pulse = true;
-            }
+            else if (e.type == SDL_MOUSEBUTTONDOWN && mode == Mode::Running)
+                runKey(-int(e.button.button));
             if (e.type == SDL_MOUSEMOTION && mode == Mode::Running) {
-                game.yaw -= e.motion.xrel * .00215f;
-                game.pitch = clamp(game.pitch - e.motion.yrel * .00215f, -1.47f, 1.37f);
+                game.yaw -= e.motion.xrel * hud.settings.mouseScale();
+                game.pitch = clamp(game.pitch - e.motion.yrel * hud.settings.mouseScale(), -1.47f, 1.37f);
             }
         }
     }
@@ -376,11 +467,12 @@ struct App {
                 setMode(Mode::Lost);
             return;
         }
+        rewind.record(game);
         game.step(input);
         notes |= game.flags;
         sound.battle(game.flags, game.weapon);
         input.pulse = input.fire = input.board = false;
-        input.jump = input.dash = false;
+        input.jump = input.dash = input.rocket = input.grab = false;
         if (game.flags & Foot)
             sound.step();
         if (game.flags & Touch)
@@ -391,8 +483,19 @@ struct App {
             sound.dash();
         if (game.flags & Catch)
             sound.grab();
-        if (game.dead)
+        if (game.dead && game.run.lives > 0) {
+            if (!spendLife())
+                std::cerr << "Could not save life count\n";
+            rewind.start(game);
+            notes = 0;
+            acc = 0;
+            input = {};
+            return;
+        }
+        if (game.dead) {
             wait = .4f;
+            clearCheckpoint();
+        }
         if (game.won)
             finish();
     }
@@ -411,24 +514,26 @@ struct App {
                 hud.command.clear();
             return;
         }
+        if (hud.wires.open)
+            return;
         if (mode == Mode::Shop)
             game.shopTime += delta;
         frameTime = delta;
         if (mode != Mode::Running)
             return;
-        const auto *key = SDL_GetKeyboardState(nullptr);
-        input.hold = key[SDL_SCANCODE_SPACE];
-        input.dive = key[SDL_SCANCODE_LCTRL] || key[SDL_SCANCODE_RCTRL];
-        input.f = key[SDL_SCANCODE_W] - key[SDL_SCANCODE_S];
-        input.x = key[SDL_SCANCODE_D] - key[SDL_SCANCODE_A];
-        game.yaw += delta * (key[SDL_SCANCODE_LEFT] - key[SDL_SCANCODE_RIGHT]) * 2.4f;
+        if (rewind.active) {
+            rewind.advance(game, min(delta, .08f));
+            return;
+        }
+        const auto &keys = hud.settings;
+        game.yaw += delta * (keys.held(Settings::LookLeft) - keys.held(Settings::LookRight)) * 2.4f;
         game.pitch =
-            clamp(game.pitch + delta * (key[SDL_SCANCODE_UP] - key[SDL_SCANCODE_DOWN]) * 1.9f, -1.47f, 1.37f);
+            clamp(game.pitch + delta * (keys.held(Settings::LookUp) - keys.held(Settings::LookDown)) * 1.9f,
+                  -1.47f, 1.37f);
         acc += min(delta, .095f);
         while (acc >= timestep && mode == Mode::Running) {
             acc -= timestep;
-            input.fire = input.fire || (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK);
-            input.board = input.board || key[SDL_SCANCODE_E];
+            sampleBindings();
             physics();
         }
     }
@@ -444,11 +549,16 @@ struct App {
             }
         }
         int state = mode == Mode::Menu || mode == Mode::Supplies ? 0
-                    : mode == Mode::Paused                       ? 2
+                    : mode == Mode::Paused || hud.wires.open     ? 2
                     : mode == Mode::Shop                         ? 3
                     : mode == Mode::Finish                       ? 4
                     : game.dead                                  ? 5
                                                                  : 1;
+        world.rewindPhase = rewind.active && mode == Mode::Running ? rewind.phase : -1;
+        world.rewindSeconds = rewind.seconds;
+        float back = world.rewindPhase < 0 ? 0 : sinf(world.rewindPhase * 3.14159265f);
+        sound.volumes(hud.settings.master, hud.settings.music * (1 - back * .79f),
+                      hud.settings.effects * (1 - back * .22f), back);
         sound.score(game.speed, game.chain, game.last / float(game.fleet.size() - 1), notes, state, hud.quiet,
                     game.seed);
         notes = 0;
@@ -578,11 +688,111 @@ struct App {
         world.avatar = Avatar::Sova;
         world.form = 0;
     }
+    void verifyEquipment() {
+        auto check = [](bool pass, const char *name) {
+            if (!pass || glGetError() != GL_NO_ERROR)
+                throw std::runtime_error(name);
+        };
+        const float initial = tm;
+        auto seed = game.run.root;
+        auto diff = game.difficulty;
+        hud.hasSave = true;
+        hud.savedStage = 3;
+        frame("work/continue.png");
+        hud.hasSave = false;
+        act(Play);
+        auto &g = game;
+        g.p = g.fleet[0].pose.world({1.02f, roof(0, 1.02f, g.boxZ), g.boxZ});
+        g.started = true;
+        for (int i = 0; i < 60; i++) {
+            input.grab = true;
+            physics();
+        }
+        check(g.atBox && g.mantle == 0 && !g.pulling, "Missing service rail");
+        frame("work/panel.png");
+        keydown(SDLK_e);
+        float time = g.time;
+        advance(.5f);
+        auto &w = hud.wires;
+        check(w.open && time == g.time, "Service lock failed");
+        auto plug = [&](int a, int b) {
+            w.pointer(g, {509, 286 + 88.f * a}, 1440, true);
+            w.pointer(g, {931, 286 + 88.f * b}, 1440, false);
+        };
+        plug(0, 0);
+        check(!w.connected && !g.run.cash && w.wrong == 0, "Wrong socket accepted");
+        for (int j = 0; j < 4; j++) {
+            plug(w.order[j], j);
+            if (j == 2)
+                frame("work/repair.png");
+        }
+        check(!w.open && g.run.cash == g.run.bounty(Run::Power), "Rewire failed");
+        g.run.settle(Run::Power);
+        check(g.run.cash == g.run.bounty(Run::Power), "Duplicate repair");
+        keydown(SDLK_SPACE);
+        for (int i = 0; i < 50; i++)
+            physics();
+        check(g.mantle < 0 && !g.dead, "Failed to vault");
+        begin(seed, diff);
+        keydown(SDLK_f);
+        physics();
+        check(g.rocket.active && !g.run.loaded, "Failed to launch");
+        frame("work/rocket.png");
+        keydown(SDLK_f);
+        physics();
+        check(!g.rocket.active && g.blastFX > 0, "Airburst failed");
+        g.collect(g.p, 3);
+        check(g.run.loaded && !g.run.scrap && !g.run.cash, "Reload failed");
+
+        Run sample;
+        sample.begin(1, {});
+        sample.stage = 3;
+        g.stage(sample, 0);
+        g.run.loaded = false;
+        input.jump = true;
+        physics();
+        for (int i = 0; i < 600 && g.foes[0].remaining() > .56f; i++)
+            physics();
+        input.jump = true;
+        for (int i = 0; i < 96 && g.ride < 0; i++) {
+            input.grab = true;
+            physics();
+        }
+        check(g.clinging, "Missed FPV");
+        for (int i = 0; i < 24; i++) {
+            input.grab = true;
+            physics();
+        }
+        frame("work/fpv.png");
+        input.grab = input.fire = true;
+        physics();
+        check(!g.clinging && g.run.loaded && !g.run.cash, "Rip and reload failed");
+
+        sample.stage = 6;
+        g.stage(sample, 2);
+        auto taxi = std::find_if(g.fleet.begin(), g.fleet.end(), [](auto &d) { return d.style == 6; });
+        check(taxi != g.fleet.end(), "No taxi");
+        g.p = taxi->pose.world({8, 4, 13});
+        g.floor = -1;
+        g.last = int(taxi - g.fleet.begin()) - 1;
+        g.started = true;
+        g.yaw = .55f + taxi->pose.yaw;
+        g.pitch = -.37f;
+        world.sky.smooth = true;
+        frame("work/taxi.png");
+        world.sky.smooth = false;
+        begin(seed, diff);
+        setMode(Mode::Menu);
+        notes = 0;
+        tm = initial;
+    }
     void verify(std::string record) {
         tm = .33f;
         frame("work/menu.png");
         verifyThemes();
+        verifySettings();
         verifyModels();
+        verifyEquipment();
         keydown(SDLK_RETURN);
         frame("work/start.png");
         float old = game.pitch;
@@ -622,7 +832,7 @@ struct App {
         if (!file)
             throw std::runtime_error("Replay missing");
         while (file >> expected >> game.yaw >> game.pitch >> input.x >> input.f >> input.jump >> input.hold >>
-               input.dash >> input.dive) {
+               input.dash >> input.dive >> input.grab >> input.fire) {
             physics();
             ++count;
             if (count == 104)
@@ -743,7 +953,8 @@ struct App {
             float expected;
             frame("work/start-" + std::to_string(s) + ".png");
             while (file >> expected >> game.yaw >> game.pitch >> input.x >> input.f >> input.jump >>
-                   input.hold >> input.dash >> input.dive >> input.fire >> input.pulse >> input.board) {
+                   input.hold >> input.dash >> input.dive >> input.fire >> input.pulse >> input.board >>
+                   input.grab) {
                 require(game.time == expected && mode == Mode::Running, "Replay desynchronized");
                 physics();
                 tm += timestep;
@@ -772,12 +983,12 @@ struct App {
                 break;
             if (s % 2 == 1) {
                 require(mode == Mode::Shop, "No merchant");
-                int cost = game.run.scrap;
+                int cost = game.run.cash;
                 keydown(SDLK_ESCAPE);
                 keydown(SDLK_ESCAPE);
-                require(mode == Mode::Shop && game.run.scrap == cost, "Shop pause altered inventory");
+                require(mode == Mode::Shop && game.run.cash == cost, "Shop pause altered inventory");
                 keydown(s == 3 ? SDLK_3 : SDLK_1);
-                require(cost > game.run.scrap, "Purchase failed");
+                require(cost > game.run.cash, "Purchase failed");
                 frame();
                 keydown(SDLK_RETURN);
             } else {
@@ -801,7 +1012,7 @@ struct App {
                     abs(scores[key()] - game.run.clock) < .01f,
                 "Profile reload failed");
         keydown(SDLK_r);
-        require(game.run.stage == 1 && game.run.scrap == 3 && game.run.hearts == 4 && game.run.upgrades == 0,
+        require(game.run.stage == 1 && game.run.scrap == 2 && game.run.hearts == 4 && game.run.upgrades == 0,
                 "Persistent unlocks failed");
     }
     ~App() {
@@ -832,7 +1043,13 @@ int main(int argc, char **argv) {
             }
         }
         a.init(seed, diff, !record.empty());
-        if (record == "campaign" || record == "runner")
+        if (record == "rewind")
+            a.verifyRewind();
+        else if (record == "atm")
+            a.verifyATM();
+        else if (record == "checkpoint")
+            a.verifyCheckpoint();
+        else if (record == "campaign" || record == "runner")
             a.campaignTest(record == "runner");
         else if (!record.empty())
             a.verify(record);

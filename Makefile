@@ -8,12 +8,13 @@ outputs/Slipstream: $(OBJECTS)
 	@mkdir -p outputs
 	$(CXX) $(OBJECTS) $(LDLIBS) -o $@.new
 	mv -f $@.new $@
-work/obj/%.o: src/%.cpp $(wildcard src/*.hpp)
+work/obj/%.o: src/%.cpp $(wildcard src/*.hpp) src/salvage.inc
 	@mkdir -p work/obj
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 work/obj/render.o: assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/runner.o: assets/runner.bin
-work/obj/suit.o: src/helm.inc src/talons.inc src/falcon.inc
+work/obj/main.o: src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/atmtest.inc assets/Slipstream.png
+work/obj/suit.o: src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: assets/transport.bin
 work/obj/threats.o: assets/threats.bin
 work/obj/music.o: $(wildcard assets/band/*.pcm)
@@ -39,3 +40,13 @@ test: outputs/Slipstream work/check work/pilot work/score work/campaign work/com
 	outputs/Slipstream --verify work/run-1-2.txt --seed 1 --difficulty 2
 	outputs/Slipstream --verify campaign
 	outputs/Slipstream --verify runner
+	outputs/Slipstream --verify checkpoint
+	outputs/Slipstream --verify rewind
+	outputs/Slipstream --verify atm
+
+PREFIX ?= /usr/local
+.PHONY: install
+install: outputs/Slipstream
+	install -Dm755 $< "$(DESTDIR)$(PREFIX)/bin/Slipstream"
+	install -Dm644 assets/Slipstream.png "$(DESTDIR)$(PREFIX)/share/icons/hicolor/256x256/apps/Slipstream.png"
+	install -Dm644 assets/Slipstream.desktop "$(DESTDIR)$(PREFIX)/share/applications/Slipstream.desktop"

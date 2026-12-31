@@ -1,0 +1,70 @@
+#pragma once
+#include "render.hpp"
+#include <SDL_keycode.h>
+#include <array>
+#include <iosfwd>
+
+struct HUD;
+
+// Custom accents can be as dark as black. Keep labels readable without
+// changing the actual RGB selected for the scene, swatches and fills.
+unsigned accentText(const Theme &theme);
+unsigned legibleAccent(const Theme &theme);
+
+struct Settings {
+    enum View { Display, Controls, Audio } view = Display;
+    enum Drag { Idle, Shade, Hue, Sensitivity, Master, Music, Effects } dragging = Idle;
+    enum Bind {
+        Forward,
+        Back,
+        Left,
+        Right,
+        Jump,
+        Dash,
+        Dive,
+        Grab,
+        Board,
+        Fire,
+        Rocket,
+        Pulse,
+        LookLeft,
+        LookRight,
+        LookUp,
+        LookDown,
+        Camera,
+        Restart,
+        Pause,
+        Contracts,
+        Count
+    };
+    // Negative codes represent SDL mouse button numbers. Both Shift keys
+    // and both Ctrl keys share a binding, as in the original controls.
+    using Map = std::array<SDL_Keycode, Count>;
+    static constexpr Map defaults{SDLK_w,  SDLK_s,    SDLK_a, SDLK_d, SDLK_SPACE, SDLK_LSHIFT, SDLK_LCTRL,
+                                  -3,      SDLK_e,    -1,     SDLK_f, SDLK_q,     SDLK_LEFT,   SDLK_RIGHT,
+                                  SDLK_UP, SDLK_DOWN, SDLK_v, SDLK_r, SDLK_p,     SDLK_TAB};
+    Map keys = defaults;
+    int capture = -1, conflict = -1;
+    bool reserved = false, resetting = false;
+    bool fullscreen = false, muted = false, musicOff = false;
+    float sensitivity = 1, master = 1, music = 1, effects = 1;
+    bool pending() const { return capture >= 0 || resetting; }
+    void cancel();
+    void confirm();
+    void assign(SDL_Keycode);
+    bool held(Bind) const;
+    int match(SDL_Keycode) const;
+    std::string label(Bind) const;
+    float mouseScale() const { return .00215f * sensitivity; }
+    void read(std::istream &);
+    void write(std::ostream &) const;
+    bool open = false, editing = false;
+    float hue = 0, saturation = 0, value = 0;
+    std::string hex;
+    void sync(const Renderer &);
+    void custom(Renderer &, unsigned rgb);
+    void draw(HUD &, Renderer &);
+    void pointer(Renderer &, float width, float x, float y, bool press, int button = 1);
+    void type(Renderer &, char digit);
+    bool paste(Renderer &, std::string text);
+};

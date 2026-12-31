@@ -21,6 +21,9 @@ void steer(Game &g, Tape &tape, float yaw, Input input = {}) {
     float diff = std::remainder(yaw - g.yaw, 6.283185307f);
     float turn = clamp(diff, -5.4f * timestep, 5.4f * timestep);
     input.f = 1;
+    input.grab = g.floor < 0 && g.velocity.y < 3.6f;
+    input.fire = g.mantle >= 0;
+    if (g.mantle>=0) input.dive=false;
     float pitch = std::lerp(g.pitch, g.floor < 0 ? -.395f : -.226f, .047f);
     Frame f = {g.yaw + turn, pitch, input};
     f.play(g);
@@ -175,8 +178,8 @@ bool prove(unsigned seed, int difficulty, const char *prefix, int wait) {
         float time = 0;
         for (const auto &frame : proof) {
             const auto &i = frame.input;
-            std::fprintf(file, "%.9g %.9g %.9g %.9g %.9g %d %d %d %d\n", time, frame.yaw, frame.pitch, i.x,
-                         i.f, i.jump, i.hold, i.dash, i.dive);
+            std::fprintf(file, "%.9g %.9g %.9g %.9g %.9g %d %d %d %d %d %d\n", time, frame.yaw, frame.pitch, i.x,
+                         i.f, i.jump, i.hold, i.dash, i.dive, i.grab, i.fire);
             time += timestep;
         }
         if (std::fclose(file) != 0)
@@ -192,7 +195,7 @@ bool prove(unsigned seed, int difficulty, const char *prefix, int wait) {
 } // namespace
 // Usage: pilot [starting seed] [seed count] [optional replay prefix]
 // prefix-<seed>-<mode>.txt stores one frame per line in this order:
-// simulation time, yaw, pitch, x, f, jump, hold, dash, dive.
+// simulation time, yaw, pitch, x, f, jump, hold, dash, dive, grab, fire.
 int main(int argc, char **argv) {
     unsigned first = argc > 1 ? std::strtoul(argv[1], nullptr, 10) : 1;
     unsigned n = argc > 2 ? std::strtoul(argv[2], nullptr, 10) : 1;

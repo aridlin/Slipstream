@@ -9,6 +9,7 @@ class Sound {
     Sound &operator=(const Sound &) = delete;
     ~Sound();
     bool open();
+    void volumes(float master,float music,float effects,float reverse=0);
     void mute(bool muted);
     void update(float dt, float speed, bool airborne, float heliProximity01, bool active);
     void turbine(float jetProximity01, float throttle01);

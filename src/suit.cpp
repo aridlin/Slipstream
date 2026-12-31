@@ -571,6 +571,7 @@ struct Suit {
         }
         discharge(gun.shifted(0, 0, length), g, eye);
     }
+#include "salvageWeapon.inc"
 #include "helm.inc"
 #include "talons.inc"
 #include "falcon.inc"
@@ -587,10 +588,10 @@ struct Suit {
         float glide = g.gliding ? ease(.42f - g.velocity.y * .34f) : 0;
         float dive = g.diving ? ease(.4f - g.velocity.y * .075f) : 0;
         bool grab = g.mantle >= 0;
-        bool riding = g.ride >= 0;
+        bool riding = g.ride >= 0 && !g.clinging;
         // Low lips are stepped over. For a deep catch the fingers plant
         // first, then the palms release as the shoulders pass over the lip.
-        float lock = grab ? ease((g.lip.y - g.hook.y - .47f) / .56f) * (1 - ease((u - .26f) / .41f)) : 0;
+        float lock = grab ? (g.pulling ? 1 - ease((u - .26f) / .41f) : 1.f) : 0;
         float high = ease((-g.pitch - .24f) * 1.6f);
         float breath = .006f * sinf(g.time * 3.2f);
         float duck = max(0.f, 1.63f - eye.y);
@@ -621,7 +622,8 @@ struct Suit {
             harness(hips, chest);
         if (form > .01f)
             breastplate(hips, chest, form);
-        bool armed = g.weapon > 0 && !grab && !g.won && !g.dead;
+        bool launcherVisible = g.rocketFX > 0 && !g.clinging && !grab;
+        bool armed = (g.weapon > 0 || launcherVisible) && !g.clinging && !grab && !g.won && !g.dead;
         Frame gun{};
         if (armed) {
             // Obtain the live camera axes after bob, bank and pitch. The bore
@@ -629,17 +631,22 @@ struct Suit {
             mat4 rows = glm::transpose(r.vp);
             vec3 x = inverse * unit(vec3(rows[0])), y = inverse * unit(vec3(rows[1])),
                  f = inverse * unit(vec3(rows[3]));
-            float kick = ease(g.shotFX / .16f);
+            float kick = launcherVisible ? ease((g.rocketFX - .245f) / .175f) : ease(g.shotFX / .16f);
             vec3 origin =
                 eye + x * (.29f + .009f * run * sinf(phase)) +
                 y * (-.166f + breath - .17f * vault + .011f * run * cosf(phase * 2) + .015f * kick) +
                 f * (.494f - .031f * kick);
             if (third)
                 origin = chaseGun + y * (.024f * kick) - f * (.04f * kick);
+            if (launcherVisible)
+                origin -= y * .42f * (1 - ease(g.rocketFX / .13f));
             vec3 bore = unit(eye + f * 16.f - origin + y * (.47f * kick));
             vec3 transverse = unit(glm::cross(bore, y));
             gun = {origin, transverse, glm::cross(transverse, bore), bore};
-            tool(gun, g, kick, eye);
+            if (launcherVisible)
+                launcher(gun, g, eye);
+            else
+                tool(gun, g, kick, eye);
         }
         for (float s : {-1.f, 1.f}) {
             // Planted phase travels the same distance as the runner. The rear leg
@@ -757,7 +764,7 @@ struct Suit {
                 wrist += (1 - pulse) * vec3(-s * (.077f + .052f * glide),
                                             .092f + .05f * glide - .21f * (1 - deploy), -.065f);
             }
-            float reach = lock;
+            float reach = (g.pulling || (g.hands & (s > 0 ? 2 : 1))) ? lock : 0;
             if (grab) {
                 const Pose &m = g.fleet[g.mantle].pose;
                 vec3 contact = inverse * (m.world(g.lip) - g.p);
@@ -780,6 +787,20 @@ struct Suit {
                 direction = unit(
                     glm::mix(direction, edgeForward + edgeUp * .06f - tangent * s * .095f, reach), forward);
                 normal = unit(glm::mix(normal, edgeUp, reach), up);
+            }
+            bool snatch = s < 0 && g.lootFX > 0 && !grab;
+            if ((g.clinging && (s > 0 || g.tearing)) || snatch) {
+                float amt = snatch ? ease(g.lootFX / .25f) : 1.f;
+                if (!third)
+                    shoulder += vec3(0, .098f, -.168f) * amt;
+                vec3 delta =
+                    inverse * ((snatch ? g.lootPoint : g.grabPoint) - g.p) + right * s * .04f - shoulder;
+                vec3 dir = unit(delta, forward);
+                wrist = glm::mix(
+                    wrist, shoulder + dir * clamp(glm::length(delta) - .075f, .22f, third ? .34f : .61f),
+                    amt);
+                direction = unit(glm::mix(direction, dir, amt), forward);
+                normal = unit(glm::mix(normal, right * s + .24f * up, amt), up);
             }
             bool hold = armed && s > 0;
             if (hold) {
@@ -810,6 +831,8 @@ struct Suit {
                 curl = .14f;
             }
             curl = std::lerp(curl, .068f, max(pulse, reach));
+            if (g.clinging && (s > 0 || g.tearing))
+                curl = .86f;
             if (sonic)
                 side.curl = hold ? 1.46f : std::lerp(.17f, 1.38f, curl);
             else
@@ -853,4 +876,11 @@ void drawFalcon(Renderer &r, float t, float fov) {
     mat4 m = T(centre) * Y(2.61f + .065f * sinf(.61f * t)) *
              Z(-.13f - .34f * (1 - u) + .046f * sinf(t * 1.4f)) * T({0, -.89f, 0});
     r.draw(suit.mesh, m);
+}
+std::vector<Vertex> shopWeapon(int kind) {
+    Suit suit;
+    Game g;
+    g.weapon = kind;
+    suit.tool({{}, {0, 0, -1}, {0, 1, 0}, {1, 0, 0}}, g, 0, {0, 0, 2});
+    return std::move(suit.triangles);
 }

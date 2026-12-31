@@ -1,0 +1,527 @@
+#include "settings.hpp"
+#include "ui.hpp"
+#include <charconv>
+#include <cmath>
+#include <SDL.h>
+#include <istream>
+#include <ostream>
+
+namespace {
+using S = Settings;
+constexpr float leftPad = 30, span = 528, keySpan = 736;
+float sizeOf(S::View view) {
+    return view == S::Controls ? keySpan : span;
+}
+float leftEdge(float width, S::View view) {
+    return std::max(0.f, std::min(width * .047f, (width - sizeOf(view) - leftPad * 2) * .5f));
+}
+constexpr Hit patch{0, 410, span, 188};
+constexpr Hit spectrum{0, 615, span, 34};
+constexpr Hit field{324, 289, 204, 48};
+constexpr Hit option{0, 675, 249, 55};
+Hit done(S::View view) {
+    return {265, 675, sizeOf(view) - 265, 55};
+}
+Hit tab(int i) {
+    return {185 + i * 116.f, 81, 111, 44};
+}
+Hit action(int i) {
+    return {(i / 10) * 377.f, 202 + (i % 10) * 39.f, 359, 35};
+}
+Hit slider(S::Drag d) {
+    if (d == S::Sensitivity)
+        return {254, 605, 398, 42};
+    return {0, 244 + (d - S::Master) * 153.f, span, 42};
+}
+Hit toggle(S::Drag d) {
+    return {180, slider(d).y - 53, 197, 40};
+}
+constexpr const char *names[] = {"FORWARD",          "BACK",       "STRAFE LEFT", "STRAFE RIGHT",
+                                 "JUMP / GLIDE",     "BURST",      "DIVE",        "GRAB / HANG",
+                                 "INTERACT / BOARD", "FIRE",       "RPG",         "EMP",
+                                 "LOOK LEFT",        "LOOK RIGHT", "LOOK UP",     "LOOK DOWN",
+                                 "CHASE CAMERA",     "RESTART",    "PAUSE",       "CONTRACTS"};
+static_assert(std::size(names) == S::Count);
+
+SDL_Keycode normalizeKey(SDL_Keycode k) {
+    if (k == SDLK_RSHIFT)
+        return SDLK_LSHIFT;
+    if (k == SDLK_RCTRL)
+        return SDLK_LCTRL;
+    return k;
+}
+bool assignable(SDL_Keycode k) {
+    if (k < 0)
+        return k >= -5;
+    switch (k) {
+    case SDLK_ESCAPE:
+    case SDLK_F1:
+    case SDLK_F2:
+    case SDLK_F11:
+    case SDLK_SLASH:
+    case SDLK_KP_DIVIDE:
+    case SDLK_m:
+    case SDLK_b:
+    case SDLK_t:
+        return false;
+    default:
+        return SDL_GetScancodeFromKey(k) != SDL_SCANCODE_UNKNOWN;
+    }
+}
+float &level(Settings &s, S::Drag d) {
+    if (d == S::Sensitivity)
+        return s.sensitivity;
+    if (d == S::Master)
+        return s.master;
+    if (d == S::Music)
+        return s.music;
+    return s.effects;
+}
+int percent(float level) {
+    return int(level * 100.f + .5f);
+}
+Hit skyChoice(int i) {
+    return {i * 268.f, 202, 260, 48};
+}
+Hit preset(int i) {
+    return {i * 107.f, 352, 100, 40};
+}
+
+unsigned rgb(vec3 color) {
+    auto byte = [](float f) { return unsigned(clamp(f, 0.f, 255.f) + .5f); };
+    return byte(color.r) << 16 | byte(color.g) << 8 | byte(color.b);
+}
+vec3 primary(float hue) {
+    float h = 6.f * hue;
+    return glm::clamp(vec3(abs(h - 3.f) - 1.f, 2.f - abs(h - 2.f), 2.f - abs(h - 4.f)), 0.f, 1.f);
+}
+float luminance(unsigned c) {
+    vec3 v = channels(c) / 255.f;
+    auto linear = [](float x) { return x < .04045f ? x / 12.92f : powf((x + .055f) / 1.055f, 2.4f); };
+    return .2126f * linear(v.r) + .7152f * linear(v.g) + .0722f * linear(v.b);
+}
+} // namespace
+unsigned accentText(const Theme &theme) {
+    return luminance(theme.accent) < .18f ? theme.paper : theme.ink;
+}
+unsigned legibleAccent(const Theme &theme) {
+    return luminance(theme.accent) < .19f ? rgb(glm::mix(channels(theme.accent), channels(theme.paper), .59f))
+                                          : theme.accent;
+}
+
+void Settings::sync(const Renderer &r) {
+    vec3 c = channels(r.theme().accent) / 255.f;
+    value = max({c.r, c.g, c.b});
+    float d = value - min({c.r, c.g, c.b});
+    saturation = value == 0 ? 0 : d / value;
+    if (d > 0) {
+        float h = value == c.r ? (c.g - c.b) / d : value == c.g ? 2 + (c.b - c.r) / d : 4 + (c.r - c.g) / d;
+        hue = (h < 0 ? h + 6 : h) / 6;
+    }
+    editing = false;
+    hex.clear();
+    dragging = Idle;
+}
+void Settings::custom(Renderer &r, unsigned color) {
+    // Preserve the exact accent. Derive the rest of the printing inks from
+    // its hue, even at the ends of the brightness range.
+    vec3 tint = channels(color);
+    tint -= min({tint.r, tint.g, tint.b});
+    tint /= max({tint.r, tint.g, tint.b, 45.f});
+    vec3 dark = vec3(16) + tint * 16.f;
+    vec3 paper = vec3(235) + tint * 18.f;
+    vec3 shadow = glm::mix(dark, channels(color), .51f);
+    shadow = glm::mix(shadow, paper, .32f * (1.f - ease(luminance(color) / .12f)));
+    r.custom = {"CUSTOM", rgb(dark), rgb(shadow), color, rgb(paper), rgb(paper * .84f)};
+    r.customActive = true;
+    r.applyTheme();
+}
+
+bool Settings::paste(Renderer &r, std::string text) {
+    if (text.size() == 7 && text[0] == '#')
+        text.erase(0, 1);
+    if (text.size() != 6)
+        return false;
+    unsigned color = 0;
+    auto end = text.data() + text.size();
+    auto result = std::from_chars(text.data(), end, color, 16);
+    if (result.ec != std::errc{} || result.ptr != end)
+        return false;
+    custom(r, color);
+    sync(r);
+    return true;
+}
+void Settings::type(Renderer &r, char digit) {
+    hex += digit;
+    if (hex.size() == 6)
+        paste(r, hex);
+}
+
+void Settings::cancel() {
+    capture = conflict = -1;
+    reserved = resetting = false;
+}
+void Settings::confirm() {
+    if (resetting) {
+        if (view == Controls) {
+            keys = defaults;
+            sensitivity = 1;
+        } else if (view == Audio) {
+            master = music = effects = 1;
+            muted = musicOff = false;
+        }
+    } else if (conflict >= 0)
+        std::swap(keys[capture], keys[conflict]);
+    cancel();
+}
+int Settings::match(SDL_Keycode k) const {
+    k = normalizeKey(k);
+    auto pos = std::find(keys.begin(), keys.end(), k);
+    return pos == keys.end() ? -1 : int(pos - keys.begin());
+}
+void Settings::assign(SDL_Keycode k) {
+    if (capture < 0)
+        return;
+    k = normalizeKey(k);
+    reserved = !assignable(k);
+    if (reserved)
+        return;
+    conflict = match(k);
+    if (conflict < 0 || conflict == capture) {
+        keys[capture] = k;
+        cancel();
+    }
+}
+bool Settings::held(Bind id) const {
+    auto key = keys[id];
+    if (key < 0)
+        return SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(-key);
+    const auto *state = SDL_GetKeyboardState(nullptr);
+    return state[SDL_GetScancodeFromKey(key)] || (key == SDLK_LSHIFT && state[SDL_SCANCODE_RSHIFT]) ||
+           (key == SDLK_LCTRL && state[SDL_SCANCODE_RCTRL]);
+}
+std::string Settings::label(Bind id) const {
+    SDL_Keycode code = keys[id];
+    switch (code) {
+    case -1:
+        return "LMB";
+    case -2:
+        return "MMB";
+    case -3:
+        return "RMB";
+    case -4:
+        return "MOUSE 4";
+    case -5:
+        return "MOUSE 5";
+    case SDLK_LCTRL:
+        return "CTRL";
+    case SDLK_LSHIFT:
+        return "SHIFT";
+    case SDLK_RETURN:
+        return "ENTER";
+    }
+    std::string name = SDL_GetKeyName(code);
+    for (char &c : name) {
+        if (c < 32 || c > 126)
+            return "KEY " + std::to_string(int(SDL_GetScancodeFromKey(code)));
+        if (c >= 'a' && c <= 'z')
+            c -= 'a' - 'A';
+    }
+    return name.substr(0, 13);
+}
+
+void Settings::write(std::ostream &out) const {
+    out << "OPTIONS " << percent(sensitivity) << ' ' << percent(master) << ' ' << percent(music) << ' '
+        << percent(effects) << ' ' << fullscreen << ' ' << muted << ' ' << musicOff << "\nKEYS";
+    for (auto k : keys)
+        out << ' ' << k;
+    out << '\n';
+}
+void Settings::read(std::istream &in) {
+    std::string token;
+    int speed, a, b, c;
+    bool screen, mute, quiet;
+    if (!(in >> token >> speed >> a >> b >> c >> screen >> mute >> quiet) || token != "OPTIONS" ||
+        speed < 10 || speed > 300 || std::min({a, b, c}) < 0 || std::max({a, b, c}) > 100)
+        return;
+    sensitivity = speed / 100.f;
+    master = a / 100.f;
+    music = b / 100.f;
+    effects = c / 100.f;
+    fullscreen = screen;
+    muted = mute;
+    musicOff = quiet;
+    if (!(in >> token) || token != "KEYS")
+        return;
+    Map restored{};
+    for (auto &k : restored) {
+        if (!(in >> k))
+            return;
+        k = normalizeKey(k);
+        if (!assignable(k) || std::count(restored.begin(), restored.end(), k) != 1)
+            return;
+    }
+    keys = restored;
+}
+
+void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, int button) {
+    float x = mx - leftEdge(width, view) - leftPad;
+    if (press) {
+        if (pending()) {
+            if (button == SDL_BUTTON_LEFT && option.has(x, y))
+                cancel();
+            else if (resetting || conflict >= 0) {
+                if (button == SDL_BUTTON_LEFT && done(view).has(x, y))
+                    confirm();
+            } else
+                assign(-button);
+            return;
+        }
+        if (button != SDL_BUTTON_LEFT)
+            return;
+        sync(r);
+        for (int i = 0; i < 3; i++)
+            if (tab(i).has(x, y)) {
+                view = View(i);
+                return;
+            }
+        if (option.has(x, y)) {
+            if (view == Display)
+                fullscreen = !fullscreen;
+            else
+                resetting = true;
+            return;
+        }
+        if (done(view).has(x, y)) {
+            open = false;
+            return;
+        }
+        if (view == Controls) {
+            for (int i = 0; i < Count; ++i)
+                if (action(i).has(x, y))
+                    capture = i;
+            if (slider(Sensitivity).has(x, y))
+                dragging = Sensitivity;
+        } else if (view == Audio) {
+            if (toggle(Master).has(x, y))
+                muted = !muted;
+            if (toggle(Music).has(x, y))
+                musicOff = !musicOff;
+            for (Drag d : {Master, Music, Effects})
+                if (slider(d).has(x, y))
+                    dragging = d;
+        } else {
+            if (field.has(x, y))
+                editing = true;
+            for (int i : {0, 1})
+                if (skyChoice(i).has(x, y))
+                    r.sky.smooth = i == 1;
+            for (int i = 0; i < int(std::size(themes)); ++i)
+                if (preset(i).has(x, y)) {
+                    r.setTheme(i);
+                    sync(r);
+                }
+            if (patch.has(x, y))
+                dragging = Shade;
+            if (spectrum.has(x, y))
+                dragging = Hue;
+        }
+    }
+    if (dragging == Idle)
+        return;
+    if (dragging >= Sensitivity) {
+        auto b = slider(dragging);
+        float t = sat((x - b.x) / b.w);
+        float amount = dragging == Sensitivity ? .1f + 2.9f * t : t;
+        level(*this, dragging) = percent(amount) / 100.f;
+        return;
+    }
+    if (dragging == Shade) {
+        saturation = sat((x - patch.x) / patch.w);
+        value = 1.f - sat((y - patch.y) / patch.h);
+    } else {
+        hue = sat((x - spectrum.x) / spectrum.w);
+    }
+    custom(r, rgb(glm::mix(vec3(1), primary(hue), saturation) * (255.f * value)));
+}
+
+void Settings::draw(HUD &ui, Renderer &r) {
+    // Replace the previous menu instead of dimming the live preview.
+    ui.hot = None;
+    ui.rows.clear();
+    const auto &p = r.theme();
+    const float x = leftEdge(ui.width, view) + leftPad;
+    const float w = sizeOf(view), panel = w + 2 * leftPad;
+    auto frame = [&](Hit b, unsigned fill, unsigned edge, float w = 2) {
+        ui.rect(x + b.x - w, b.y - w, b.w + 2 * w, b.h + 2 * w, edge);
+        ui.rect(x + b.x, b.y, b.w, b.h, fill);
+    };
+    auto over = [&](Hit b) { return b.has(ui.mouseX - x, ui.mouseY); };
+    ui.rect(x - leftPad + 8, 59, panel, 708, p.ink);
+    frame({-leftPad, 51, panel, 708}, p.paper, p.ink, 3);
+    ui.text(x, 123, "SETTINGS", 49, p.ink, true, -.05f);
+    constexpr const char *titles[] = {"DISPLAY", "CONTROLS", "AUDIO"};
+    for (int i = 0; i < 3; i++) {
+        Hit b = tab(i);
+        bool active = view == i;
+        if (active || (!pending() && over(b)))
+            ui.rect(x + b.x, b.y, b.w, b.h, active ? p.ink : p.disabled);
+        ui.center(x + b.x + b.w * .5f, b.y + 28, titles[i], 18, active ? p.paper : p.ink);
+    }
+    ui.rect(x, 146, w, 2, p.ink);
+    std::string alt = view == Display ? (fullscreen ? "FULLSCREEN  ON" : "FULLSCREEN  OFF")
+                      : view == Audio ? "RESET AUDIO"
+                                      : "RESET CONTROLS";
+    if (pending())
+        alt = "CANCEL   [ESC]";
+    auto end = done(view);
+    bool confirmable = resetting || conflict >= 0;
+    std::string accept = resetting       ? "RESTORE DEFAULTS   [ENTER]"
+                         : conflict >= 0 ? "SWAP KEYS   [ENTER]"
+                         : capture >= 0  ? "PRESS KEY OR MOUSE BUTTON"
+                                         : "DONE   [ESC]";
+    frame(option, over(option) ? p.disabled : p.paper, p.ink);
+    ui.center(x + option.w / 2, option.y + 35, alt, 19, p.ink);
+    bool darkButton = over(end) || (pending() && !confirmable);
+    frame(end, darkButton ? p.ink : p.accent, p.ink);
+    ui.center(x + end.x + end.w / 2, end.y + 35, accept, resetting && view == Audio ? 15 : 19,
+              darkButton ? p.paper : accentText(p));
+    auto bar = [&](Drag d) {
+        Hit b = slider(d);
+        float v = level(*this, d);
+        float t = d == Sensitivity ? (v - .1f) / 2.9f : v;
+        auto y = b.y + b.h * .5f;
+        frame({b.x, y - 6, b.w, 12}, p.disabled, p.ink);
+        ui.rect(x + b.x, y - 6, b.w * t, 12, p.accent);
+        float thumb = x + b.x + b.w * t;
+        ui.line({thumb, y - 18}, {thumb, y + 18}, 16, p.ink);
+        ui.line({thumb, y - 14}, {thumb, y + 14}, 8, dragging == d || over(b) ? legibleAccent(p) : p.paper);
+        auto value = std::to_string(percent(v)) + "%";
+        if (d == Sensitivity)
+            ui.center(x + w - 31, y + 7, value, 20, p.ink);
+        else
+            ui.center(x + w - 36, y - 48, value, 24, p.ink);
+    };
+    if (view == Controls) {
+        std::string message = "CLICK AN ACTION TO CHANGE ITS KEY OR MOUSE BUTTON.";
+        if (resetting)
+            message = "RESET ALL BINDINGS AND MOUSE SENSITIVITY?";
+        else if (conflict >= 0)
+            message = std::string("SWAP ") + names[capture] + " AND " + names[conflict] + "?";
+        else if (reserved)
+            message = "KEY RESERVED. PRESS A DIFFERENT KEY OR MOUSE BUTTON.";
+        else if (capture >= 0)
+            message = std::string("BINDING   /   ") + names[capture];
+        ui.text(x, 183, message, 18, p.ink);
+        for (int i = 0; i < Count; ++i) {
+            Hit b = action(i);
+            bool active = i == capture || i == conflict;
+            bool hover = !pending() && over(b);
+            if (active || hover)
+                ui.rect(x + b.x, b.y, b.w, b.h, active ? p.ink : p.disabled);
+            ui.text(x + b.x + 8, b.y + 24, names[i], 18, active ? p.paper : p.ink);
+            bool accent = active || hover;
+            auto key = label(Bind(i));
+            if (active) {
+                if (conflict >= 0)
+                    key = label(Bind(i == capture ? conflict : capture));
+                else
+                    key = "...";
+            }
+            ui.rect(x + b.x + b.w - 139, b.y + 2, 137, b.h - 4, accent ? p.accent : p.disabled);
+            ui.center(x + b.x + b.w - 70, b.y + 23, key, key.size() > 10 ? 15 : 18,
+                      accent ? accentText(p) : p.ink);
+        }
+        ui.text(x, 633, "MOUSE SENSITIVITY", 19, p.ink);
+        bar(Sensitivity);
+        return;
+    }
+    if (view == Audio) {
+        for (Drag d : {Master, Music, Effects}) {
+            float y = slider(d).y;
+            const char *title = d == Master ? "MASTER" : d == Music ? "MUSIC" : "EFFECTS";
+            ui.text(x, y - 21, title, 39, p.ink, true);
+            if (d != Effects) {
+                Hit b = toggle(d);
+                bool off = d == Master ? muted : musicOff;
+                std::string state = off ? "UNMUTE" : "MUTE";
+                state += d == Master ? "   [M]" : "   [B]";
+                frame(b, off ? p.ink : over(b) && !resetting ? p.disabled : p.paper, p.ink);
+                ui.center(x + b.x + b.w / 2, b.y + 26, state, 17, off ? p.paper : p.ink);
+            }
+            bar(d);
+            if (d != Effects)
+                ui.rect(x, y + 63, w, 2, p.disabled);
+        }
+        if (resetting)
+            ui.text(x, 639, "RESET ALL LEVELS AND UNMUTE?", 18, p.ink);
+        else if (muted || master == 0)
+            ui.text(x, 639, "MASTER MUTED", 18, p.ink);
+        else if (musicOff || music == 0)
+            ui.text(x, 639, "MUSIC MUTED", 18, p.ink);
+        return;
+    }
+    ui.text(x, 183, "ACCESSIBILITY   /   SKY", 19, p.ink);
+    ui.text(x + span - 118, 183, "[F2]  CYCLE", 17, p.ink);
+
+    // Keep active choices unambiguous in every hue, including black and white.
+    for (int i : {0, 1}) {
+        auto b = skyChoice(i);
+        bool active = r.sky.smooth == (i == 1);
+        frame(b, active ? p.ink : over(b) ? p.disabled : p.paper, p.ink);
+        ui.center(x + b.x + b.w * .5f, b.y + 30, i ? "SMOOTH" : "HALFTONE", 19, active ? p.paper : p.ink);
+        if (active) {
+            vec2 tip{x + b.x + 30, b.y + 29};
+            ui.line(tip + vec2(-7, -7), tip + vec2(1, 1), 3, legibleAccent(p));
+            ui.line(tip, tip + vec2(13, -14), 3, legibleAccent(p));
+        }
+    }
+    ui.rect(x, 275, span, 2, p.ink);
+    ui.text(x, 320, "ACCENT", 34, p.ink, true);
+    frame(field, p.paper, p.ink, editing ? 4 : 2);
+    frame({field.x + 9, field.y + 8, 40, 32}, p.accent, p.ink, 1);
+    char label[8];
+    std::snprintf(label, sizeof label, "#%06X", p.accent);
+    std::string code = editing ? "#" + hex + std::string(6 - hex.size(), '_') : label;
+    ui.text(x + field.x + 70, field.y + 32, code, 25, p.ink);
+    for (int i = 0; i < int(std::size(themes)); i++) {
+        auto b = preset(i);
+        bool active = !r.customActive && r.themeIndex == size_t(i);
+        frame(b, active ? p.ink : over(b) ? p.disabled : p.paper, p.ink, 1.5f);
+        ui.rect(x + b.x + 6, b.y + 6, 10, 28, themes[i].accent);
+        ui.center(x + b.x + 57, b.y + 25, themes[i].name, 15, active ? p.paper : p.ink);
+    }
+    // A hue strip and a continuous two-axis colour field use interpolated
+    // vertex colours. An independent opacity ramp supplies the value axis.
+    auto ramp = [&](Hit b, glm::vec4 a, glm::vec4 c, bool vertical) {
+        for (int i : {0, 1, 3, 0, 3, 2}) {
+            vec2 pt{x + b.x + ((i & 1) ? b.w : 0), b.y + ((i & 2) ? b.h : 0)};
+            ui.rows.push_back({pt, {-1, -1}, (i & (vertical ? 2 : 1)) ? c : a});
+        }
+    };
+    frame(patch, p.ink, p.ink);
+    ramp(patch, glm::vec4(1), glm::vec4(primary(hue), 1), false);
+    ramp(patch, glm::vec4(0), glm::vec4(0, 0, 0, 1), true);
+    frame(spectrum, p.ink, p.ink);
+    for (int i = 0; i < 6; i++) {
+        Hit b = spectrum;
+        b.w /= 6;
+        b.x += i * b.w;
+        ramp(b, glm::vec4(primary(i / 6.f), 1), glm::vec4(primary((i + 1) / 6.f), 1), false);
+    }
+    auto circle = [&](vec2 center, float size, unsigned color) {
+        auto at = [&](int i) {
+            float angle = i * (6.283185307f / 32.f);
+            return center + size * vec2(cosf(angle), sinf(angle));
+        };
+        for (int i = 0; i < 32; i++)
+            ui.quad(center, at(i), at(i + 1), center, color);
+    };
+    auto handle = [&](vec2 pos, unsigned color) {
+        circle(pos, 11, 0x0c0c0c);
+        circle(pos, 9, 0xffffff);
+        circle(pos, 6, color);
+    };
+    handle({x + patch.w * saturation, patch.y + patch.h * (1 - value)}, p.accent);
+    handle({x + spectrum.w * hue, spectrum.y + spectrum.h * .5f}, rgb(primary(hue) * 255.f));
+}

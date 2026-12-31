@@ -12,30 +12,50 @@ Extract the Linux archive and run `./Slipstream`. The native C++20 executable em
 
 Pick **Sport** for 9 transfers per stage, **Rush** for 13 or **Redline** for 17. The timer starts on your first move. Aim for the double arrows on the nose and jump to one side of the next jet’s vertical fin. Hold Space to glide. Use Shift late in the jump to close a wide gap. Your speedometer measures speed relative to the formation.
 
-A shallow miss rolls into a fast step up. A deeper catch costs more speed. Press jump during a pull-up to vault straight off the lip. Three clean fast transfers store an extra burst. Cross the middle of a flying wing at speed for another way to charge it. Jump from a tiltrotor for extra height.
+A missed landing puts your hands in play. Hold the **right mouse button** as you reach an edge. Keep holding to hang, move sideways with A and D, then press the left mouse button to pull up or Space to vault. Release your grip to drop. The grip meter runs out after six seconds. The hold-and-release controls take inspiration from [White Knuckle](https://www.cgmagonline.com/articles/previews/white-knuckle-hands-on/). Three clean fast transfers store an extra burst. Cross the middle of a flying wing at speed for another way to charge it. Jump from a tiltrotor or a six-rotor air taxi for extra height. The taxis join the formation from stage four.
+
+You get **two rewinds per run**. A fatal fall or hit plays the last few seconds backward to a safe foothold. Items, threats, contracts, ammunition and the clock return to that moment. A rescue line can catch a fall before you spend a rewind.
 
 ![The open cargo ramp on approach](docs/approach.png)
 
-**Run inside the cargo hold** to finish a stage. Faster times and clean landings pay extra scrap. The first, third and fifth crossings lead to Lev’s airborne salvage stall. Buy equipment, reroll the stock or save for later. The other supply stops offer medical supplies or scrap. At full health the medical option gives you a plate that absorbs one hit. The sixth transport is your way out.
+**Enter the open cargo hold** to finish a stage. You can run, jump or dash through the opening. The roof counts as an exterior surface. The first, third and fifth crossings lead to Lev’s airborne salvage stall. Buy equipment, reroll the stock or save for later. The other supply stops offer medical supplies or scrap. At full health the medical option gives you a plate that absorbs one hit. The sixth transport is your way out.
 
 ![Lev’s airborne salvage shop](docs/shop.png)
+
+## Contracts and banking
+
+Press **Tab** to see your three contracts and their payouts. The only new spending money comes from contracts. Beat the boarding deadline, complete the stage challenge or repair the first plane. For the repair, follow the POWER marker toward the nose, move to the right edge, hold the right mouse button and press **E** while hanging. Drag each lead to its matching letter. Press Space to get back on deck.
+
+Each run picks one of 133 currencies using its seed. Prices use a fixed [Exchange API](https://github.com/fawazahmed0/exchange-api) USD snapshot from 30 December 2026. BKO settles in grosz at 4.17 zł per dollar. Exchange rates are part of the offline game.
+
+Press **A** at a shop or supply stop to open the **BKO Bank Olski** ATM. Deposits stay in your account through defeat and new runs.
+
+- **D** deposits any amount you can cover, down to 0.01 zł.
+- **W** starts a withdrawal. Enter the amount, press **P** to raise your phone, type its six-digit PLIK code on the ATM and confirm. Each code lasts two minutes and a successful transfer consumes it. Withdrawals across all stops share a **25 zł** limit per run.
+- **U** spends savings on permanent shop improvements. Extra Shipment adds another reroll, Crew Rate halves the fee, and First Pick makes the first reroll at each shop free.
+
+![PLIK on the phone and aircraft ATM](docs/plik.png)
 
 ## A moving target
 
 The first two legs of the journey are free of enemies. Starting on stage three, shoot incoming FPV drones, intercept a fixed-wing Kite, or let a Brood get close enough to release its two drones. The LOCKED warning means the attacker has committed. Jump, fire or discharge an EMP.
 
-- Drones can break a light frame under you. Flying wings, tiltrotors and helicopter cargo are vulnerable.
+- Drones can break a light frame under you. Flying wings, tiltrotors, air taxis and helicopter cargo are vulnerable.
 - A missile can destroy any occupied crossing platform. The extraction aircraft stays intact. If the deck breaks, there’s a short window to jump clear.
-- Jump above a close-passing Kite or missile and hold **E** to ride it to the next deck. Press **Space** to launch early. Boarding earns three scrap and charges a spare burst.
+- Jump above a close-passing Kite or missile and hold **E** to ride it to the next deck. Press **Space** to launch early. Boarding charges a spare burst.
+- **F** launches your RPG. Press F again for an airburst or fire into the deck for a rocket jump. The launcher automatically consumes **three scrap** for the next round.
+- Jump toward a falling part and hold **right mouse** to grab it. A small drone yields one scrap and a larger wreck yields two. Catch a live FPV and press **left mouse** to tear it apart for three scrap. You can also hang beneath passing Kites and missiles. Scrap is separate from the shop wallet.
 - Your standard riveter is automatic. The scattergun can clear multiple close targets and the rail lance pierces a line. Each new purchase replaces the equipped weapon.
 
 ![A Brood approaching the formation](docs/pursuit.png)
 
-## Colour themes
+## Settings and accessibility
+
+Open **Settings** from the main menu or pause screen, or press **F1**. Choose **Smooth** for the grayscale sky without halftone dots. **F2** switches sky modes in flight. Smooth mode also removes the rewind streaks and field-of-view effect. Pick a custom accent with the colour field or enter a six-digit hex value. Controls supports key or mouse remapping for 20 actions and separate look sensitivity. Audio has master, effects and music levels.
 
 Choose **Theme** on the main menu or pause screen, or press **T** at any time to cycle through Orange, Blue, Mint, Violet and Mono. The change applies immediately to the aircraft, suit, weapons, shop and interface. The sky stays grayscale. The game remembers your choice between launches.
 
-![Blue theme in the main menu](docs/blue.png)
+![Custom accent with smooth sky](docs/settings.png)
 
 ## Controls
 
@@ -44,31 +64,41 @@ Choose **Theme** on the main menu or pause screen, or press **T** at any time to
 | WASD, mouse | Run, strafe and look |
 | Space | Jump, hold to glide, tap again with kick jets |
 | Shift, Ctrl | Directional burst, dive |
-| Left mouse | Fire |
-| Q or right mouse | EMP within 16 metres |
-| E | Hold to catch a passing wing or missile in midair |
+| Right mouse | Grip an edge, drone or piece of salvage |
+| Left mouse | Fire, pull up or strip a captured FPV |
+| Q | EMP within 16 metres |
+| F | Launch or detonate RPG |
+| Tab | Toggle contracts |
+| E | Use the repair panel or board a passing wing or missile in midair |
+| A at a stop | Open the BKO ATM |
 | 1–3, R, Enter in the shop | Buy an item, reroll, depart |
 | 1 or 2 at a supply stop | Medical supplies or scrap, then depart |
 | Esc | Pause, inspect equipment or resume |
 | R in flight | Restart the whole run on this seed |
-| N in the menu | New seed |
+| N in the menu | Pick a new seed |
+| Enter, C | Continue a saved run when available |
+| J | Start a new run over the current save |
+| F1, F2 | Settings, toggle smooth sky |
 | T | Cycle the colour theme |
 | B, M, F11 | Toggle music, all audio, fullscreen |
 
 ## The beacon
 
-Gear and scrap last one run. Each completed stage banks parts for a rescue beacon. At 6 parts you start with three scrap. At 12 you gain a starting heart. At 24 each new run starts with a rescue line that saves one fall. Crossings, beacon parts and best full-run times persist in SDL’s user preferences folder under `Aridlin/Slipstream`.
+Gear and scrap last one run. Each completed stage banks parts for a rescue beacon. At 6 parts you start with two scrap. At 12 you gain a starting heart. At 24 each new run starts with a rescue line that saves one fall. Crossings, beacon parts and best full-run times persist in SDL’s user preferences folder under `Aridlin/Slipstream`.
+
+**Continue** restores the beginning of the current flight, including gear and remaining rewinds. At a stop, it restores the exact shop or supply hold with purchases and transfers intact. Starting another run replaces the active checkpoint. Final defeat or victory clears the run and keeps the bank, upgrades, records and beacon. On Linux, saves normally live in `~/.local/share/Aridlin/Slipstream/` or the corresponding XDG data directory.
 
 To revisit a formation, use its hexadecimal seed. For example, `./Slipstream --seed 00000035 --difficulty 2` starts with Redline selected. The difficulty values are 0, 1 and 2. Aircraft already move before takeoff, so departure timing matters.
 
 ## Sound and artwork
 
-The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic [Folia ground from Corelli’s Op. 5, No. 12](https://imslp.org/wiki/Violin_Sonata_in_D_minor%2C_Op.5_No.12_%27La_Folia%27_%28Corelli%2C_Arcangelo%29), first published in Rome in 1700 by Gasparo Pietra Santa. New piano, string and brass parts respond to speed and landing chains. Bursts, catches and kills trigger musical gestures. Lev dances to a separate 96 BPM swing arrangement.
+The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic [Folia ground from Corelli’s Op. 5, No. 12](https://imslp.org/wiki/Violin_Sonata_in_D_minor%2C_Op.5_No.12_%27La_Folia%27_%28Corelli%2C_Arcangelo%29), first published in Rome in 1700 by Gasparo Pietra Santa. The hardtekk-inspired flight arrangement runs at 176–184 BPM. Distorted acoustic kick layers and pitch-bent offbeat upright bass drive the rhythm. Strings, brass and fills react to movement and kills. The shop has its own 96 BPM swing arrangement with a quieter piano part.
 
 - [Instrument credits and sample sources](assets/band/SOURCES.txt) cover VCSL, VSCO 2 Community Edition and Virtuosity Drums. [Field recordings and foley](assets/audio/SOURCES.txt) include real footsteps on metal, turbines, rotor noise, wind, a nailer and fireworks. The samples are CC0.
 - The [military transport by tevy](https://tevy.dev/models/military-transport) uses [modified CC0 geometry](assets/TRANSPORT.txt) with a new cargo interior, opened ramp and moving flight surfaces.
 - [Drone by NateGazzard](https://poly.pizza/m/DNbUoMtG3H), [Predator Drone by sftwr314r8](https://poly.pizza/m/3Eio09miiAF) and [Missile by Poly by Google](https://poly.pizza/m/dPVCvXP-S58) are adapted under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [Model credits and changes](assets/THREATS.txt).
-- [DayTimeShows](https://sketchfab.com/DayTimeShows) created the bonus character model. [Attribution and adaptations](assets/RUNNER.txt).
+- [Sonic (different version)](https://sketchfab.com/3d-models/sonic-different-version-85f5a208bbe14224bac21e7e54ee7aa3) by [DayTimeShows](https://sketchfab.com/DayTimeShows), credited under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) in the supplied model. [Attribution and adaptations](assets/RUNNER.txt).
+- The original six-rotor air taxi takes inspiration from [Joby’s aircraft](https://www.jobyaviation.com/technology/). The shop renders its inventory icons from the same geometry as the counter merchandise. The renderer generates normal and roughness maps for the aircraft, metal hardware and suit weave.
 - The Dither Press broken-stripes atlas from Signal Geometry drives the four-ink shading and monochrome sky. [Barlow Condensed](assets/Barlow-LICENSE) and [IBM Plex Mono](assets/Plex-LICENSE) use the SIL Open Font License.
 
 ## Build and test
@@ -82,7 +112,9 @@ make -j4
 ./outputs/Slipstream
 ```
 
-The tests use SDL’s offscreen video driver with an OpenGL context and dummy audio. Run `make test` to check moving-deck contact, shallow and deep catches, weapon and boarding behavior, score playback, seeded navigation, a six-stage input replay, shop transitions and profile reload. Test data and captures go to `work/`.
+For a user-local application menu entry and icon, run `make install PREFIX="$HOME/.local"` after building.
+
+The tests use SDL’s offscreen video driver with an OpenGL context and dummy audio. Run `make test` to check moving-deck contact, shallow and deep catches, weapon and boarding behavior, score playback, seeded navigation, a six-stage input replay, shop transitions, settings, cable matching, rewind, banking, PLIK and profile reload. Test data and captures go to `work/`.
 
 ```sh
 work/pilot 1 100

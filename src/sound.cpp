@@ -84,6 +84,17 @@ struct Sound::Mixer {
         hits[head++ % hits.size()] = {&sound, 0, increment * pitchScale, gain, pan, int(delay * rate)};
     }
 
+    double reversePosition = 0;
+    float rewindMix = 0, rewindTarget = 0;
+    float scoreLevel = 1, scoreTarget = 1, effectLevel = 1, effectTarget = 1;
+    void blend(float &left, float &right) {
+        float l = 0, r = 0;
+        music.mix(l, r);
+        scoreLevel += (scoreTarget - scoreLevel) * .004f;
+        effectLevel += (effectTarget - effectLevel) * .004f;
+        left = left * effectLevel + l * scoreLevel;
+        right = right * effectLevel + r * scoreLevel;
+    }
     void render(float *out, int frames) {
         const float goal = enabled && inGame ? .83f : 0.f;
         if (!goal && master < .00001f) {
@@ -92,7 +103,7 @@ struct Sound::Mixer {
                 h.clip = nullptr;
             burst = targetBurst = 0;
             for (int i = 0; i < frames; i++)
-                music.mix(out[2 * i], out[2 * i + 1]);
+                blend(out[2 * i], out[2 * i + 1]);
             return;
         }
         for (int i = 0; i < frames; ++i) {
@@ -107,9 +118,20 @@ struct Sound::Mixer {
             spool += (spoolGoal - spool) / 7700.f;
             const float engine = turbineLevel * jet.read(jetPos, 0);
             const float blades = near * heli.read(rotorPos, 0);
+            rewindMix += (rewindTarget - rewindMix) * .003f;
             const float air = rush + .61f * burst;
             float left = blades + engine + air * recordings::wind.read(windPos, 0);
             float right = blades + engine + air * recordings::wind.read(windPos, 1);
+            // Reverse the recorded slipstream as the formation runs back.
+            if (rewindMix > .0001f) {
+                float gain = .73f * rewindMix;
+                left = std::lerp(left, recordings::wind.read(reversePosition, 1), gain);
+                right = std::lerp(right, recordings::wind.read(reversePosition, 0), gain);
+                reversePosition -= increment * (.58f + 2.86f * rewindMix);
+                if (reversePosition < 0)
+                    reversePosition += recordings::wind.frames;
+            } else
+                reversePosition = windPos;
             windPos += increment * (pitch + .51f * burst);
             rotorPos += increment;
             jetPos += increment * spool;
@@ -136,7 +158,7 @@ struct Sound::Mixer {
             }
             left *= master;
             right *= master;
-            music.mix(left, right);
+            blend(left, right);
             *out++ = std::clamp(left, -1.f, 1.f);
             *out++ = std::clamp(right, -1.f, 1.f);
         }
@@ -179,6 +201,14 @@ Sound::~Sound() {
     delete mixer;
 }
 
+void Sound::volumes(float master, float music, float effects, float reverse) {
+    if (mixer)
+        mixer->edit([&] {
+            mixer->scoreTarget = master * music;
+            mixer->effectTarget = master * effects;
+            mixer->rewindTarget = reverse;
+        });
+}
 void Sound::mute(bool value) {
     muted = value;
     if (mixer)

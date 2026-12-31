@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <random>
+#include "bank.hpp"
 
 // Every crossing helps rebuild a beacon for the next pilot.
 // Only completed deliveries enter the permanent log.
@@ -38,7 +39,7 @@ inline constexpr Stock stock[Count] = {{"Scattergun", "Close spread hits a whole
                                        {"Grapnel", "Double your boarding range", 4},
                                        {"Silk wings", "Descend 30% slower while gliding", 5},
                                        {"Overclock", "Fire 40% faster", 7},
-                                       {"Bounty radio", "Earn 2 more scrap per kill", 4},
+                                       {"Flux magnet", "One extra scrap per recovery", 4},
                                        {"Armour plate", "Gain a heart and raise the cap", 6},
                                        {"Rescue line", "Recover from one fatal fall", 9},
                                        {"Field kit", "Restore two missing hearts", 3},
@@ -57,10 +58,63 @@ struct Run {
     Logbook book{};
     int stage = 1, scrap = 0, earned = 0, deposited = 0, hearts = 3, capacity = 3, gun = 1, kills = 0,
         rides = 0;
+    int lives = 2;
+    // Contracts earn whole dollars. BKO moves exact grosz in and out of the
+    // wallet. The remainder is always smaller than the value of one dollar.
+    int cash = 0, drones = 0, initialDrones = 0, completed = 0, initialRides = 0;
+    int change = 0, withdrawn = 0, perks = 0;
+    int walletPLN() const { return cash * bank::groszPerDollar + change; }
+    void setWalletPLN(int amount) {
+        cash = amount / bank::groszPerDollar;
+        change = amount % bank::groszPerDollar;
+    }
+    bool canPay(int price) const { return price >= 0 && cash >= price; }
+    std::string balance() const { return bank::price(root, cash, change); }
+    int rerollLimit() const { return perks & (1 << bko::Shipments) ? 3 : 2; }
+    int rerollCost() const {
+        if (reshuffles == 0 && (perks & (1 << bko::First)))
+            return 0;
+        return perks & (1 << bko::Crew) ? 1 : 2;
+    }
+    bool loaded = true;
+    bool salvage(int n) {
+        scrap += n;
+        if (loaded || scrap < 3)
+            return false;
+        scrap -= 3;
+        loaded = true;
+        return true;
+    }
+    std::string money(int n) const { return bank::price(root, n); }
+    enum Job { Express = 1, Mission = 2, Power = 4 };
+    void newLeg() {
+        completed = earned = 0;
+        initialDrones = drones;
+        initialRides = rides;
+    }
+    int bounty(Job id) const { return id == Express ? 7 : id == Power ? 5 : 3 + stage / 2; }
+    void settle(Job id) {
+        if (completed & id)
+            return;
+        completed |= id;
+        earned += bounty(id);
+        cash += bounty(id);
+    }
+    int objective() const { return stage == 1 ? 2 : stage == 2 ? 3 : stage == 5 ? 1 : stage == 6 ? 4 : 2; }
+    int progress(int perfect) const {
+        return stage < 3 ? perfect : stage == 5 ? rides - initialRides : drones - initialDrones;
+    }
+    const char *mission() const {
+        return stage < 3 ? "Clean landings" : stage == 5 ? "Ride a drone" : "Down drones";
+    }
+    void checkContracts(int perfect) {
+        if (progress(perfect) >= objective())
+            settle(Mission);
+    }
     int shields = 0;
     void supply(bool firstAid) {
         if (!firstAid)
-            scrap += 4;
+            salvage(2);
         else if (hearts < capacity)
             hearts++;
         else
@@ -75,7 +129,7 @@ struct Run {
         root = s;
         book = b;
         if (book.parts >= 6)
-            scrap = 3;
+            scrap = 2;
         if (book.parts >= 12)
             hearts = capacity = 4;
         if (book.parts >= beaconParts)
@@ -105,9 +159,9 @@ struct Run {
     int cost(int id) const { return stock[id].price + stage - 1; }
     bool buy(int slot) {
         if (slot == 3) {
-            if (scrap < 2 || reshuffles >= 2)
+            if (reshuffles >= rerollLimit() || !canPay(rerollCost()))
                 return false;
-            scrap -= 2;
+            cash -= rerollCost();
             reshuffles++;
             restock();
             return true;
@@ -115,9 +169,9 @@ struct Run {
         if (slot < 0 || slot >= 3 || offers[slot] < 0)
             return false;
         int id = offers[slot];
-        if (scrap < cost(id))
+        if (!canPay(cost(id)))
             return false;
-        scrap -= cost(id);
+        cash -= cost(id);
         offers[slot] = -1;
         switch (id) {
         case Scatter:
@@ -144,8 +198,9 @@ struct Run {
     void deliver(float seconds, float target, int perfect) {
         clock += seconds;
         int bonus = seconds <= target ? 6 : seconds <= target * 1.21f ? 4 : seconds <= target * 1.5f ? 2 : 0;
-        earned = 4 + bonus / 2 + std::min(3, perfect / 3);
-        scrap += earned;
+        checkContracts(perfect);
+        if (seconds <= target * 1.5f)
+            settle(Express);
         deposited = std::min(beaconParts - book.parts, 1 + bonus / 3 + (stage == stages ? 3 : 0));
         book.parts += deposited;
         book.bestStage = std::max(book.bestStage, stage);

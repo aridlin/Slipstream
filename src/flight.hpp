@@ -58,7 +58,7 @@ struct Craft {
     float wreck = -1;
     bool weak() const { return compact() || style == 3; }
     bool heli() const { return style < 0; }
-    bool compact() const { return heli() || style == 4; }
+    bool compact() const { return heli() || style == 4 || style == 6; }
     bool finned() const { return style >= 0 && style <= 2; }
     int hull() const { return heli() ? 1 : std::max(0, style < 3 ? 0 : style); }
     vec3 base{};
@@ -75,6 +75,7 @@ struct Input {
     float x = 0, f = 0;
     bool jump = false, hold = false, dash = false, dive = false;
     bool fire = false, pulse = false, board = false;
+    bool grab = false, rocket = false;
 };
 enum Event {
     Foot = 1,
@@ -113,7 +114,18 @@ struct Debris {
     float scale = 0;
 };
 struct Game {
+#include "salvage.inc"
     std::vector<Craft> fleet;
+    bool pulling = false, atBox = false;
+    float gripAge = 0, releaseGrace = 0, repairGrace = 0;
+    bool panelLatch = false;
+    int hands = 0;
+    vec3 anchor{};
+    static constexpr float boxZ = -6.6f;
+    vec3 panel() const { return fleet.front().pose.world({2.01f,-.79f,boxZ}); }
+    bool nearBox() const;
+    void detach();
+    void edgeTick(Input);
     uint32_t seed = 0;
     int difficulty = 1;
     int weapon = 0;
@@ -163,7 +175,7 @@ struct Game {
     void generate(uint32_t s, int mode);
     void retry();
     void tick(Input i);
-    void contacts(vec3 from);
+    void contacts(vec3 from, Input i = {});
     void attach(int id, vec3 a, vec3 b, vec3 edge);
     void land(int id, float y);
     vec3 target(int id, float ahead = 0) const;

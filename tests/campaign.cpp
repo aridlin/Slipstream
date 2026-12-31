@@ -46,6 +46,8 @@ void drive(Game &g, Tape &tape, float heading, Input input = {}) {
             }
         }
     }
+    input.grab = g.floor < 0 && g.velocity.y < 3.6f && g.ride < 0;
+    if (g.mantle >= 0) { input.fire=true; input.dive=false; }
     const float limit = 5.4f * timestep;
     float diff = std::remainder(heading - g.yaw, 6.283185307f);
     Frame f{g.time, g.yaw + clamp(diff, -limit, limit), g.pitch + clamp(pitch - g.pitch, -limit, limit),
@@ -171,8 +173,8 @@ bool roundTrip(Tape &tape, const std::string &path) {
     }
     for (auto &f : tape) {
         auto &i = f.input;
-        std::fprintf(out, "%.9g %.9g %.9g %.9g %.9g %d %d %d %d %d %d %d\n", f.time, f.yaw, f.pitch, i.x, i.f,
-                     i.jump, i.hold, i.dash, i.dive, i.fire, i.pulse, i.board);
+        std::fprintf(out, "%.9g %.9g %.9g %.9g %.9g %d %d %d %d %d %d %d %d\n", f.time, f.yaw, f.pitch, i.x, i.f,
+                     i.jump, i.hold, i.dash, i.dive, i.fire, i.pulse, i.board, i.grab);
     }
     if (std::fclose(out) != 0)
         return false;
@@ -183,11 +185,11 @@ bool roundTrip(Tape &tape, const std::string &path) {
     }
     bool ok = true;
     for (auto &f : tape) {
-        int jump, hold, dash, dive, fire, pulse, board;
+        int jump, hold, dash, dive, fire, pulse, board, grab;
         Frame read;
-        if (std::fscanf(in, "%f %f %f %f %f %d %d %d %d %d %d %d", &read.time, &read.yaw, &read.pitch,
+        if (std::fscanf(in, "%f %f %f %f %f %d %d %d %d %d %d %d %d", &read.time, &read.yaw, &read.pitch,
                         &read.input.x, &read.input.f, &jump, &hold, &dash, &dive, &fire, &pulse,
-                        &board) != 12) {
+                        &board, &grab) != 13) {
             ok = false;
             break;
         }
@@ -199,6 +201,7 @@ bool roundTrip(Tape &tape, const std::string &path) {
         i.fire = fire;
         i.pulse = pulse;
         i.board = board;
+        i.grab = grab;
         f = read;
     }
     return std::fclose(in) == 0 && ok;
@@ -212,15 +215,15 @@ bool deliver(Game &g, Leg &leg, bool replay) {
     if (run.stage == 2 || run.stage == 4) {
         run.supply(true);
         if (replay)
-            std::printf("  choose MEDICAL (key 1), %d/%d hearts, %d scrap\n", run.hearts, run.capacity,
-                        run.scrap);
+            std::printf("  choose MEDICAL (key 1), %d/%d hearts, %d cash\n", run.hearts, run.capacity,
+                        run.cash);
     } else {
         if (!replay) {
             // A single purchase per visit. Never bypass restock or price checks.
             for (auto wanted : {Scatter, Capacitor, Bloodhound, Overclock, Shield, Rescue, Insulator, Booster,
                                 LongReach, JumpJets, Sails, Repair, Rail}) {
                 auto it = std::find(run.offers.begin(), run.offers.end(), wanted);
-                if (it != run.offers.end() && run.cost(wanted) <= run.scrap) {
+                if (it != run.offers.end() && run.cost(wanted) <= run.cash) {
                     leg.shopSlot = int(it - run.offers.begin());
                     leg.upgrade = wanted;
                     break;
@@ -230,8 +233,8 @@ bool deliver(Game &g, Leg &leg, bool replay) {
         if (leg.shopSlot < 0 || run.offers[leg.shopSlot] != leg.upgrade || !run.buy(leg.shopSlot))
             return false;
         if (replay)
-            std::printf("  buy slot %d (key %d) %s for %d scrap, balance %d, depart\n", leg.shopSlot,
-                        leg.shopSlot + 1, stock[leg.upgrade].title, run.cost(leg.upgrade), run.scrap);
+            std::printf("  buy slot %d (key %d) %s for %d cash, balance %d, depart\n", leg.shopSlot,
+                        leg.shopSlot + 1, stock[leg.upgrade].title, run.cost(leg.upgrade), run.cash);
     }
     ++run.stage;
     return true;
@@ -301,11 +304,11 @@ bool campaign(unsigned seed, int difficulty, const char *prefix) {
         fresh = g.run;
     }
     if (fresh.book.convoys != 1 || fresh.book.bestStage != stages || !totalShots || !totalPulses ||
-        !fresh.kills || fresh.book.parts != run.book.parts || fresh.scrap != run.scrap ||
+        !fresh.kills || fresh.book.parts != run.book.parts || fresh.cash != run.cash ||
         fresh.clock != run.clock)
         return false;
-    std::printf("PASS %d deliveries %.3f seconds %d parts %d scrap %d kills %d shots %d EMP\n", stages,
-                fresh.clock, fresh.book.parts, fresh.scrap, fresh.kills, totalShots, totalPulses);
+    std::printf("PASS %d deliveries %.3f seconds %d parts %d cash %d kills %d shots %d EMP\n", stages,
+                fresh.clock, fresh.book.parts, fresh.cash, fresh.kills, totalShots, totalPulses);
     return true;
 }
 } // namespace

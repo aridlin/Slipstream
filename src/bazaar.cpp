@@ -1,88 +1,14 @@
 #include "bazaar.hpp"
+#include "itemgeometry.hpp"
+#include "items.hpp"
 
 namespace {
-constexpr float tau = 6.283185307f;
-struct Ink {
-    float tone, shade, pattern;
-    constexpr Ink(float tone, float shade = 0, float pattern = 3)
-        : tone(tone), shade(shade), pattern(pattern) {}
-};
-constexpr Ink soot(0), chalk(3), brass(2.2f, .74f, 5), wood(1.05f, .4f), hide(.47f, .3f, 4),
-    cotton(2.95f, .6f, 5), skin(2.95f, .79f, 5);
-
-struct Bazaar {
-    Mesh stall, goods, chandelier, trader, head, eyes, sleeve, glove, thigh, boot, hat, shadow;
-    std::vector<Vertex> v;
-
-    void flush(Mesh &dst) {
-        dst.upload(v.data(), v.size());
-        v.clear();
-    }
-    void tri(vec3 a, vec3 b, vec3 c, Ink k) {
-        vec3 n = glm::cross(b - a, c - a);
-        if (glm::dot(n, n) < 1.e-16f)
-            return;
-        n = glm::normalize(n);
-        for (vec3 p : {a, b, c})
-            v.push_back({p, n, {k.tone, k.pattern, k.shade}});
-    }
-    void panel(vec3 a, vec3 b, vec3 c, vec3 d, Ink k) {
-        tri(a, b, c, k);
-        tri(a, c, d, k);
-    }
-    void box(vec3 p, vec3 size, Ink k) {
-        const vec3 u(size.x, 0, 0), h(0, size.y, 0), q(0, 0, size.z);
-        p -= size * .5f;
-        for (float t : {0.f, 1.f}) {
-            vec3 b = p + t * u;
-            panel(b, b + h, b + h + q, b + q, k);
-            b = p + t * h;
-            panel(b, b + q, b + q + u, b + u, k);
-            b = p + t * q;
-            panel(b, b + u, b + u + h, b + h, k);
-        }
-    }
-    void rod(vec3 a, vec3 b, float r, float end, Ink k, int N = 8) {
-        vec3 d = glm::normalize(b - a);
-        vec3 u = glm::normalize(glm::cross(d, abs(d.x) < .8f ? vec3(1, 0, 0) : vec3(0, 0, 1)));
-        vec3 w = glm::cross(u, d);
-        auto dir = [&](int i) {
-            float t = tau * i / N;
-            return u * cosf(t) + w * sinf(t);
-        };
-        for (int i = 0; i < N; i++) {
-            vec3 l = dir(i), m = dir(i + 1);
-            panel(a + r * l, a + r * m, b + end * m, b + end * l, k);
-            tri(a, a + r * l, a + r * m, k);
-            tri(b, b + end * l, b + end * m, k);
-        }
-    }
-    struct Section {
-        float y, rx, rz, z = 0;
-    };
-    void band(vec3 p, Section a, Section b, Ink k, int sides = 14) {
-        auto at = [&](Section s, int i) {
-            float phi = tau * i / sides;
-            return p + vec3(s.rx * sinf(phi), s.y, s.z + s.rz * cosf(phi));
-        };
-        for (int i = 0; i < sides; i++)
-            panel(at(a, i), at(a, i + 1), at(b, i + 1), at(b, i), k);
-    }
-    void loft(vec3 p, std::initializer_list<Section> sections, Ink k, int n = 14) {
-        for (auto s = sections.begin() + 1; s != sections.end(); s++)
-            band(p, s[-1], *s, k, n);
-    }
-    void oval(vec3 p, vec3 size, Ink k, int n = 10) {
-        auto at = [&](int i) {
-            float theta = (float(i) / n - .25f) * tau;
-            return Section{size.y * sinf(theta), size.x * cosf(theta), size.z * cosf(theta)};
-        };
-        for (int i = 0; i < n / 2; i++)
-            band(p, at(i), at(i + 1), k, n);
-    }
+using namespace market;
+struct Bazaar : Sculpture {
+    Mesh stall, goods, chandelier, trader, head, eyes, sleeve, glove, thigh, boot, hat;
     // A flat weave lives in its own plane so the same motifs work on floor and counter.
     void kilim(vec3 p, vec3 u, vec3 w, int nx, int ny, float step) {
-        vec3 e = glm::cross(u, w) * .0018f;
+        vec3 e = glm::cross(u, w) * .0024f;
         float a = nx * step * .5f, b = ny * step * .5f;
         auto fill = [&](float x, float y, float dx, float dy, int layer, Ink k) {
             vec3 c = p + u * x + w * y + e * float(layer);
@@ -111,8 +37,8 @@ struct Bazaar {
                 gem(x, y, .49f * step, .49f * step, 6, light ? 3 : 2);
                 gem(x, y, .405f * step, .405f * step, 7, 0);
                 for (float s : {-1.f, 1.f}) {
-                    gem(x + s * .18f * step, y, .18f * step, .076f * step, 8, 2);
-                    gem(x, y + s * .18f * step, .076f * step, .18f * step, 8, 2);
+                    gem(x + s * .222f * step, y, .155f * step, .069f * step, 8, 2);
+                    gem(x, y + s * .222f * step, .069f * step, .155f * step, 8, 2);
                 }
                 gem(x, y, .19f * step, .19f * step, 9, light ? 2 : 3);
                 gem(x, y, .095f * step, .095f * step, 10, 1);
@@ -123,7 +49,7 @@ struct Bazaar {
                 }
             }
         for (int i = 0; i < (a + .14f) * 26; i++) {
-            vec3 c = p + u * (i / 13.f - a - .13f) - w * (b + .17f);
+            vec3 c = p + u * (i / 13.f - a - .13f) - w * (b + .18f);
             float len = .064f + .036f * cosf(.86f * i);
             panel(c - u * .022f, c + u * .022f, c - w * len + u * .013f, c - w * len - u * .006f,
                   i % 4 ? 3 : 2);
@@ -132,19 +58,30 @@ struct Bazaar {
 
     void tent() {
         kilim({-.15f, .12f, -.2f}, {1, 0, 0}, {0, 0, -1}, 7, 5, .86f);
+        box({-1.785f, .064f, -3.22f}, {1.08f, .132f, .87f}, wood);
         auto counter = [&](float x, float width, int n) {
             box({x, .51f, -2.36f}, {width, .96f, .86f}, hide);
             box({x, .99f, -2.36f}, {width + .08f, .143f, 1}, wood);
             box({x, .926f, -2.36f}, {width + .1f, .023f, 1.016f}, 2);
             box({x, 1.063f, -2.36f}, {width + .054f, .015f, .977f}, 1);
-            kilim({x, .541f, -1.92f}, {1, 0, 0}, {0, 1, 0}, n, 1, .47f);
+            kilim({x, .534f, -1.919f}, {1, 0, 0}, {0, 1, 0}, n, 1, n == 4 ? .398f : .47f);
         };
         counter(-3.04f, 1, 1);
+        counter(-1.48f, 2.01f, 4);
         counter(1.49f, 3.8f, 7);
-        rod({-1.55f, .15f, -2.34f}, {-1.55f, .35f, -2.34f}, .935f, .94f, wood, 32);
-        rod({-1.55f, .294f, -2.34f}, {-1.55f, .335f, -2.34f}, .947f, .947f, 2, 32);
-        rod({-1.55f, .352f, -2.34f}, {-1.55f, .363f, -2.34f}, .862f, .862f, 0, 32);
-        rod({-1.55f, .365f, -2.34f}, {-1.55f, .372f, -2.34f}, .743f, .743f, 2, 32);
+        // The trays have a recessed well and a rim of turned brass.
+        for (int i = 0; i < 3; i++) {
+            vec3 p(-2.123f + .643f * i, 1.073f, -2.175f);
+            loft(p,
+                 {{0, .24f, .24f},
+                  {.025f, .26f, .26f},
+                  {.041f, .255f, .255f},
+                  {.047f, .236f, .236f},
+                  {.047f, .222f, .222f},
+                  {.033f, .215f, .215f}},
+                 brass, 24);
+            rod(p + vec3(0, .01f, 0), p + vec3(0, .034f, 0), .218f, .218f, soot, 24);
+        }
         for (float side : {-1.f, 1.f}) {
             rod({side * 3.59f, 0, -2}, {side * 3.59f, 4.23f, -2}, .061f, .047f, wood);
             for (float y : {.34f, 1.3f, 3.2f, 4.1f})
@@ -169,7 +106,7 @@ struct Bazaar {
                     return edge(q, 0) +
                            vec3(0, h - .23f - .092f * sinf(q * tau * .5f), .048f * sinf(q * tau * .5f));
                 };
-                panel(edge(s, 0), edge(f, 0), hem(f, 0), hem(s, 0), i % 2 ? 1 : 0);
+                panel(edge(s, 0), edge(f, 0), hem(f, .06f), hem(s, .06f), i % 2 ? 1 : 0);
                 panel(hem(s, .06f), hem(f, .06f), hem(f, 0), hem(s, 0), 3);
                 panel(hem(s, 0), hem(f, 0), hem(f, -.03f), hem(s, -.03f), 2);
             }
@@ -189,7 +126,7 @@ struct Bazaar {
                       Ink(.72f, .41f, 4));
         }
         const vec3 origin(-2.43f, 2.265f, -4.59f);
-        // A bright woven arch keeps the dark costume readable through each kick.
+        // The woven arch frames the merchant's silhouette.
         for (int i = 0; i < 5; i++) {
             float r = 1.39f - .044f * i, z = origin.z - .063f + .01f * i;
             Ink k(i == 0 ? 0 : i == 1 ? 3 : i == 2 ? 1 : i == 3 ? 0 : 2);
@@ -277,7 +214,7 @@ struct Bazaar {
     }
     void merchant() {
         // Torso, sheepskin vest, shirt, scarf, brass clasps.
-        rod({0, 1.52f, 0}, {0, 1.81f, .024f}, .103f, .085f, skin);
+        rod({0, 1.52f, 0}, {0, 1.713f, .024f}, .088f, .078f, skin);
         loft({},
              {{.89f, .219f, .151f},
               {1.31f, .247f, .17f},
@@ -285,12 +222,12 @@ struct Bazaar {
               {1.594f, .257f, .138f},
               {1.646f, .105f, .088f}},
              Ink(.29f, .42f, 5), 16);
-        panel({-.113f, 1.58f, .17f}, {.113f, 1.58f, .17f}, {.024f, 1.17f, .183f}, {-.018f, 1.17f, .183f},
+        panel({-.113f, 1.58f, .192f}, {.113f, 1.58f, .192f}, {.024f, 1.17f, .187f}, {-.018f, 1.17f, .187f},
               cotton);
         for (float s : {-1.f, 1.f}) {
-            panel({s * .115f, 1.63f, .107f}, {s * .203f, 1.585f, .15f}, {s * .098f, 1.396f, .197f},
+            panel({s * .115f, 1.63f, .107f}, {s * .203f, 1.585f, .15f}, {s * .098f, 1.396f, .209f},
                   {s * .044f, 1.43f, .207f}, wood);
-            panel({s * .045f, 1.43f, .205f}, {s * .157f, 1.48f, .19f}, {s * .02f, 1.162f, .193f},
+            panel({s * .045f, 1.43f, .214f}, {s * .157f, 1.48f, .19f}, {s * .02f, 1.162f, .199f},
                   {s * .015f, 1.27f, .198f}, brass);
         }
         for (int i = 0; i < 3; i++)
@@ -298,7 +235,7 @@ struct Bazaar {
         loft({}, {{1.56f, .079f, .19f}, {1.607f, .151f, .176f}, {1.675f, .133f, .117f}, {1.67f, .086f, .08f}},
              Ink(2, .5f));
         oval({-.066f, 1.577f, .174f}, {.065f, .052f, .05f}, wood);
-        panel({-.083f, 1.583f, .204f}, {-.037f, 1.561f, .219f}, {-.16f, 1.334f, .207f},
+        panel({-.083f, 1.583f, .204f}, {-.037f, 1.561f, .219f}, {-.16f, 1.334f, .221f},
               {-.207f, 1.385f, .194f}, 2);
         band({}, {.98f, .244f, .179f}, {1.07f, .241f, .172f}, 2);
         box({0, 1.024f, .18f}, {.132f, .083f, .028f}, brass);
@@ -331,8 +268,6 @@ struct Bazaar {
         oval({0, -.416f, .211f}, {.097f, .063f, .11f}, Ink(.22f, .33f, 5));
         box({0, -.482f, .094f}, {.209f, .037f, .381f}, wood);
         flush(boot);
-        rod({0, 0, 0}, {0, .001f, 0}, .36f, .36f, Ink(.67f, 0, 5), 18);
-        flush(shadow);
         portrait();
     }
     void fittings() {
@@ -369,7 +304,7 @@ struct Bazaar {
               {.741f, 0, 0}},
              cotton, 20);
         for (float s : {-1.f, 1.f}) {
-            vec3 q = p + vec3(s * .142f, .393f, .246f);
+            vec3 q = p + vec3(s * .157f, .393f, .246f);
             rod(q, q + vec3(0, 0, .088f), .16f, .153f, brass, 16);
             rod(q + vec3(0, 0, .089f), q + vec3(0, 0, .108f), .122f, .129f, soot, 16);
             rod(q + vec3(-.064f, -.015f, .112f), q + vec3(.029f, .072f, .112f), .013f, .013f, 3);
@@ -443,12 +378,25 @@ struct Bazaar {
 };
 } // namespace
 
-void drawBazaar(Renderer &r, const Craft &carrier, float t) {
+void drawBazaar(Renderer &r, const Craft &carrier, float t, const Game &g) {
     static Bazaar shop;
-    mat4 base = carrier.pose.model();
-    r.draw(shop.stall, base);
-    if (glm::length(carrier.pose.p - r.eye) > 64.f)
+    if (glm::length(carrier.pose.p - r.eye) > 64.f) {
+        r.draw(shop.stall, carrier.pose.model());
         return;
+    }
+    // A long run can place the hold kilometres from the world origin.
+    // Cancel its translation once, before projecting millimetre details
+    // such as the weave, clothing and goggles. Retain the hull's rotation.
+    vec3 origin = carrier.pose.p;
+    mat4 base(carrier.pose.rot);
+    vec3 feet = g.shop ? vec3(0, 200, 0) : g.p;
+    auto view = [&](const mat4 &vp, vec3 eye, vec3 foot) {
+        glUniformMatrix4fv(glGetUniformLocation(r.prog, "vp"), 1, GL_FALSE, glm::value_ptr(vp));
+        glUniform3fv(glGetUniformLocation(r.prog, "camera"), 1, glm::value_ptr(eye));
+        glUniform3fv(glGetUniformLocation(r.prog, "feet"), 1, glm::value_ptr(foot));
+    };
+    view(r.vp * T(origin), r.eye - origin, feet - origin);
+    r.draw(shop.stall, base);
     r.draw(shop.goods, base);
     int index = 0;
     for (vec3 p : {vec3(-2.75f, 3.54f, -1.89f), vec3(-.47f, 3.63f, -2.52f), vec3(2.94f, 3.6f, -2.06f),
@@ -458,35 +406,30 @@ void drawBazaar(Renderer &r, const Craft &carrier, float t) {
                base * T(p) * Z(.102f * sinf(phase)) * X(.08f * cosf(phase * .83f)) * Y(.245f * cosf(phase)));
     }
 
-    // Alternating kicks, a heel bounce on the supporting foot and a flourish every fourth beat.
-    const float beat = t * tau * .8f + tau * .25f, step = sinf(beat), hop = step * step;
-    const float flourish = ease((sinf(.5f * beat + .25f) - .57f) * 2.1f);
-    mat4 dance =
-        base * T({-1.55f + .119f * step, .375f + .087f * hop, -2.38f}) * Y(.354f + .235f * cosf(beat));
-    r.draw(shop.shadow,
-           base * T({-1.55f + .119f * step, .375f, -2.36f}) * glm::scale(mat4(1), vec3(1.f, .9f, .61f)));
-    mat4 hips = dance * T({0, .91f, 0});
-    mat4 chest = hips * Z(-step * .104f) * X(-.103f * hop) * T({0, -.91f, 0});
+    // The feet stay planted. The gloves rest at the counter's far edge.
+    mat4 stance = base * T({-1.785f, .142f, -3.16f}) * Y(.22f);
+    mat4 chest = stance * T({0, .91f, 0}) * X(.104f) * T({0, -.91f, 0});
     r.draw(shop.trader, chest);
-    mat4 head = chest * T({0, 1.682f, .037f}) * Y(-.161f * cosf(beat)) * Z(.163f * cosf(beat + .35f)) *
-                X(.086f - .119f * cosf(2 * beat));
+    mat4 head = chest * T({0, 1.682f, .037f}) * Y(.13f) * X(.058f);
     r.draw(shop.head, head);
-    r.draw(shop.hat, head * T({0, .028f * hop, 0}) * Z(.044f * sinf(2 * beat)));
-    if (fmodf(t, 3.42f) > .112f)
+    r.draw(shop.hat, head);
+    if (fmodf(t + 1.91f, 4.87f) > .106f)
         r.draw(shop.eyes, head);
     for (float side : {-1.f, 1.f}) {
-        float kick = max(0.f, step * side);
-        float bend = .157f + .311f * (1.f - hop) + .62f * kick;
-        mat4 leg = hips * T({side * .139f, 0, 0}) * Y(side * .537f * kick) * Z(side * .067f) *
-                   X(-.5f * bend - 1.15f * kick);
+        mat4 leg = stance * T({side * .139f, .91f, 0}) * Y(.12f * side) * Z(side * .097f);
         r.draw(shop.thigh, leg);
-        r.draw(shop.boot, leg * T({0, -.42f, 0}) * X(bend * (1.f - .7f * kick)));
+        r.draw(shop.boot, leg * T({0, -.42f, 0}));
         mat4 shoulder = chest * T({side * .258f, 1.509f, 0});
-        mat4 sleeve = Z(side * (.36f + .25f * hop + .58f * flourish)) * X(-.49f - .23f * side * step);
+        mat4 sleeve = Z(side * .32f) * X(-.37f - .19f * side);
         r.draw(shop.sleeve, shoulder * sleeve);
         vec3 elbow = mat3(sleeve) * vec3(0, -.33f, 0);
-        mat4 cuff = shoulder * T(elbow) * Z(side * (-1.965f + .154f * side + 4.18f * flourish)) *
-                    X(-.31f - .14f * side);
+        mat4 cuff = shoulder * T(elbow) * Y(-side * .65f) * X(-1.08f - .12f * side);
         r.draw(shop.glove, cuff);
     }
+    for (int i = 0; i < 3; i++) {
+        int id = g.shop ? g.run.offers[i] : std::array<int, 3>{JumpJets, Scatter, Booster}[i];
+        if (id >= 0)
+            drawMerchandise(r, id, base * T({-2.123f + .643f * i, 1.107f, -2.175f}) * Y(.29f), .451f);
+    }
+    view(r.vp, r.eye, feet);
 }

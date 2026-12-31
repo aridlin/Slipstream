@@ -13,7 +13,9 @@ static void check(bool heli, vec3 start, vec3 finish, bool catchExpected, bool l
     g.p = d.pose.world(finish);
     g.velocity = {0, -7, -19};
     g.speed = 19;
-    g.contacts(d.old.world(start));
+    Input hands;
+    hands.grab = true;
+    g.contacts(d.old.world(start), hands);
     printf("%s strike y=%.1f, %d flags, caught %d\n", heli ? "load" : "jet", start.y, g.flags, g.mantle);
     assert((g.mantle >= 0) == catchExpected);
     if (low)
@@ -24,14 +26,190 @@ static void check(bool heli, vec3 start, vec3 finish, bool catchExpected, bool l
         if (start.y > -.6f)
             assert(g.gripDuration < .10f);
         for (int k = 0; k < 57 && g.mantle >= 0; k++) {
-            g.tick({});
+            hands.fire = true;
+            g.tick(hands);
             assert(d.pose.local(g.p).y >= begin - .0001f);
         }
         assert(-g.velocity.z > 14);
         assert(g.floor == 0 && g.mantle == -1 && g.charged);
     }
 }
+// Banked fuselage, tail shoulder and wing-to-body transitions. A body
+// staying in contact for several ticks must never gain horizontal energy.
+static Game banked(float bank) {
+    Game g;
+    g.fleet.resize(2);
+    auto &d = g.fleet.front();
+    d.side = bank * 10.f;
+    d.phase = 1.57079633f;
+    d.old = d.pose = d.at(0);
+    g.fleet[1].base = {0, 0, -200};
+    g.fleet[1].old = g.fleet[1].pose = g.fleet[1].at(0);
+    return g;
+}
+static void curvedContact() {
+    int touches = 0;
+    for (float bank : {-.44f, 0.f, .44f})
+        for (float side : {-1.f, 1.f})
+            for (float z : {-12.5f, -11.f, -5.f, 0.f, 6.9f, 7.85f, 10.f})
+                for (bool on : {false, true}) {
+                    Game g = banked(bank);
+                    auto &plane = g.fleet.front();
+                    float x = side * (on ? .1f : 1.14f);
+                    float y = on ? roof(0, x, z) : -.2f;
+                    g.p = plane.pose.world({x, y, z});
+                    g.floor = on ? 0 : -1;
+                    g.velocity = on ? vec3(side * 15.f, 0, 15.f) : vec3(side * -3.f, -5.f, 0);
+                    for (int j = 0; j < 104 && !g.dead; j++) {
+                        vec3 prev = plane.pose.local(g.p);
+                        float speed = glm::length(vec2(g.velocity.x, g.velocity.z));
+                        g.tick({});
+                        vec3 q = plane.pose.local(g.p);
+                        assert(g.mantle < 0 && g.velocity.y <= 0);
+                        assert(glm::length(vec2(g.velocity.x, g.velocity.z)) <= speed + .001f);
+                        assert(q.y <= prev.y + .146f);
+                        if (g.floor == 0)
+                            assert(abs(roof(0, q.x, q.z) - q.y) < .005f);
+                        touches += (g.flags & Bump) != 0;
+                    }
+                }
+    assert(touches > 0);
+}
+
+static void movingTakeoff() {
+    Game g = banked(.33f);
+    auto &plane = g.fleet.front();
+    vec3 foot{.44f, roof(0, .44f, -.2f), -.2f};
+    g.p = plane.pose.world(foot);
+    Input i;
+    i.jump = true;
+    g.tick(i);
+    vec3 travel = g.p - plane.pose.world(foot);
+    assert(g.floor < 0 && (g.flags & Leap));
+    assert(abs(travel.x) < .001f && abs(travel.z) < .001f);
+    assert(abs(travel.y - (10.4f - 23.f * timestep) * timestep) < .001f);
+}
+static void panelHold() {
+    Game g = banked(.13f);
+    auto &plane = g.fleet.front();
+    g.p = plane.pose.world({1.02f, roof(0, 1.02f, Game::boxZ), Game::boxZ});
+    g.tick({});
+    assert(g.nearBox() && g.mantle < 0);
+    Input hand;
+    hand.grab = true;
+    for (int j = 0; j < 90; j++)
+        g.tick(hand);
+    assert(g.mantle == 0 && g.atBox && !g.pulling && g.floor < 0);
+    vec3 q = plane.pose.local(g.p);
+    assert(q.x > 2.32f && abs(q.z - Game::boxZ) < .01f);
+    assert(profile(0, q.x, q.z).n == 0);
+    hand.fire = true;
+    for (int j = 0; j < 70; j++)
+        g.tick(hand);
+    assert(g.mantle < 0 && g.floor == 0 && g.nearBox() && g.grabs == 1);
+    g.tick({});
+    hand.fire = false;
+    for (int j = 0; j < 80; j++)
+        g.tick(hand);
+    assert(g.grabs == 2 && g.atBox);
+    g.tick({});
+    assert(g.mantle < 0 && g.floor < 0 && !g.atBox && g.velocity.x > 0);
+
+    // Grab a neighbouring section and traverse to the hatch one-handed.
+    Game h = banked(0);
+    auto &d = h.fleet.front();
+    d.update(timestep);
+    h.time = timestep;
+    h.floor = -1;
+    h.yaw = 1.57079633f;
+    h.velocity = {-12, -6, 0};
+    h.p = d.pose.world({2.05f, -1.52f, Game::boxZ + 1.45f});
+    h.contacts(d.old.world({2.18f, -1.48f, Game::boxZ + 1.45f}), hand);
+    assert(h.mantle == 0 && !h.atBox);
+    hand.x = 1;
+    for (int j = 0; j < 95; j++)
+        h.tick(hand);
+    assert(h.atBox && h.mantle == 0 && !h.pulling);
+    assert(abs(d.pose.local(h.p).z - Game::boxZ) < .02f);
+}
+
+static Game cargo(vec3 q, bool aboard = false) {
+    Game g;
+    g.fleet.emplace_back();
+    auto &plane = g.fleet.back();
+    plane.style = 5;
+    plane.old = plane.pose = plane.at(0);
+    g.p = plane.pose.world(q);
+    g.floor = aboard ? 0 : -1;
+    return g;
+}
+
+static void extraction() {
+    // A real running jump over the painted stripe must be enough. An air
+    // dash can cross the same line without touching the ramp at all.
+    for (bool jump : {true, false}) {
+        auto g = cargo({0, jump ? 0.f : 2.4f, 6.f}, jump);
+        g.velocity.z = -15.5f;
+        Input i;
+        i.jump = jump;
+        i.dash = !jump;
+        i.f = 1;
+        for (int j = 0; j < 90 && !g.won; j++) {
+            g.tick(i);
+            i.jump = i.dash = false;
+        }
+        vec3 q = g.fleet.back().pose.local(g.p);
+        assert(g.won && !g.dead && g.floor < 0 && q.y > 1.f && q.z > 1.2f && q.z <= 1.5f);
+    }
+
+    auto outside = cargo({6, 2.4f, 4});
+    auto below = cargo({0, -2.62f, 4});
+    auto roofRun = cargo({0, 9.f, 4});
+    Input forward;
+    forward.f = 1;
+    for (Game *test : {&outside, &below, &roofRun}) {
+        auto &g = *test;
+        g.velocity.z = -15.5f;
+        g.velocity.y = -4;
+        for (int j = 0; j < 60; j++)
+            g.tick(forward);
+        vec3 q = g.fleet.back().pose.local(g.p);
+        assert(!g.won && q.z < 1.5f);
+    }
+    assert(roofRun.floor == 0 && roofRun.fleet[0].pose.local(roofRun.p).y > 7);
+    for (int j = 0; j < 175; j++)
+        roofRun.tick(forward);
+    assert(!roofRun.won && !roofRun.dead && roofRun.floor == 0 &&
+           roofRun.fleet[0].pose.local(roofRun.p).z < -18.f);
+    // Stop against the cabin walls, closed bulkhead and curved overhead.
+    auto side = cargo({3.62f, 0, 3.f}, true);
+    Input strafe;
+    strafe.x = 1;
+    bool stopped = false;
+    for (int j = 0; j < 90; ++j) {
+        side.tick(strafe);
+        stopped |= side.flags & Bump;
+        assert(side.floor == 0 && !side.won && side.fleet[0].pose.local(side.p).x <= 3.85f);
+    }
+    assert(stopped);
+    auto wall = cargo({0, 1.8f, -6.7f});
+    wall.velocity = {0, 0, -31};
+    auto &plane = wall.fleet.front();
+    plane.update(timestep);
+    wall.p = plane.pose.world({0, 1.8f, -6.7f});
+    wall.contacts(plane.old.world({0, 1.8f, -6.49f}));
+    assert((wall.flags & Bump) && wall.velocity.z >= -.01f && wall.fleet[0].pose.local(wall.p).z > -6.7f);
+    auto high = cargo({0, 4.27f, 3.f});
+    high.velocity.y = 14;
+    high.tick({});
+    assert((high.flags & Bump) && !high.won && high.velocity.y < 0);
+}
+
 int main() {
+    extraction();
+    curvedContact();
+    movingTakeoff();
+    panelHold();
     Game idle;
     idle.generate(7, 1);
     for (int j = 0; j < 800; j++) {

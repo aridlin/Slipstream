@@ -30,7 +30,12 @@ inline Station sample(float x) {
 inline Column vehicleProfile(int style, float x, float z) {
     Column c;
     x = abs(x);
-    if (style == 4) {
+    if (style == 6) {
+        if (x <= 3.30f && abs(z) <= 3.90f && x + abs(z) <= 6.86f)
+            c.add(-4.83f,0);
+        else if (x < 2.71f*(1.f-sat((abs(z)-4.f)*.25f)))
+            c.add(-4.52f,-1.02f,false);
+    } else if (style == 4) {
         if (x <= 3.3f && abs(z) <= 3.9f && x + abs(z) <= 6.86f)
             c.add(-2.51f, 0);
         if (x > 3.3f && x < 5.95f && abs(abs(z) - 2.68f) < .46f)

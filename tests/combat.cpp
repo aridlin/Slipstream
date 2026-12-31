@@ -65,8 +65,125 @@ void boarding(int s, bool jump) {
         assert(g.floor == 1 && g.last == 1 && !g.dead);
     }
 }
+
+// Fly a real wave with only the player's keyboard and mouse controls.
+// All three attack types must be catchable on a committed approach.
+void snatch(int which) {
+    Game g = stage(which);
+    g.run.loaded = false;
+    Input input;
+    input.jump = true;
+    g.step(input);
+    for (int j = 0; j < 600 && g.foes[0].remaining() > .56f; ++j)
+        g.step({});
+    input.grab = true;
+    g.step(input);
+    input.jump = false;
+    for (int j = 0; j < 96 && g.ride < 0; ++j)
+        g.step(input);
+    assert(g.clinging && g.ride == 0 && !g.dead);
+    for (int j = 0; j < 24; j++)
+        g.step(input);
+    assert(g.clinging && g.ride == 0 && g.p.y < g.foes[0].pos.y);
+    int hearts = g.run.hearts;
+    if (which == 3) {
+        input.fire = true;
+        g.step(input);
+        assert(g.run.loaded && !g.run.scrap && g.reloadFX > 0 && g.lootAmount == 3);
+        assert(g.run.kills == 1 && g.run.drones == 1 && g.run.cash == 0);
+        assert(g.flags & Kill);
+    } else {
+        input.grab = which == 5;
+        input.jump = which == 5;
+        g.step(input);
+        assert(g.run.rides == 1 && !g.run.loaded && !g.run.scrap);
+    }
+    assert(!g.clinging && g.ride < 0 && !g.foes[0].hp);
+    assert(g.run.hearts == hearts && g.velocity.y > 10 && (g.flags & Leap));
+}
+
+void rockets() {
+    Input f;
+    f.rocket = true;
+    // The launcher is usable before the starting gun arrives.
+    auto g = stage(1);
+    g.pitch = -1.38f;
+    g.step(f);
+    for (int j = 0; j < 8 && g.rocket.active; ++j)
+        g.step({});
+    assert(!g.run.loaded && !g.rocket.active && g.blastFX > 0 && !g.weapon);
+    assert(g.started && g.floor < 0 && g.velocity.y > 12 && (g.flags & Leap));
+    auto air = stage(1);
+    air.pitch = .15f;
+    air.run.scrap = 4;
+    air.step(f);
+    assert(air.run.loaded && air.run.scrap == 1 && air.reloadFX > 0 && air.rocket.active);
+    for (int j = 0; j < 17; ++j)
+        air.step({});
+    assert(air.rocket.count > 12);
+    air.step(f);
+    assert(!air.rocket.active && air.blastFX > 0 && air.run.loaded && air.run.scrap == 1);
+    // Two targets in the blast settle a single contract and leave two cores.
+    Game blast = stage(3);
+    blast.trigger = 8;
+    blast.yaw = blast.pitch = 0;
+    for (float side : {-1.f, 1.f}) {
+        blast.spawn(Hornet, side, 2.4f);
+        auto &e = blast.foes[side < 0 ? 0 : 1];
+        e.pos = e.start = blast.p + vec3(side, .99f, -19.f);
+    }
+    blast.step(f);
+    assert(blast.rocket.active && blast.rocket.target >= 0 && !blast.run.loaded);
+    for (int j = 0; j < 90 && blast.rocket.active; ++j)
+        blast.step({});
+    assert(!blast.rocket.active && blast.run.kills == 2 && blast.run.drones == 2);
+    assert(blast.run.scrap == 0 && blast.nextPart == 2);
+    assert(blast.run.cash == blast.run.bounty(Run::Mission));
+    for (int j = 0; j < 460; ++j)
+        blast.step({});
+    assert(blast.parts[0].age >= 3.f && !blast.run.scrap);
+    assert(blast.run.cash == blast.run.bounty(Run::Mission));
+}
+
+void recover() {
+    auto g = stage(4);
+    g.trigger = 8;
+    g.run.loaded = false;
+    g.spawn(Kite, 1.f, 2.f);
+    g.foes[0].pos = g.p + vec3(0, 1.6f, -3.f);
+    Input i;
+    i.pulse = true;
+    g.step(i);
+    assert(!g.run.scrap && !g.run.cash && g.nextPart == 1);
+    // Standing over a wreck or merely jumping past should not pay anything.
+    i.pulse = false;
+    i.grab = true;
+    g.step(i);
+    assert(!g.run.scrap);
+    i.grab = false;
+    i.jump = true;
+    g.step(i);
+    assert(!g.run.scrap && g.recoverable(g.parts[0]));
+    Game bonus = g;
+    i.grab = true;
+    i.jump = false;
+    g.step(i);
+    assert(g.run.scrap == 2 && !g.run.loaded && !g.run.cash);
+    for (int j = 0; j < 48; ++j)
+        g.step(i);
+    assert(g.run.scrap == 2 && !g.run.loaded);
+    bonus.run.upgrades |= 1 << Bloodhound;
+    bonus.step(i);
+    assert(!bonus.run.scrap && bonus.run.loaded && bonus.reloadFX > 0);
+    assert(bonus.lootAmount == 3 && !bonus.run.cash);
+}
 } // namespace
 int main() {
+    snatch(3);
+    snatch(4);
+    snatch(5);
+    rockets();
+    recover();
     checkCrash(Hornet, 0, false);
     checkCrash(Hornet, 2, true);
     checkCrash(Kite, 3, true);
@@ -144,7 +261,7 @@ int main() {
         for (int k = 1; k <= stages; k++) {
             r.stage = k;
             r.deliver(10, 11, 3);
-            r.scrap = 100;
+            r.cash = 100;
             for (int j = 0; j < 3; j++) {
                 int id = r.offers[j];
                 if (id < 0)
@@ -158,6 +275,6 @@ int main() {
     }
     Run profile;
     profile.begin(7, {24, 1, 6});
-    assert(profile.saves == 1 && profile.capacity == 4 && profile.scrap == 3);
-    puts("Mounting, deck damage, combat, gear, shop and extraction passed");
+    assert(profile.saves == 1 && profile.capacity == 4 && profile.scrap == 2);
+    puts("Grabbing, RPG, salvage, boarding, damage, gear, shop and extraction passed");
 }

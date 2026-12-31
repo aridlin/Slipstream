@@ -23,7 +23,9 @@ struct Random {
 GLuint makeMountains() {
     constexpr int width = 8192, height = 576;
     using Strip = std::array<float, width>;
-    std::vector<uint8_t> pixels(width * height * 2);
+    // Coverage lets the low-contrast mode filter the skyline without a
+    // black fringe from empty sky texels. Standard mode reads rg as before.
+    std::vector<uint8_t> pixels(width * height * 3);
     Random rng{81451};
     auto ridge = [&](int size, float amplitude) {
         Strip strip{}, stops;
@@ -74,16 +76,18 @@ GLuint makeMountains() {
                 // Low glacial haze dissolves the roots of each massif.
                 float fog = std::clamp((depth - 60.f) / 148.f, 0.f, 1.f);
                 tone = std::lerp(tone, .81f, fog * .9f);
-                auto idx = (y * width + x) * 2;
+                auto idx = (y * width + x) * 3;
                 pixels[idx] = uint8_t(std::clamp(tone, .2f, 1.f) * 255.f);
                 pixels[idx + 1] = light ? 4 : 3;
+                pixels[idx + 2] = 255;
             }
         }
     }
     GLuint result;
     glGenTextures(1, &result);
     glBindTexture(GL_TEXTURE_2D, result);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, width, height, 0, GL_RG, GL_UNSIGNED_BYTE, pixels.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
@@ -174,6 +178,7 @@ uniform sampler3D cloudMap;
 uniform vec3 eye;
 uniform vec3 sun;
 uniform float pixel,drift;
+uniform bool softSky;
 in vec3 ray;
 
 out vec4 color;
@@ -201,26 +206,45 @@ void main(){
     float gray;
     vec3 v=normalize(ray);
     float y=v.y;
-    gray=dots(.56*smoothstep(.06,.68,y),.51,.95);
-    if(distance(v,sun)<.158)
-        gray=press(.61-.45*(1.-smoothstep(-.17,.02,y-sun.y)),1);
+    float disc=distance(v,sun);
+    if(softSky){
+        // No screen-space coverage patterns anywhere in this mode.
+        gray=mix(.925,.76,smoothstep(.015,.72,y));
+        float solar=mix(.49,.69,smoothstep(-.17,.02,y-sun.y));
+        gray=mix(solar,gray,smoothstep(.156,.160,disc));
+    }else{
+        gray=dots(.56*smoothstep(.06,.68,y),.51,.95);
+        if(disc<.158)
+            gray=press(.61-.45*(1.-smoothstep(-.17,.02,y-sun.y)),1);
+    }
     // Slight forward drift shifts the distant skyline outwards. A second,
     // faster depth layer comes from the turbulent cloud volume.
     float angle=atan(v.x,-v.z)/6.283185307+drift*v.x;
     float h=(y+.34)*2.26;
     if(h<1.){
-        vec2 g=texture(ridges,vec2(angle,h)).rg;
-        if(g.r>.01)gray=press(g.r,int(g.g*255.+.5));
+        if(softSky){
+            vec3 g=textureLod(ridges,vec2(angle,h),1.65).rgb;
+            float rock=.36+.51*g.r/max(g.b,.001);
+            gray=mix(gray,rock,g.b);
+        }else{
+            vec2 g=texture(ridges,vec2(angle,h)).rg;
+            if(g.r>.01)gray=press(g.r,int(g.g*255.+.5));
+        }
     }
-    if(y<-.33)gray=press(.70-.21*smoothstep(.33,.90,-y),1);
+    if(softSky)
+        gray=mix(gray,.72-.14*smoothstep(.33,.90,-y),smoothstep(.24,.35,-y));
+    else if(y<-.33)gray=press(.70-.21*smoothstep(.33,.90,-y),1);
     // Integrate light through a fixed layer below the aircraft. Progress
     // through a stable world volume creates parallax at every view angle.
     float down=-v.y;
     float top=32.+eye.y;
     if(down>.035){
         float trans=1.,lum=0.;
-        float stepSize=1./32.;
-        for(int i=0;i<32;i++){
+        // In the smooth mode, take half-steps to suppress grazing-angle
+        // bands that the screen-tone pattern would otherwise mask.
+        int steps=softSky?64:32;
+        float stepSize=1./float(steps);
+        for(int i=0;i<steps;i++){
             float h=(float(i)+.5)*stepSize;
             float t=(top+h*52.)/down;
             if(t>620.||trans<.025)break;
@@ -229,14 +253,20 @@ void main(){
             vec2 cell=textureLod(cloudMap,vec3(pos/480.,h),0.).rg;
             float wisps=textureLod(cloudMap,vec3(pos.yx/87.,.61+.28*h),0.).r;
             float a=clamp(cell.r*(.82+.58*wisps)-.023,0.,1.)*(1.-smoothstep(325.,620.,t))*.49;
+            if(softSky)a=1.-sqrt(1.-a);
             lum+=a*trans*cell.g;
             trans*=1.-a;
         }
         if(trans<.96){
             float value=mix(lum/(1.-trans),.89,1.-smoothstep(.09,.28,down));
-            float cloud=value>.598?dots(clamp((.977-value)*2.44,0.,1.),.60,.99):press(value,1);
             float coverage=smoothstep(.11,.40,1.-trans);
-            gray=mix(gray,cloud,dots(coverage,1.,0.));
+            if(softSky){
+                float cloud=mix(.54,.945,smoothstep(.37,.99,value));
+                gray=mix(gray,cloud,coverage);
+            }else{
+                float cloud=value>.598?dots(clamp((.977-value)*2.44,0.,1.),.60,.99):press(value,1);
+                gray=mix(gray,cloud,dots(coverage,1.,0.));
+            }
         }
     }
 
@@ -300,12 +330,15 @@ void Sky::draw(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition,
     glBindTexture(GL_TEXTURE_3D, clouds);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, mountains);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, smooth ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, smooth ? GL_LINEAR : GL_NEAREST);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, atlas);
     auto loc = [&](const char *n) { return glGetUniformLocation(shader, n); };
     glUniformMatrix4fv(loc("unproject"), 1, GL_FALSE, glm::value_ptr(unproject));
     glm::vec3 dir = glm::normalize(menu ? glm::vec3(.49f, .156f, -1.f) : glm::vec3(.39f, .125f, -1.f));
     glUniform3fv(loc("sun"), 1, glm::value_ptr(dir));
+    glUniform1i(loc("softSky"), smooth);
     glUniform1f(loc("pixel"), float(std::max(1, std::min(w / 1320, h / 890) + 1)));
     glUniform1f(loc("drift"), .012f * std::sin(travel * .0016f));
     glUniform3f(loc("eye"), cameraPosition.x, 24.f * std::tanh(cameraPosition.y / 24.f), -travel);

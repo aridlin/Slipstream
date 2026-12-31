@@ -1,5 +1,8 @@
 #pragma once
 #include "render.hpp"
+#include "settings.hpp"
+#include "wiring.hpp"
+#include "atm.hpp"
 enum class Mode { Menu, Running, Paused, Shop, Supplies, Finish, Lost };
 struct Hit {
     float x, y, w, h;
@@ -25,9 +28,20 @@ enum Action {
     Salvage,
     ToggleMusic,
     PrevTheme,
-    NextTheme
+    NextTheme,
+    OpenBank,
+    ContinueRun,
+    OpenSettings
 };
 struct HUD {
+    bool hasSave = false;
+    int savedStage = 1;
+    ATM atm;
+    void rewindHUD(Game &g,Renderer &r);
+    Settings settings;
+    Wiring wires;
+    void flightHUD(Game &g, Renderer &r);
+    bool contracts = false;
     struct Glyph {
         float left, up, w, h, u, v, adv;
     };

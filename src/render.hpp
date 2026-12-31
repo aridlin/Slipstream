@@ -36,11 +36,15 @@ inline vec3 channels(unsigned c) {
 }
 enum class Avatar { Sova, Peregrine, Sonic };
 struct Renderer {
+    float rewindPhase=-1,rewindSeconds=0;
     Avatar avatar = Avatar::Sova;
     bool chase = false, following = false;
+    Theme custom = themes[0];
+    bool customActive = false;
+    void applyTheme();
     size_t themeIndex = 0;
     float form = 0;
-    const Theme &theme() const { return themes[themeIndex]; }
+    const Theme &theme() const { return customActive ? custom : themes[themeIndex]; }
     void setTheme(size_t index);
     GLuint prog{}, plate{};
     Sky sky;

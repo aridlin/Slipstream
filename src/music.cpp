@@ -141,7 +141,7 @@ struct Chord {
 };
 constexpr Chord harmony[] = {
     {38, 50, 57, 65, 74}, {33, 52, 57, 64, 73}, {36, 48, 55, 64, 72}, {29, 53, 57, 65, 72}};
-// Four-beat piano answer phrases, spaced to leave rests for bowed replies.
+// Four-beat brass answer phrases, spaced to leave rests for bowed replies.
 // Negative entries leave a rest for an answering instrument.
 constexpr int theme[16][5] = {
     {74, 81, 77, 76, 74}, {73, 76, 81, -1, 76}, {77, 76, 74, 69, 72}, {76, 74, 72, 67, 64},
@@ -218,6 +218,21 @@ void Music::play(int part, int note, float gain, float seconds, float pan, float
           gain * std::sqrt(1 - shift),
           gain * std::sqrt(1 + shift),
           roomSend};
+    if (section == Run || section == Title) {
+        if (part == Kick) {
+            v->drive = 1;
+            v->bend = 1.81f;
+            kickDrop = 1.f;
+        }
+        if (part == Bass) {
+            v->drive = 2;
+            v->bend = 1.84f;
+        }
+        if (part == Tom) {
+            v->drive = 3;
+            v->bend = .7f;
+        }
+    }
 }
 
 void Music::control(float speed, int chain, float progress, int flags, int state, bool muted,
@@ -261,9 +276,9 @@ void Music::control(float speed, int chain, float progress, int flags, int state
         untilNext = 0;
     }
     if (section == Shop && (flags & Buy)) {
-        play(Piano, 76, .27f, .41f, -.4f);
-        play(Piano, 81, .24f, .46f, .1f, .055f);
-        play(Piano, 86, .23f, .69f, .5f, .116f);
+        play(Short, 76, .17f, .41f, -.4f);
+        play(Short, 81, .18f, .46f, .1f, .055f);
+        play(Short, 86, .18f, .69f, .5f, .116f);
     }
     if (section == Run)
         events |= flags;
@@ -278,88 +293,73 @@ void Music::action(int bar, int n, int chord) {
     const bool peak = e > .69f;
     const bool stopTime = (row == 7 || row == 15) && n >= 6 && n < 12;
     const bool answering = (bar / 16) % 2;
-    float drive = .68f + e * .32f;
-    // The bass drum and off-beats interlock across the bar line.
-    static constexpr unsigned kicks[] = {0x0489, 0x4441, 0x0921, 0x0249};
-    if (!stopTime && (kicks[(bar + variation) % 4] & (1u << n)))
-        play(Kick, 60, .58f * drive, .48f, 0);
+    const float drive = .84f + .16f * e;
+    // The kick and the upright alternate on eighths. The downbeat always
+    // stays straight so catches and landing accents can fall between them.
+    const bool build = row == 15 && n >= 8;
+    if (n % 4 == 0 && !stopTime) {
+        play(Kick, 56, .79f * drive, .275f, 0);
+        play(Kick, 49, .46f * drive, .33f, 0, .026f);
+        play(Kick, 69, .225f, .049f, 0);
+    }
+    if (!stopTime && (n % 4 == 2 || (peak && n == 15 && row % 4 == 2))) {
+        int root = h.bass;
+        if (root < 32)
+            root += 12;
+        if (n == 14 && (row & 1))
+            root += row % 4 == 1 ? 7 : -2;
+        play(Bass, root, .63f * drive, .165f, 0);
+        play(Bass, root + 19, .31f * drive, .108f, .08f);
+        play(Horn, root + 12, .22f * drive, .155f, -.04f, .002f);
+        play(Tom, n == 14 ? 71 : 69, .31f, .095f, .04f);
+        play(Short, root + 24, .22f, .093f, -.2f, .005f);
+        play(Hat, 62, .285f, .125f, -.29f);
+    }
     if (n == 4 || n == 12) {
-        play(Snare, 60, .56f * drive, .53f, .12f, .005f);
-        if (peak)
-            play(Hat, 59, .20f, .22f, -.28f);
-    } else if ((n == 3 && row % 2 == 1) || (n == 10 && peak) || (n == 15 && !fill))
-        play(Snare, 62, .14f * drive, .13f, .19f, .008f);
-    if (!stopTime && !fill && (n % 2 == 0 || (peak && (n == 7 || n == 13 || n == 15))))
-        play(Hat, 60, (n % 4 == 2 ? .28f : n % 2 == 0 ? .19f : .11f) * drive, .18f, -.34f);
-    if ((n == 0 && row % 4 == 0) || (e > .53f && n == 8 && row % 8 == 6))
-        play(Crash, 60, .21f * drive, 1.9f, .38f);
-    if (!stopTime && peak && n % 4 == 2 && (bar / 2) % 2)
-        play(Ride, 60, .19f, .67f, .42f);
-    if (fill && n >= 13) {
-        play(n == 13 ? Snare : Tom, n == 14 ? 64 : 59, n == 13 ? .34f : .28f, .33f, .2f - .24f * (n - 13));
+        play(Snare, 62, .40f * drive, .191f, .13f, .002f);
+        play(Snare, 55, .21f, .134f, -.27f, .014f);
     }
-    // A re-articulated pizzicato bass; an upbeat points into the next root.
-    if (!stopTime && (n == 0 || n == 8 || n == 6 || n == 11 || (n == 14 && !fill))) {
-        int b = h.bass;
-        if (n == 6)
-            b += 7;
-        if (n == 11)
-            b += 12;
-        if (n == 14)
-            b = harmony[folia[(row + 1) % 16]].bass - 1;
-        play(Bass, b, (n % 8 == 0 ? .34f : .25f) * drive, n % 8 == 0 ? .48f : .23f, -.04f);
+    if (peak && n % 2 && (n % 4 == 3 || (row & 1)))
+        play(Hat, 65, .123f, .073f, .32f);
+    if ((n == 0 && row % 4 == 0) || (row == 7 && n == 12))
+        play(Crash, 60, .225f, 1.31f, .29f);
+    if (peak && (row & 2) && n % 4 == 2)
+        play(Ride, 62, .116f, .266f, .37f);
+    if (build || (fill && n >= 13)) {
+        play(Snare, 53 + n - 8, .16f + .026f * (n - 8), .098f, (n % 2 ? .28f : -.28f));
+        if ((n == 15 || (n == 13 && peak)) && !build)
+            play(Kick, 61, .64f, .095f, 0);
     }
+    // Existing upper voices become clipped brass and string stabs.
     static constexpr int accents[4][5] = {
         {0, 3, 6, 9, 14}, {0, 2, 6, 10, 13}, {0, 3, 7, 10, 14}, {0, 3, 8, 11, 14}};
     for (int i = 0; i < 5; i++) {
         if (n != accents[(row / 4 + variation) % 4][i])
             continue;
-        int melody = theme[row][i];
-        // The second pass swaps the two phrases over the same ground.
-        if (answering && row % 8 < 6)
-            melody = theme[row ^ 8][i];
-        if (melody < 0)
+        int melody = theme[answering && row % 8 < 6 ? row ^ 8 : row][i];
+        if (melody < 0 || (i == 1 && row % 4 == 3))
             continue;
-        float len = i == 0 ? .43f : (i == 4 ? .27f : .32f);
-        const float weight = i == 0 || i == 2 ? 1.f : .77f;
-        play(Piano, melody, .34f * weight, len + .15f, .23f);
-        if (answering && row % 4 < 2 && i == 1)
-            play(Short, melody, .17f, .26f, -.5f, .033f);
-        if (i == 0 || i == 2)
-            play(Piano, melody - 12, .16f * weight, len, -.18f, .008f);
-        if (i == 0 && row % 2 == 0)
-            play(Piano, h.middle, .11f, .41f, -.14f, .014f);
-        if (peak && (row % 4 == 2 || row % 4 == 3) && (i == 0 || i == 2))
-            play(Trumpet, melody > 81 ? melody - 12 : melody, .093f * weight, len + .03f, .42f);
+        float len = (i == 0 && row % 2 == 0) ? .238f : .138f;
+        play(Short, melody - 12, .211f, len, -.37f);
+        if (peak || i % 2 == 0) {
+            play(Trumpet, melody - 12, .162f, len, .22f);
+            play(Horn, melody - 24, .158f, len + .039f, -.2f);
+        }
+        if (row % 4 == 2 && i % 2 == 0)
+            play(Short, melody, .13f, .153f, .4f, .02f);
     }
-    const float shortGain = stopTime ? .066f : .16f + e * .066f;
-    if (n == 0 || n == 6 || n == 8 || n == 11 || n == 14) {
-        play(Short, n == 11 ? h.middle : h.lower, shortGain, .245f, -.43f);
-        if (!stopTime && (n == 0 || n == 8))
-            play(Short, h.upper, .14f * drive, .26f, .49f, .011f);
-    } else if (!stopTime && e > .34f && (n == 2 || n == 5 || n == 10 || n == 13)) {
-        play(Short, n == 5 || n == 13 ? h.middle + 12 : h.upper, .124f, .185f, -.36f, .012f);
-    }
-    if (n == 0) {
-        play(Bow, h.upper, .126f, row == 14 ? .74f : 1.43f, -.53f);
-        if (e > .23f)
-            play(Bow, h.middle, .111f, 1.46f, .42f, .019f);
-        if (e > .45f || row % 4 == 0)
-            play(Horn, h.lower, .113f, row % 2 ? .62f : 1.04f, .16f);
+    if (n == 0 && (e > .33f || row % 2 == 0)) {
+        play(Bow, h.upper, .088f, .94f, -.6f);
+        play(Bow, h.middle, .092f, .96f, .53f, .017f);
     }
     if (stopTime && n == 8) {
-        play(Horn, h.lower, .16f, .45f, .37f);
-        play(Piano, h.top - 12, .16f, .58f, -.21f, .025f);
+        play(Horn, h.lower, .212f, .31f, -.34f);
+        play(Trumpet, h.top - 12, .164f, .28f, .3f);
     }
-    if (n == 8 && e > .32f)
-        play(Bow, h.top, .127f, .76f, -.32f);
-    if (n == 11 && e > .56f && row % 2 == 0)
-        play(Horn, h.middle, .093f, .33f, .19f);
-
     // Musical responses wait at most one sixteenth. Numerous physics steps
     // in the same interval coalesce into one accent instead of a pile-up.
     if (events & (Perfect | Boost | Spring | Kill)) {
-        play(Piano, h.top + 12, .235f, .41f, .42f);
+        play(Trumpet, h.top, .122f, .18f, .42f);
         play(Short, h.upper + 12, .16f, .31f, -.4f, .019f);
         if (events & (Perfect | Kill))
             play(Crash, 61, .19f, .86f, .21f);
@@ -397,16 +397,16 @@ void Music::shop(int bar, int n) {
         play(Ride, 60, n % 4 == 0 ? .17f : .10f, .86f, .36f);
     if (n == 2 || n == 7 || n == 12) {
         for (int i = 0; i < 3; i++)
-            play(Piano, voicing[row][i], n == 7 ? .126f : .096f, n == 2 ? .43f : .28f, -.31f + i * .12f,
+            play(Piano, voicing[row][i], n == 7 ? .089f : .071f, n == 2 ? .43f : .28f, -.31f + i * .12f,
                  .009f * i);
     }
     int which = n == 0 ? 0 : n == 3 ? 1 : n == 6 ? 2 : n == 10 ? 3 : n == 14 ? 4 : -1;
     if (which >= 0 && line[row][which] >= 0) {
         int key = line[row][which];
-        if (row == 2 || row == 6)
+        if (row % 2 == 0)
             play(Trumpet, key, .093f, which == 0 ? .47f : .35f, .31f, .012f);
         else
-            play(Piano, key + ((bar / 8) % 2 ? 12 : 0), .235f, which == 0 ? .69f : .38f, .19f, .018f);
+            play(Short, key + ((bar / 8) % 2 ? 12 : 0), .173f, which == 0 ? .69f : .38f, .19f, .018f);
     }
     if (n == 15 && row == 7)
         play(Snare, 62, .175f, .17f, -.19f);
@@ -415,34 +415,39 @@ void Music::shop(int bar, int n) {
 void Music::overture(int bar, int n, int chord) {
     const Chord &h = harmony[chord];
     const int row = bar % 16;
-    if (n == 0) {
-        play(Piano, h.bass + 12, .234f, 1.58f, -.22f);
-        play(Bow, h.upper, .099f, 1.73f, -.53f, .026f);
-        play(Bow, h.middle, .086f, 1.76f, .45f, .053f);
-        if (row % 4 == 0)
-            play(Horn, h.lower, .083f, 1.21f, .22f);
+    if (n % 4 == 0)
+        play(Kick, 57, .5f, .195f, 0);
+    if (n % 4 == 2) {
+        play(Bass, h.bass, .427f, .182f, 0);
+        play(Hat, 61, .212f, .113f, -.25f);
     }
-    if (n == 2 || n == 6 || n == 10)
-        play(Piano, n == 2 ? h.middle : n == 6 ? h.upper : h.lower + 12, .135f, .58f, -.24f, .016f);
-    if (n == 0 || n == 4 || n == 7 || n == 9) {
-        int key = theme[row][n == 0 ? 0 : n == 4 ? 1 : n == 7 ? 2 : 3];
-        play(Piano, key, .269f, n == 0 ? .79f : .48f, .25f);
-        if (n == 0 && row % 4 >= 2)
-            play(Short, key - 12, .12f, .39f, -.15f);
+    if (n == 4 || n == 12)
+        play(Snare, 60, .28f, .22f, .31f);
+    if (n == 0) {
+        play(Bow, h.upper, .1f, 1.49f, -.54f);
+        play(Bow, h.middle, .094f, 1.51f, .53f, .027f);
+    }
+    if (n == 0 || n == 3 || n == 7 || n == 10 || n == 14) {
+        int key = theme[row][n == 0 ? 0 : n == 3 ? 1 : n == 7 ? 2 : n == 10 ? 3 : 4];
+        if (key < 0)
+            return;
+        play(Short, key - 12, .198f, .224f, -.26f);
+        if (row % 2 || n % 2 == 0)
+            play(Trumpet, key - 12, .117f, .268f, .21f);
     }
 }
 
 void Music::perform() {
-    const int steps = section == Title ? 12 : 16;
+    const int steps = 16;
     const int n = pulse % steps, bar = pulse / steps;
     int chord = folia[bar % 16];
     if (bar % 16 == 14 && n >= steps / 2)
         chord = 1;
-    const float bpm = section == Run     ? 145 + 16 * dynamics
+    const float bpm = section == Run     ? 176 + 8 * dynamics
                       : section == Shop  ? 96
-                      : section == Title ? 103
+                      : section == Title ? 158
                                          : 127;
-    const float swing = section == Shop ? .18f : section == Run ? .045f : 0;
+    const float swing = section == Shop ? .18f : 0;
     untilNext += (rate * 15. / bpm) * (1 + (n % 2 ? -swing : swing));
     if (section == Run)
         action(bar, n, chord);
@@ -458,7 +463,7 @@ void Music::perform() {
     if (section == Win) {
         if (pulse == 0 || pulse == 3 || pulse == 6 || pulse == 8) {
             int note = pulse == 0 ? 69 : pulse == 3 ? 73 : pulse == 6 ? 76 : 86;
-            play(Piano, note, .32f, .89f, .2f);
+            play(Short, note, .21f, .89f, .2f);
             play(Trumpet, note - 12, .15f, pulse == 8 ? 1.7f : .36f, .31f);
             play(Tom, pulse == 8 ? 56 : 64, .34f, .39f, 0);
         }
@@ -470,7 +475,7 @@ void Music::perform() {
             play(Crash, 60, .31f, 2.86f, -.37f);
         }
         if (pulse >= 32) {
-            const int codaBar = (pulse - 32) / 12, beat = (pulse - 32) % 12;
+            const int codaBar = (pulse - 32) / 16, beat = (pulse - 32) % 16;
             overture(codaBar, beat, codaBar % 16 == 14 && beat >= 6 ? 1 : folia[codaBar % 16]);
         }
     }
@@ -497,6 +502,7 @@ void Music::mix(float &left, float &right) {
     if (--untilNext <= 0)
         perform();
     float l = 0, r = 0, toL = 0, toR = 0;
+    kickDrop *= .99958f;
     for (Voice &voice : voices) {
         if (!voice.wave)
             continue;
@@ -511,16 +517,29 @@ void Music::mix(float &left, float &right) {
         }
         float x = voice.wave[index];
         x += float(voice.position - index) * (voice.wave[index + 1] - x);
+        if (voice.drive) {
+            // Parallel saturation on the close kick and pizzicato channels.
+            float wet = x * (voice.drive == 1 ? 4.65f : 6.7f) / 32768.f;
+            x = x * .38f + wet / (1 + std::abs(wet)) * 18432.f;
+        }
         if (voice.left < voice.release) {
             float a = float(voice.left) / voice.release;
             x *= a * a * (3 - 2 * a);
         }
+        if (!voice.drive)
+            x *= 1.f - .8f * kickDrop;
         const float u = x * voice.gainL, v = x * voice.gainR;
         l += u;
         r += v;
         toL += u * voice.send;
         toR += v * voice.send;
-        voice.position += voice.step;
+        // Keep the pitch drop attached to the recorded transient even
+        // when the game frame rate changes. No oscillators or live I/O.
+        if (voice.drive) {
+            voice.position += voice.step * (1. + voice.bend);
+            voice.bend *= voice.drive == 1 ? .9954f : .9961f;
+        } else
+            voice.position += voice.step;
         if (--voice.left <= 0)
             voice.wave = nullptr;
     }
@@ -535,7 +554,11 @@ void Music::mix(float &left, float &right) {
     r += (b - d * .74f + c * .19f) * .34f;
     const float peak = std::max(std::abs(l), std::abs(r));
     bus += (peak - bus) * (peak > bus ? .012f : .00013f);
-    float level = master * .705f / (1 + std::max(0.f, bus - .36f) * .77f);
+    float level = master *
+                  (section == Run    ? .56f
+                   : section == Shop ? .84f
+                                     : .705f) /
+                  (1 + std::max(0.f, bus - .36f) * .77f);
     left += saturate(l * level);
     right += saturate(r * level);
 }

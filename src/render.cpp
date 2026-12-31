@@ -1,8 +1,11 @@
 #include "render.hpp"
+#include "materials.hpp"
 #include "vehicles.hpp"
 #include "carrier.hpp"
 #include "suit.hpp"
 #include "runner.hpp"
+#include "taxi.hpp"
+#include "wiring.hpp"
 #include "bazaar.hpp"
 #include "rescue.hpp"
 #include "threats.hpp"
@@ -100,20 +103,23 @@ void Renderer::init() {
  layout(location=1)in vec3 normal;
  layout(location=2)in vec3 tint;
  uniform mat4 model,vp;
- out vec3 w,n,style;
+ out vec3 w,n,style,localP,localN;
  void main(){w=(model*vec4(position,1)).xyz;
- n=mat3(model)*normal;style=tint;gl_Position=vp*vec4(w,1);}
+ localP=position; localN=normal; n=mat3(model)*normal;style=tint;gl_Position=vp*vec4(w,1);}
  )",
-                  R"(#version 330 core
+                  (std::string("#version 330 core\n") + materialGLSL + R"(
  uniform vec3 camera,feet;
  uniform sampler2D plate;
  uniform float pixel;
+ uniform bool softSky;
  in vec3 w,n,style;out vec4 color;
  uniform vec3 inks[4];
  void main(){
    vec3 N=normalize(n),V=normalize(camera-w);
    if(dot(N,V)<0.)N=-N;
+   float glint=surfaceDetail(N,V,style,length(camera-w));
    float t=style.x+style.z*(dot(N,normalize(vec3(-.57,.82,.29)))*1.38-.48);
+   t+=glint;
    float height=feet.y-w.y;
    if(height>=-.12&&height<8.&&N.y>.44){
      float shadow=1.-smoothstep(.20,.41+.06*height,length(feet.xz-w.xz));
@@ -122,7 +128,7 @@ void Renderer::init() {
    t-=(1.-smoothstep(.035,.14,abs(dot(V,N))))*min(style.z*3.,1.16);
    vec2 px=floor(vec2(gl_FragCoord.x,-gl_FragCoord.y)/pixel);
    if(style.y<0.){
-     float g=(mod(px.x+px.y,4.)<1.)?.58:.99;
+     float g=softSky?.89:((mod(px.x+px.y,4.)<1.)?.58:.99);
      color=vec4(vec3(g),1.);return;
    }
    t=clamp(mix(t,2.25,smoothstep(98.,296.,distance(camera,w))),0.,3.);
@@ -130,7 +136,9 @@ void Renderer::init() {
    float f=texelFetch(plate,ivec2(vec2(d,style.y)*8.+mod(px,8.)),0).r;
    color=vec4(inks[clamp(int(floor(t)+step(.5,f)),0,3)]/255.,1.);
  }
- )");
+ )")
+                      .c_str());
+    initMaterials(prog);
     modelLoc = glGetUniformLocation(prog, "model");
     setTheme(0);
     for (int k = 0; k < 2; k++) {
@@ -149,6 +157,10 @@ void Renderer::init() {
 }
 void Renderer::setTheme(size_t index) {
     themeIndex = index % std::size(themes);
+    customActive = false;
+    applyTheme();
+}
+void Renderer::applyTheme() {
     const auto &p = theme();
     glUseProgram(prog);
     const unsigned inks[] = {p.ink, p.shadow, p.accent, p.paper};
@@ -226,7 +238,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
             fov = 62;
     } else if (g.shop) {
         const auto &hold = g.fleet.back().pose;
-        eye = hold.world({0, 1.58f + .022f * sinf(now), 1.7f});
+        eye = hold.world({0, 1.58f, 1.7f});
         camera = mat4(hold.rot) * X(-.052f);
         fov = 63;
     } else {
@@ -263,6 +275,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                : g.diving ? 4.f
                           : 0.f);
     }
+    if (rewindPhase >= 0 && !sky.smooth)
+        fov += 10 * sinf(3.14159265f * rewindPhase);
     vp = glm::perspective(glm::radians(fov), ratio, .055f, 610.f) * glm::transpose(camera) * T(-eye);
     glViewport(0, 0, w, h);
     glEnable(GL_DEPTH_TEST);
@@ -277,6 +291,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
     glUniform3fv(glGetUniformLocation(prog, "camera"), 1, glm::value_ptr(eye));
     glUniform3fv(glGetUniformLocation(prog, "feet"), 1, glm::value_ptr(feet));
     glUniform1f(glGetUniformLocation(prog, "pixel"), h >= 970 ? 2 : 1);
+    glUniform1i(glGetUniformLocation(prog, "softSky"), sky.smooth);
+    bindMaterials();
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, plate);
     strip.clear();
@@ -321,16 +337,21 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                     Craft copy = d;
                     copy.pose.p = vec3(m[3]);
                     copy.pose.rot = mat3(m);
-                    drawVehicle(*this, copy, t);
+                    if (d.style == 6)
+                        drawTaxi(*this, copy, t);
+                    else
+                        drawVehicle(*this, copy, t);
                 }
                 continue;
             }
             if (d.style == 5) {
                 drawCarrier(*this, d, t);
                 if (g.run.stage % 2)
-                    drawBazaar(*this, d, g.shop ? g.shopTime : t);
+                    drawBazaar(*this, d, g.shop ? g.shopTime : t, g);
                 else
                     drawRescue(*this, d, g.shop ? now : t, g.run.stage);
+            } else if (d.style == 6) {
+                drawTaxi(*this, d, t);
             } else if (d.style == 3 || d.style == 4) {
                 drawVehicle(*this, d, t);
                 if (d.style == 3)
@@ -370,6 +391,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu) {
                 }
             }
         }
+        drawPanel(*this, g);
+        drawSalvage(*this, g);
         if (g.shotFX > .075f) {
             float len = g.weapon == 2 ? .812f : g.weapon == 3 ? .98f : .899f;
             vec3 muzzle = eye + mat3(camera) * vec3(.281f, -.161f, -len);

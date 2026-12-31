@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Slipstream
+Comment=Race across a moving aircraft convoy
+Exec=Slipstream
+Icon=Slipstream
+Terminal=false
+Categories=Game;ActionGame;
+StartupWMClass=Slipstream

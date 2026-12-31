@@ -1,0 +1,84 @@
+#pragma once
+#include "flight.hpp"
+
+// Store one formation every other simulation tick. The entire take belongs
+// to one leg. No permanent progress or bank state can be rolled back.
+struct Rewind {
+    static constexpr int hz = 72, capacity = hz * 6;
+    std::vector<Game> ring = std::vector<Game>(capacity);
+    Game lastSafe;
+    int head = 0, count = 0, skip = 0, target = 0, remaining = 0;
+    float phase = 0, seconds = 0;
+    bool active = false, fallback = false;
+    void reset() {
+        head = count = skip = 0;
+        active = false;
+        seconds = phase = 0;
+    }
+    static bool safe(const Game &g) {
+        if (g.floor < 0 || g.dead || g.mantle >= 0 || g.ride >= 0 || !g.run.hearts)
+            return false;
+        const auto &d = g.fleet[g.floor];
+        if (d.wreck >= 0 || g.dashLeft > 0 || g.bounce > .06f)
+            return false;
+        for (auto &e : g.foes)
+            if (e.hp && e.locked && e.deck == g.floor && e.remaining() < .45f)
+                return false;
+        auto at = d.pose.local(g.p);
+        // Favour a foothold with some headroom for the next step.
+        auto forward = glm::transpose(d.pose.rot) * g.velocity;
+        auto ahead = at + forward * .085f;
+        return abs(roof(d.hull(), ahead.x, ahead.z) - at.y) < .64f;
+    }
+    const Game &ago(int n) const { return ring[(head - 1 - n + capacity) % capacity]; }
+    void record(const Game &g) {
+        if (!g.run.lives)
+            return;
+        if (!g.time)
+            reset();
+        if (skip++ % 2)
+            return;
+        if (!count || safe(g))
+            lastSafe = g;
+        ring[head] = g;
+        head = (head + 1) % capacity;
+        count = min(capacity, count + 1);
+    }
+    void start(Game &g) {
+        remaining = g.run.lives - 1;
+        active = true;
+        phase = 0;
+        target = count - 1;
+        fallback = true;
+        // A slightly earlier or later secure foothold beats rewinding to
+        // mid-fall. For exceptionally long glides retain the last launch.
+        int best = capacity * 4;
+        for (int i = 0; i < count; i++)
+            if (safe(ago(i))) {
+                int rank = abs(i - 3 * hz) + (i < hz && count > hz ? hz : 0);
+                if (rank < best) {
+                    best = rank;
+                    target = i;
+                    fallback = false;
+                }
+            }
+        seconds = max(0.f, g.time - (fallback ? lastSafe : ago(target)).time);
+        g.run.lives = remaining;
+        g.dead = false;
+    }
+    void advance(Game &g, float dt) {
+        phase = min(1.f, phase + dt / (.87f + .22f * min(4.f, seconds)));
+        int back = int(ease(phase) * target + .5f);
+        g = ago(back);
+        if (phase >= 1) {
+            if (fallback)
+                g = lastSafe;
+            g.damage = max(g.damage, .55f);
+            g.flags = 0;
+            // Do not play snapshots from a discarded timeline on a second fall.
+            active = false;
+            head = count = skip = 0;
+        }
+        g.run.lives = remaining;
+    }
+};
