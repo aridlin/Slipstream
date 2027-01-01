@@ -99,11 +99,13 @@ struct Style {
             award(Buck, 90, "BUCKSHOT JUMP");
         if ((g.flags & Boost) && (g.flags & Detonation))
             award(Recovery, 140, g.recoveryFX ? "PULL UP" : "ROCKET JUMP");
+        if ((g.flags & Couple) && g.reel.latched)
+            award(Ride, 125, "FUEL LINE");
         if ((g.flags & Board) && !(g.flags & Katana)) {
             if (g.moduleFX >= 1.79f)
                 award(Rip, 215, "HOT SWAP");
             else if (g.ride >= 0)
-                award(Ride, 125, g.onMissile() ? "MISSILE SURF" : "HIJACK");
+                award(Ride, 125, g.onMissile() ? "MISSILE SURF" : g.onCore() ? "BREACH" : "HIJACK");
             else if (g.lootFX > 0 && g.floor < 0)
                 award(AirShot, 85, "MID-AIR SALVAGE");
         }

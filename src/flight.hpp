@@ -397,6 +397,16 @@ struct Game {
     float attackStep() const { return timestep / (rules.attackPct / 100.f); }
     void heavyTick(Enemy &);
     void deployBoss();
+    struct Breach {
+        vec2 at{0,-4.6f}, v{}, camera{};
+        float initialYaw=0, exitHeight=0, escape=0, cut=0;
+        bool armed=false, holdJump=false, pressed=false;
+    } breach;
+    Enemy wreckBoss{};
+    bool onCore() const { return ride>=0 && foes[ride].kind==Cathedral; }
+    int hookTarget() const;
+    void grappleCore(int index);
+    void coreTick(Enemy&,Input);
     bool flagship = false, bossDown = false;
     float finaleFX = 0;
     int bossPhase = 0;
@@ -420,7 +430,7 @@ struct Game {
     struct Reel {
         vec3 offset{};
         float u = 0, age = 0, rest = 0, releasedAt = 0;
-        bool latched = false;
+        bool latched = false, releaseJump = false;
     } reel;
     bool hasTanker() const { return !convoy.active && run.stage == 15 && fleet.size() > 7; }
     float tankerSide() const;

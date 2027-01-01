@@ -640,6 +640,11 @@ void Sound::battle(const Game &game) {
         }
         if (flags & Slide)
             mixer->targetBurst = .24f;
+        if (game.onCore() && game.breach.armed && (flags & Stress)) {
+            mixer->hit(b_crack, .37f, .85f, -.19f);
+            mixer->hit(b_shear, .36f, 1.11f, .18f, .094f);
+            mixer->hit(b_strain, .24f, 1.15f, .04f, .136f);
+        }
         if (flags & Couple) {
             mixer->hit(w_latch, .28f, .81f, -.11f);
             mixer->hit(w_ratchet, .31f, 1.28f, .24f, .039f);

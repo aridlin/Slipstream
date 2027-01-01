@@ -17,11 +17,12 @@ work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/t
 work/obj/render.o: src/refuel_render.inc src/fracture_render.inc src/itemgeometry.hpp src/weather.inc assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/room.o: assets/aurelia.xz assets/rookfall.png
 work/obj/runner.o: assets/runner.bin
-work/obj/combat.o: src/raids.inc src/pursuit.inc src/boarding.inc src/crew.inc src/convoy.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc
+work/obj/combat.o: src/raids.inc src/pursuit.inc src/boarding.inc src/crew.inc src/convoy.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc src/cathedral.inc
 work/obj/flight.o: src/refuel.inc src/fracture.inc src/crossing.inc src/panel.inc src/climbing.inc src/airflow.inc
 work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katana.inc
-work/obj/threats.o: src/heavymodels.inc
+work/obj/threats.o: src/heavymodels.inc src/coredeck.inc
 work/obj/terminal.o: src/rookpanel.inc
+work/boss work/obj/main.o: src/siegetest.inc
 work/obj/main.o: src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
@@ -30,7 +31,7 @@ work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
 work/obj/ui.o: src/room_ui.inc assets/mono.ttf assets/display.ttf
 work/refuel work/stunt work/journey work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out %.inc,$^) -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/traversal: tests/traversal.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
@@ -121,6 +122,7 @@ test: outputs/Slipstream work/crossing work/refuel work/stunt work/fracture work
 	outputs/Slipstream --verify portrait
 	outputs/Slipstream --verify intro
 	outputs/Slipstream --verify tanker
+	outputs/Slipstream --verify cathedral
 
 PREFIX ?= /usr/local
 .PHONY: install

@@ -1120,6 +1120,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             std::string call;
             if (g.clinging || g.mantle >= 0 || g.pulling || g.nearBox() || snag || scrap)
                 call = "";
+            else if (g.onCore())
+                call = "";
+            else if (g.hookTarget() >= 0)
+                call = (g.floor>=0 ? jump + " + " : "") + key(Settings::Board) + "   BOARD CATHEDRAL";
             else if (g.reel.latched)
                 call = jump + "   RELEASE EARLY";
             else if (g.hasTanker() && g.last == 4 && g.ride < 0 && !g.reel.rest &&

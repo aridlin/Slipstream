@@ -1,4 +1,5 @@
 #include "flight.hpp"
+#include "siegetest.inc"
 #include <cassert>
 #include <cstdio>
 
@@ -114,5 +115,22 @@ int main() {
     siphon();
     shell();
     cathedral();
+    int total = 0, passed = 0;
+    for (int route : {0, 1, 2})
+        for (unsigned seed = 1; seed <= 12; seed++)
+            for (bool eject : {false, true}) {
+                Game g;
+                auto inspect = [](const char *) {};
+                ++total;
+                bool ok = sabotageRun(g, route, seed, eject, inspect);
+                if (ok)
+                    ++passed;
+                else
+                    printf("Missed %d/%u e%d t%.2f hp%d dead%d boss%d cut%.1f ride%d floor%d aim%d last%d\n",
+                           route, seed, int(eject), g.time, g.run.hearts, int(g.dead), int(g.bossDown),
+                           g.breach.cut, g.ride, g.floor, g.rideGoal, g.last);
+            }
+    assert(passed == total);
+    printf("Board, sabotage and escape %d/%d\n", passed, total);
     puts("Relay drain and dash, Mortar lock and dodge, Cathedral shields, phases and extraction passed");
 }

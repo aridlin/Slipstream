@@ -131,6 +131,7 @@ void Game::mergeHits() {
             // another local pickup for a kill made by our partner.
             explode(e.pos, e.kind == Cathedral ? 4.f : 1.2f);
             if (e.kind == Cathedral) {
+                wreckBoss=e;
                 bossDown = true;
                 finaleFX = 2.15f;
             }
@@ -141,6 +142,7 @@ void Game::destroy(Enemy &e, bool inHand) {
     if (linked && e.encounter >= 0)
         inflicted[e.encounter] = e.plating();
     if(e.kind==Cathedral) {
+        wreckBoss=e;
         bossDown=true;
         finaleFX=2.15f;
         for(int k=-3;k<=3;k++) explode(e.pos+vec3(k*2.f,cosf(k*2.f),.6f*k*k),k?2.45f:4.f);
@@ -603,9 +605,14 @@ void Game::rideOn(int index) {
     carry = {};
     kicked = false;
 }
+#include "cathedral.inc"
 void Game::rideTick(Input i) {
     rideTime += timestep;
     auto &e = foes[ride];
+    if (e.kind == Cathedral) {
+        coreTick(e, i);
+        return;
+    }
     if (e.kind == Gunship) {
         cabinTick(e, i);
         return;
@@ -738,7 +745,11 @@ void Game::combat(Input i) {
     const bool wasRiding = ride >= 0;
     if (!reel.latched)
         scavenge(i);
-    const bool occupied = clinging || inCabin() || (onMissile() && i.board);
+    if (i.board && !breach.pressed && floor<0 && ride<0 && !wasRiding)
+        if (int target=hookTarget(); target>=0)
+            grappleCore(target);
+    breach.pressed=i.board;
+    const bool occupied = clinging || onCore() || inCabin() || (onMissile() && i.board);
     // A catch made by scavenge already moved with the fleet this step.
     // Start the ride on the next tick, just like boarding from above.
     if (wasRiding && ride >= 0) {
@@ -1038,6 +1049,10 @@ void Game::step(Input i) {
     if (linked)
         teamInput(i);
     const int oldLast = last, oldKills = run.kills;
+    if (!i.hold)
+        breach.holdJump=false;
+    if (breach.holdJump)
+        i.hold=false;
     moveRunner(i);
     rescueFX = max(0.f, rescueFX - timestep);
     if (!won && !dead)

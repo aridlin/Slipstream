@@ -166,6 +166,7 @@ ThreatMeshes &threats() {
 #include "arrival.inc"
 #include "raidmodels.inc"
 #include "heavymodels.inc"
+#include "coredeck.inc"
 } // namespace
 
 void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden, const Game &g) {
@@ -174,6 +175,7 @@ void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden, const Game &g
     const auto base = glm::scale(T(e.pos) * Y(e.yaw) * X(e.pitch) * Z(e.bank), vec3(scale));
     Mesh *mesh = !ridden && e.hit > .038f ? models.alternate : models.normal;
     Mesh *paint = ridden ? models.alternate : models.normal;
+    if(e.kind==Cathedral) drawCoreDeck(r,g,e,base);
     if(e.kind>=Relay)drawHeavy(r,e,base,t);
     else if(e.kind>=Harrier)drawRaid(r,e,base,t);
     else if (e.kind == Gunship) {

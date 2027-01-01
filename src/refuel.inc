@@ -27,6 +27,8 @@ vec3 Game::hose(float u) const {
 bool Game::refuelTick(const Input &i) {
     if (!hasTanker())
         return false;
+    if (!i.hold)
+        reel.releaseJump = false;
     if (reel.latched && (team.pull > 0 || harpoonTarget >= 0 || mantle >= 0 || floor >= 0)) {
         reel.latched = false;
         reel.rest = .82f;
@@ -74,6 +76,7 @@ bool Game::refuelTick(const Input &i) {
         reel.latched = false;
         reel.rest = .82f;
         reel.releasedAt = reel.u;
+        reel.releaseJump = !bail && i.hold;
         if (!bail) {
             // Aim the spring at the next deck in the convoy's moving frame.
             // From here on normal gravity, turning, glide and dive take over.

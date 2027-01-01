@@ -613,7 +613,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     if (g.lockout() && g.flagship) for(const auto &boss:g.foes) if(boss.kind==Cathedral && boss.hp>0){
         float w=min(382.f,width*.35f);
         rect(cx-w/2,80,w,39,ink);
-        std::string label=g.bossShielded()?"CATHEDRAL   /   BREAK RELAYS":g.bossPhase==3?"CATHEDRAL   /   LAST PASS":"CATHEDRAL   /   HIT CORE";
+        std::string label=g.onCore() ? "CATHEDRAL   /   SERVICE DECK" : g.bossShielded()?"CATHEDRAL   /   BREAK RELAYS":g.bossPhase==3?"CATHEDRAL   /   LAST PASS":"CATHEDRAL   /   HIT CORE";
         center(cx,102,label,min(16.f,w/18.f),paper);
         rect(cx-w/2+4,108,(w-8)*boss.hp/boss.plating(),7,mark);
         break;
@@ -673,7 +673,21 @@ void HUD::flightHUD(Game &g, Renderer &r) {
                        true);
         }
     }
-    if (g.inCabin()) {
+    if (g.onCore()) {
+        auto &b=g.breach;
+        if (b.armed) {
+            int left=int(ceilf(b.escape*10));
+            ribbon(cx,541,jump+"   ESCAPE    /    "+std::to_string(left/10)+"."+std::to_string(left%10)+" S",true);
+            rect(cx-143,561,286,6,ink);
+            rect(cx-143,561,286*sat(b.escape/1.7f),6,mark);
+        } else if (g.rideTime>.4f) {
+            const auto action = pad.enabled ? std::string("USE") : key(Settings::Board);
+            ribbon(cx,541,b.at.y>2.48f ? "HOLD "+action+"   CUT POWER" : "RUN TO THE BREAKER",true);
+            rect(cx-143,561,286,6,ink);
+            rect(cx-143,561,286*sat(1-g.rideTime/(g.aggressive()?3.76f:6.25f)),6,mark);
+            if(b.cut>0) rect(cx-143,568,286*b.cut,6,paper);
+        }
+    } else if (g.inCabin()) {
         const auto &ship = g.foes[g.ride];
         if (g.rideTime < .44f)
             ribbon(cx,556,"BOARDING",true);

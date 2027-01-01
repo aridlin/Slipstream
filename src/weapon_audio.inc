@@ -69,7 +69,9 @@ struct Ordnance {
             pull = sat(glm::distance(g.p, tip) / 30.f);
             pan = bearing(g, tip) * .6f + (g.harpoonRight ? .22f : -.22f);
         }
-        if (live && g.reel.latched)
+        if (live && g.onCore() && g.rideTime < .53f)
+            cable.follow(.21f, 1.42f - 1.10f * g.rideTime, bearing(g,g.grabPoint)*.6f);
+        else if (live && g.reel.latched)
             cable.follow(.21f, .63f + 1.52f * g.reel.age, bearing(g,g.hose(1)) * .64f);
         else
             cable.follow(.21f * pull, 1.15f - .5f * pull, pan);

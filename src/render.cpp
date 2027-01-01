@@ -580,6 +580,21 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             n *= w / len;
             quad(strip, a + n, a - n, b - .36f * n, b + .36f * n, tone);
         };
+        if (g.onCore() && g.rideTime < .53f) {
+            vec3 tip = g.grabPoint;
+            vec3 glove = g.p + mat3(Y(g.yaw)) * vec3(.32f, 1.24f, -.47f);
+            ribbon(glove,tip,.05f,0);
+            ribbon(glove,tip,.026f,2);
+        }
+        if (g.bossDown && g.finaleFX>0 && g.wreckBoss.kind==Cathedral) {
+            Enemy falling=g.wreckBoss;
+            float age=2.15f-g.finaleFX;
+            falling.pos+=wind*age+vec3(3.2f*age,-age*(3+11*age),5*age);
+            falling.pitch-=age*.77f;
+            falling.bank+=age*1.36f;
+            falling.locked=false;
+            drawThreat(*this,falling,t,false,g);
+        }
         for (int k = 0; k < int(g.foes.size()); k++) {
             const auto &e = g.foes[k];
             if (!e.hp)

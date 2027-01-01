@@ -992,6 +992,8 @@ void Game::moveRunner(Input i) {
     landingAge += dt;
     if (refuelTick(i))
         return;
+    if (reel.releaseJump)
+        i.hold = false;
     if (i.jump && run.has(JumpJets) && !kicked && mantle < 0 && floor < 0 && hang == 0 && takeoffFX < .15f) {
         kicked = true;
         velocity.y = 9.6f;

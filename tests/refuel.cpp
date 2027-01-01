@@ -24,7 +24,7 @@ static Game approach(unsigned seed, int route, bool peaceful = true) {
     return g;
 }
 
-static int travel(Game &g, int burst, int bail = 0) {
+static int travel(Game &g, int burst, int bail = 0, bool held = false) {
     bool latched = false, launched = false;
     for (int n = 0; n < 490 && !g.dead; ++n) {
         Input i;
@@ -32,6 +32,7 @@ static int travel(Game &g, int burst, int bail = 0) {
         i.dive = bail == 2 && g.reel.latched && g.reel.age > .31f;
         i.f = !latched;
         i.dash = n == burst;
+        i.hold = held;
         g.step(i);
         if (g.flags & Couple) {
             assert(!latched && !g.charged);
@@ -54,32 +55,33 @@ static int travel(Game &g, int burst, int bail = 0) {
 }
 int main() {
     int valid = 0, caught = 0, landed = 0;
-    for (unsigned seed = 1; seed <= 60; ++seed)
-        for (int route = 0; route < 3; route++) {
-            auto g = approach(seed, route);
-            bool joined = false, success = false;
-            for (int n = 35; n <= 86; n += 4) {
-                auto trial = g;
-                int score = travel(trial, n);
-                joined |= score > 0;
-                success |= score == 2;
-                if (score == 2) {
-                    if (seed == 1)
-                        printf("Tanker route %d catches at tick %d\n", route, n);
-                    assert(travel(g, n, 1) == 3);
-                    auto dive = approach(seed, route);
-                    assert(travel(dive, n, 2) == 3);
-                    break;
+    for (bool glide : {false, true})
+        for (unsigned seed = 1; seed <= 60; ++seed)
+            for (int route = 0; route < 3; route++) {
+                auto g = approach(seed, route);
+                bool joined = false, success = false;
+                for (int n = 35; n <= 86; n += 4) {
+                    auto trial = g;
+                    int score = travel(trial, n, 0, glide);
+                    joined |= score > 0;
+                    success |= score == 2;
+                    if (score == 2) {
+                        if (seed == 1)
+                            printf("Tanker route %d catches at tick %d\n", route, n);
+                        assert(travel(g, n, 1, glide) == 3);
+                        auto dive = approach(seed, route);
+                        assert(travel(dive, n, 2, glide) == 3);
+                        break;
+                    }
                 }
+                if (!success)
+                    printf("seed %u/%d caught %d deck %d roll %.2f drift %.2f long %.2f\n", seed, route,
+                           int(joined), g.fleet[7].style, g.fleet[4].pose.roll * g.tankerSide(),
+                           (g.hose(0) - g.p).x * g.tankerSide(), (g.hose(0) - g.p).y);
+                ++valid;
+                caught += joined;
+                landed += success;
             }
-            if (!success)
-                printf("seed %u/%d caught %d deck %d roll %.2f drift %.2f long %.2f\n", seed, route,
-                       int(joined), g.fleet[7].style, g.fleet[4].pose.roll * g.tankerSide(),
-                       (g.hose(0) - g.p).x * g.tankerSide(), (g.hose(0) - g.p).y);
-            ++valid;
-            caught += joined;
-            landed += success;
-        }
     auto untouched = approach(5, 1);
     assert(travel(untouched, -1) == 0);
     auto check = approach(9, 1);

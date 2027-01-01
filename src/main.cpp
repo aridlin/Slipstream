@@ -4,6 +4,7 @@
 #include "savefile.hpp"
 #include "bank.hpp"
 #include "rewind.hpp"
+#include "siegetest.inc"
 #include <png.h>
 #include "ui.hpp"
 #include "online.hpp"
@@ -1950,7 +1951,16 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         }
         if (reveal)
             a.blackSun();
-        if (record == "intro")
+        if (record == "cathedral") {
+            a.setMode(Mode::Running);
+            auto shot = [&](const char *id) {
+                a.tm = a.game.time;
+                a.frame(std::string("work/core-")+id+".png");
+            };
+            if (!sabotageRun(a.game,1,1,false,shot) || glGetError()!=GL_NO_ERROR)
+                throw std::runtime_error("Boarding route failed");
+            std::cout << "Boarded Cathedral, cut the power and escaped to deck " << a.game.floor << "\n";
+        } else if (record == "intro")
             a.introSmoke();
         else if (record == "tanker")
             a.previewTanker();
