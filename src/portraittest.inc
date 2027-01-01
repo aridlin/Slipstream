@@ -46,5 +46,33 @@ void verifyPortrait() {
     keydown(SDLK_F9);
     frame("work/portrait-8-restored.png");
     require(world.w == w && world.h == h && hud.rows.empty() && game.convoy.active, "Failed to restore window");
-    std::cout << "Portrait, tall phone, touch, clean flight and landscape restore passed\n";
+    act(Home);
+    require(!hud.cleanFlight && mode == Mode::Menu, "Returning to title kept the HUD hidden");
+    hud.settings.selectPreset(FlightRules::Standard);
+    applyRules();
+    keydown(SDLK_F9);
+    hud.console.edit = "flight 25";
+    hud.console.open = true;
+    executeCommand();
+    world.chase = false;
+    game.started = true;
+    for (int i = 0; i < 228; ++i)
+        game.step({});
+    require(game.sorties[0] > 1 && !game.rules.peaceful, "Missing combat pass");
+    keydown(SDLK_ESCAPE);
+    frame("work/portrait-9-combat-pause.png");
+    int before = game.run.scrap;
+    act(BuyAirburst);
+    require(before == game.run.scrap && !game.run.fitted(Run::Airburst), "Peaceful purchase in combat");
+    keydown(SDLK_h);
+    keydown(SDLK_ESCAPE);
+    frame("work/portrait-10-combat.png");
+    require(mode == Mode::Running && hud.cleanFlight && hud.rows.empty(), "Combat overlay visible");
+    keydown(SDLK_ESCAPE);
+    frame();
+    keydown(SDLK_h);
+    keydown(SDLK_ESCAPE);
+    frame("work/portrait-11-combat-restored.png");
+    require(!hud.cleanFlight && !hud.rows.empty(), "Missing restored combat HUD");
+    std::cout << "Portrait, tall phone, touch, clean Peaceful, combat HUD and landscape restore passed\n";
 }

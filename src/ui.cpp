@@ -253,7 +253,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     const auto legible = legibleAccent(r.theme()), reversed = accentText(r.theme());
     const bool touch = pad.enabled;
     // Leave the pause controls and modal interactions available while filming.
-    if (cleanFlight && g.rules.peaceful && mode == Mode::Running && r.opening < 0 && r.ending < 0 &&
+    if (cleanFlight && !stunt.active() && mode == Mode::Running && r.opening < 0 && r.ending < 0 &&
         !room.active() && !settings.open && !wires.open && !console.open && command.empty() && resetProgress <= 0)
         return;
     const auto handHint = g.canClimb() ? triggerKey(g) + " FIRE  " + gripKey(g) + " GRIP"
@@ -1395,7 +1395,16 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                         : quiet ? "[B] MUSIC OFF  [M] AUDIO  [T] THEME  [F11] SCREEN"
                                 : "[B] MUSIC ON   [M] AUDIO  [T] THEME  [F11] SCREEN");
         }
-        primary(a + 29, 420, 458, lost ? Retry : Play,
+        const bool showCapture = !lost && !g.rules.peaceful && !room.active();
+        if (showCapture) {
+            Hit b{a + 339, 420, 148, 73};
+            const bool over = button(ToggleFlightHUD, b);
+            box(b.x, b.y, b.w, b.h, over ? accent : white);
+            const auto ink = over ? reversed : black;
+            center(b.x + 74, b.y + 29, touch ? "HUD" : "[H] HUD", 17, ink);
+            center(b.x + 74, b.y + 54, cleanFlight ? "SHOW" : "HIDE", 16, ink);
+        }
+        primary(a + 29, 420, showCapture ? 299 : 458, lost ? Retry : Play,
                 anchored ? "RESUME STAGE " + two(savedStage)
                 : lost   ? "RETRY RUN"
                          : "RESUME");

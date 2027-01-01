@@ -351,6 +351,8 @@ struct App {
         game.attempt = attempt;
     }
     void setMode(Mode m) {
+        if (m == Mode::Menu)
+            hud.cleanFlight = false;
         cancelReset();
         input = {};
         hud.pad.clear();
@@ -488,15 +490,15 @@ struct App {
               (id >= BuyA && id <= Requisition) || id == SellLeft || id == SellRight)))
             return;
         switch (id) {
+        case ToggleFlightHUD:
+            if (mode == Mode::Paused && !hud.room.active() && !hud.stunt.active())
+                hud.cleanFlight = !hud.cleanFlight;
+            break;
         case BuyAirburst:
         case BuyMinigun:
-        case ToggleFlightHUD:
-            if (mode == Mode::Paused && game.rules.peaceful && resume == Mode::Running) {
-                if (id == ToggleFlightHUD)
-                    hud.cleanFlight = !hud.cleanFlight;
-                else if (!rewind.active && game.run.buyModule(id == BuyMinigun ? Run::Minigun : Run::Airburst))
-                    notes |= Purchase;
-            }
+            if (mode == Mode::Paused && game.rules.peaceful && resume == Mode::Running && !rewind.active &&
+                game.run.buyModule(id == BuyMinigun ? Run::Minigun : Run::Airburst))
+                notes |= Purchase;
             break;
         case Endless:
         case Daily:
@@ -859,8 +861,8 @@ struct App {
             return;
         if (!hud.room.active() && commandKey(k))
             return;
-        if (mode == Mode::Paused && game.rules.peaceful &&
-            (k == SDLK_1 || k == SDLK_2 || k == SDLK_h)) {
+        if (mode == Mode::Paused && !hud.room.active() &&
+            (k == SDLK_h || (game.rules.peaceful && (k == SDLK_1 || k == SDLK_2)))) {
             act(k == SDLK_1 ? BuyAirburst : k == SDLK_2 ? BuyMinigun : ToggleFlightHUD);
             return;
         }
@@ -1254,7 +1256,7 @@ struct App {
         bool watch = peerVisible && hud.room.state == RoomView::Down;
         world.partner = peerVisible && !watch ? &online.peer.model : nullptr;
         if (game.convoy.active)
-            world.partner = distanceRun.play(game);
+            world.partner = hud.cleanFlight ? nullptr : distanceRun.play(game);
         bool chase = world.chase;
         if (watch) world.chase = true;
         world.render(watch ? online.peer.model : game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov);
