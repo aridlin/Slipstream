@@ -150,6 +150,48 @@ void traverseTail() {
         assert(g.floor == 0 && g.mantle < 0);
     }
 }
+
+void cargoDoor() {
+    // At the mouth the painted ramp extends under the door posts. Walking
+    // into a post must stop the runner on the ramp without dropping a frame
+    // of support or bouncing them into the bay.
+    for (float side : {-1.f, 1.f})
+        for (float phase : {0.f, 1.6f, 4.8f})
+            for (float offset : {3.65f, 3.90f, 4.12f, 4.34f}) {
+                auto g = approach(5, {});
+                auto &d = g.fleet.front();
+                d.side = 3;
+                d.heave = .9f;
+                d.surge = 1.6f;
+                d.phase = phase;
+                g.time = 19;
+                d.old = d.pose = d.at(g.time);
+                g.floor = 0;
+                g.p = d.pose.world({side * offset, 0, 5.17f});
+                g.velocity = d.pose.rot * vec3(0, 0, -18);
+                g.velocity.y = 0;
+                g.yaw = d.pose.yaw;
+                Input move;
+                move.f = 1;
+                bool blocked = false;
+                for (int tick = 0; tick < 48 && !g.won; ++tick) {
+                    g.tick(move);
+                    auto q = d.pose.local(g.p);
+                    assert(g.floor == 0 && abs(q.y) < .002f && !(g.flags & Touch));
+                    assert(abs(q.x) <= 3.846f || q.z >= 4.46f);
+                    blocked |= (g.flags & Bump) != 0;
+                }
+                if (offset > 3.85f) {
+                    assert(blocked && !g.won);
+                    move.x = -side;
+                    for (int tick = 0; tick < 80 && !g.won; ++tick) {
+                        g.tick(move);
+                        assert(g.floor == 0);
+                    }
+                }
+                assert(g.won);
+            }
+}
 } // namespace
 
 int main() {
@@ -158,5 +200,6 @@ int main() {
     finClearance();
     traverseCorner();
     traverseTail();
+    cargoDoor();
     puts("Moving hull collision checks passed");
 }

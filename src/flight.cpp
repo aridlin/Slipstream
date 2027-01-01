@@ -328,6 +328,37 @@ bool insideHold(vec3 q) {
     return q.z <= 1.5f && q.z >= bulkhead + bodyRadius && abs(q.x) <= doorway - bodyRadius && q.y >= -.025f &&
            q.y + bodyHeight <= clearance + .01f;
 }
+
+// Clip against the inside walls and the aft faces of the door posts
+// before testing floor support. A shoulder can hit a post while the boot
+// is still over the ramp. The horizontal normal must come from the face
+// that was crossed, not from the floor underneath it.
+vec3 clipBay(vec3 a, vec3 &b) {
+    constexpr float skin = .002f;
+    constexpr float side = doorway - bodyRadius - skin;
+    constexpr float front = bulkhead + bodyRadius + skin;
+    constexpr float rear = aft + bodyRadius + skin;
+    if (b.y >= 5.8f || b.y + bodyHeight <= -1.f || b.z >= rear || abs(b.x) > 5.12f + bodyRadius)
+        return {};
+    if (b.z < front && a.z > bulkhead && abs(a.x) < doorway && b.z < a.z) {
+        b.z = front;
+        return {0, 0, 1};
+    }
+    if (b.z <= bulkhead || abs(b.x) <= side)
+        return {};
+    if (a.z > aft && b.z < a.z) {
+        float entry = sat((a.z - rear) / (a.z - b.z));
+        if (abs(std::lerp(a.x, b.x, entry)) > side) {
+            b.z = rear;
+            return {0, 0, 1};
+        }
+    }
+    if (abs(a.x) <= side + skin || (abs(a.x) < doorway && a.z <= aft)) {
+        b.x = std::copysign(side, b.x);
+        return {b.x > 0 ? -1.f : 1.f, 0, 0};
+    }
+    return {};
+}
 } // namespace
 
 // Intersect the actual loft sections and wing chords in aircraft coordinates.
@@ -592,6 +623,22 @@ void Game::contacts(vec3 from, Input input) {
         f.y = 0;
         f = glm::normalize(f);
         int heli = d.hull();
+        auto block = [&](vec3 normal) {
+            vec3 norm = m.rot * normal;
+            norm.y = 0;
+            norm = glm::normalize(norm);
+            velocity -= norm * min(0.f, glm::dot(norm, velocity));
+            flags |= Bump;
+            bounce = .16f;
+            dashLeft = 0;
+        };
+        if (heli == 5) {
+            vec3 normal = clipBay(a, b);
+            if (normal != vec3(0)) {
+                block(normal);
+                p = m.world(b);
+            }
+        }
         float h = supportSurface(heli, b);
         bool fin = d.finned() && touchesFin(b);
         bool on = oldFloor == i;
@@ -704,13 +751,7 @@ void Game::contacts(vec3 from, Input input) {
             fix += n * max(0.f, .028f - normalStep);
             if (fin)
                 fix.x = n.x * .405f;
-            vec3 norm = m.rot * n;
-            norm.y = 0;
-            norm = glm::normalize(norm);
-            velocity -= norm * min(0.f, glm::dot(norm, velocity));
-            flags |= Bump;
-            bounce = .16f;
-            dashLeft = 0;
+            block(n);
             float top = supportSurface(heli, fix);
             if ((on && abs(a.y - top) <= .145f) ||
                 (!on && a.y >= top - .095f && fix.y <= top + .014f && fix.y <= a.y + .002f)) {
