@@ -93,7 +93,8 @@ void breakReceiver(Frame stock, float unlock, float spent) {
         // Inlaid swept feathers flank the top lever. The small red status
         // marks sink flush as the sear drops.
         Frame top{stock.at(sign * .014f, .0296f, .005f), stock.x * sign, stock.z, stock.y};
-        inlay(top, {.002f, .003f}, {.027f, .022f}, {.025f, .079f}, .0024f, black);
+        // A raised spine covers the ends of the shorter engraved strokes.
+        inlay(top.shifted(0, 0, .0005f), {.002f, .003f}, {.027f, .022f}, {.025f, .079f}, .0024f, black);
         for (int i = 0; i < 3; ++i) {
             float y = .018f + .016f * i;
             inlay(top, {.003f, y}, {.012f, y + .002f}, {.023f, y + .026f}, .0036f, gunmetal);
@@ -262,8 +263,10 @@ void powderFlash(Frame bore, vec3 eye, float sign, float age, bool third) {
                 quad(centre + lift, edge(a - tau / 22, r), edge(a, tooth), edge(a + tau / 22, r), ink);
             }
             vec3 w = y * (.043f * size);
-            quad(root + lift, centre + w + lift, centre + ray(0) * (.109f * size) + lift,
-                 centre - w + lift, ink);
+            // Tuck the plume under its crown, clear of the previous ink layer.
+            vec3 plume = lift - view * .001f;
+            quad(root + plume, centre + w + plume, centre + ray(0) * (.109f * size) + plume,
+                 centre - w + plume, ink);
         }
     }
     const float travel = sat(age / .16f);

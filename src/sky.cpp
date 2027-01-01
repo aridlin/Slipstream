@@ -500,7 +500,7 @@ void Sky::prepare(const glm::mat4 &viewProjection, const glm::vec3 &cameraPositi
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_3D, clouds);
     glActiveTexture(GL_TEXTURE0);
-    const auto unproject = glm::inverse(glm::translate(viewProjection, cameraPosition));
+    const auto unproject = glm::inverse(viewProjection);
     auto loc = [&](const char *n) { return glGetUniformLocation(volumeProgram, n); };
     glUniformMatrix4fv(loc("unproject"), 1, GL_FALSE, glm::value_ptr(unproject));
     glUniform1i(loc("softSky"), smooth());
@@ -514,8 +514,7 @@ void Sky::prepare(const glm::mat4 &viewProjection, const glm::vec3 &cameraPositi
 
 void Sky::draw(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition, float travel, bool menu,
                int w, int h, GLuint atlas) {
-    const glm::mat4 rotation = glm::translate(viewProjection, cameraPosition);
-    const auto unproject = glm::inverse(rotation);
+    const auto unproject = glm::inverse(viewProjection);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
     // The full-screen quad sits on the far plane. Early depth testing

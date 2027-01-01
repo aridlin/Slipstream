@@ -332,7 +332,9 @@ void scatter(Frame g, float t, float side) {
                     {.123f, 0, 0, black}});
     for (int i = 0; i < 5; i++) {
         Frame cell = breakRoll(drum, i * tau / 5).shifted(0, .051f, 0);
-        rib(cell, .027f, .035f, -.073f, .091f, web);
+        // Keep the outside diameter and clear the neighbouring chambers
+        // at the inner corners of the five rear faces.
+        rib(cell.shifted(0, .006f, 0), .027f, .029f, -.073f, .091f, web);
         rib(cell, .025f, .025f, -.076f, -.069f, black);
         if (i == 0 && t > .15f && t < .49f)
             continue;

@@ -164,8 +164,13 @@ struct FloorMart : Sculpture {
             int nx = bay == 0 ? 1 : bay == 1 ? 2 : 3;
             float x0 = bay == 0 ? -3.43f : bay == 1 ? -.61f : bay == 2 ? .59f : 2.08f;
             float w = bay == 0 ? .58f : bay == 1 ? 1.12f : 1.44f;
-            for (float q : {x0, x0 + w})
-                box({q, 1.68f, -4.77f}, {.071f, 3.36f, .61f}, 0);
+            // The final two bays share a post where the uprights met.
+            if (bay != 3)
+                box({x0, 1.68f, -4.77f}, {.071f, 3.36f, .61f}, 0);
+            if (bay == 2)
+                box({2.055f, 1.68f, -4.77f}, {.121f, 3.36f, .61f}, 0);
+            else
+                box({x0 + w, 1.68f, -4.77f}, {.071f, 3.36f, .61f}, 0);
             for (int row = 0; row < 4; row++) {
                 float y = .775f * row + .59f;
                 box({x0 + .5f * w, y, -4.74f}, {w, .096f, .61f}, 0);
@@ -411,6 +416,8 @@ struct Bazaar : Sculpture {
         for (int i = 0; i < (a + .14f) * 26; i++) {
             vec3 c = p + u * (i / 13.f - a - .13f) - w * (b + .18f);
             float len = .064f + .036f * cosf(.86f * i);
+            if (w.y > 0)
+                len = min(len, c.y - .147f); // clear the highest thread of the floor rug
             panel(c - u * .022f, c + u * .022f, c - w * len + u * .013f, c - w * len - u * .006f,
                   i % 4 ? 3 : 2);
         }
@@ -419,12 +426,13 @@ struct Bazaar : Sculpture {
     void tent() {
         kilim({-.15f, .12f, -.2f}, {1, 0, 0}, {0, 0, -1}, 7, 5, .86f);
         box({-1.785f, .064f, -3.22f}, {1.08f, .132f, .87f}, wood);
+        // One continuous cap and lip span all three cabinets.
+        box({-.075f, .99f, -2.36f}, {7.01f, .143f, 1}, wood);
+        box({-.075f, .926f, -2.36f}, {7.03f, .023f, 1.016f}, 2);
+        box({-.075f, 1.063f, -2.36f}, {6.984f, .015f, .977f}, 1);
         auto counter = [&](float x, float width, int n) {
             box({x, .51f, -2.36f}, {width, .96f, .86f}, hide);
-            box({x, .99f, -2.36f}, {width + .08f, .143f, 1}, wood);
-            box({x, .926f, -2.36f}, {width + .1f, .023f, 1.016f}, 2);
-            box({x, 1.063f, -2.36f}, {width + .054f, .015f, .977f}, 1);
-            kilim({x, .534f, -1.919f}, {1, 0, 0}, {0, 1, 0}, n, 1, n == 4 ? .398f : .47f);
+            kilim({x, .57f, -1.919f}, {1, 0, 0}, {0, 1, 0}, n, 1, n == 4 ? .398f : .47f);
         };
         counter(-3.04f, 1, 1);
         counter(-1.48f, 2.01f, 4);
@@ -745,8 +753,7 @@ void drawBazaar(Renderer &r, const Craft &carrier, float t, const Game &g) {
     vec3 origin = carrier.pose.p;
     mat4 base(carrier.pose.rot);
     vec3 feet = g.shop ? vec3(0, 200, 0) : g.p;
-    auto view = [&](const mat4 &vp, vec3 eye, vec3 foot) {
-        glUniformMatrix4fv(glGetUniformLocation(r.prog, "vp"), 1, GL_FALSE, glm::value_ptr(vp));
+    auto view = [&](vec3 eye, vec3 foot) {
         glUniform3fv(glGetUniformLocation(r.prog, "camera"), 1, glm::value_ptr(eye));
         glUniform3fv(glGetUniformLocation(r.prog, "feet"), 1, glm::value_ptr(foot));
     };
@@ -757,9 +764,9 @@ void drawBazaar(Renderer &r, const Craft &carrier, float t, const Game &g) {
             r.draw(store.shell, carrier.pose.model());
             return;
         }
-        view(r.vp * T(origin), r.eye - origin, feet - origin);
+        view(r.eye - origin, feet - origin);
         store.draw(r, base, t, g);
-        view(r.vp, r.eye, feet);
+        view(r.eye, feet);
         return;
     }
     static Bazaar shop;
@@ -767,7 +774,7 @@ void drawBazaar(Renderer &r, const Craft &carrier, float t, const Game &g) {
         r.draw(shop.stall, carrier.pose.model());
         return;
     }
-    view(r.vp * T(origin), r.eye - origin, feet - origin);
+    view(r.eye - origin, feet - origin);
     r.draw(shop.stall, base);
     r.draw(shop.goods, base);
     int index = 0;
@@ -803,5 +810,5 @@ void drawBazaar(Renderer &r, const Craft &carrier, float t, const Game &g) {
         if (id >= 0)
             drawMerchandise(r, id, base * T({-2.123f + .643f * i, 1.107f, -2.175f}) * Y(.29f), .451f);
     }
-    view(r.vp, r.eye, feet);
+    view(r.eye, feet);
 }

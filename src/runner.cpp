@@ -114,6 +114,7 @@ layout(location=2) in vec2 uv;
 layout(location=3) in uvec4 joints;
 layout(location=4) in vec4 weights;
 uniform mat4 bones[47], model, vp;
+uniform vec3 eye;
 uniform vec2 edge;
 out vec3 N, P;
 out vec2 st;
@@ -121,7 +122,8 @@ out float cuff;
 void main(){
     mat4 b = weights.x*bones[joints.x]+weights.y*bones[joints.y]+
              weights.z*bones[joints.z]+weights.w*bones[joints.w];
-    vec4 p = model*b*vec4(position,1);
+    vec3 local = (b*vec4(position,1)).xyz;
+    vec4 p = vec4(mat3(model)*local+(model[3].xyz-eye),1);
     st=uv; P=p.xyz;
     cuff=(joints.x==30u || joints.x==40u || joints.x==10u || joints.x==18u)?1.:0.;
     N=transpose(inverse(mat3(model*b)))*normal;
@@ -136,15 +138,17 @@ in vec2 st;
 in float cuff;
 out vec4 color;
 uniform sampler2D plate, skin;
-uniform vec3 ink,paper,accent,eye;
+uniform vec3 ink,paper,accent;
 uniform float pixel;
 uniform vec2 edge;
 uniform bool mono;
+)" SLIP_FLIGHT_DEPTH R"(
 void main(){
+    gl_FragDepth=flightDepth();
     if(edge.x>0.) { color=vec4(ink,1); return; }
     vec3 paint=texture(skin,st).rgb;
     if(max(paint.r,max(paint.g,paint.b))<.17) { color=vec4(ink,1); return; }
-    vec3 n=normalize(N), v=normalize(eye-P);
+    vec3 n=normalize(N), v=normalize(-P);
     if(dot(n,v)<0.)n=-n;
     float l=dot(n,normalize(vec3(-.57,.82,.39)));
     float rim=1.-smoothstep(.0,.24,dot(n,v));
@@ -225,7 +229,7 @@ void main(){
         glUseProgram(prog);
         glBindVertexArray(vao);
         glUniformMatrix4fv(loc("bones[0]"), bones.size(), GL_FALSE, glm::value_ptr(bones[0]));
-        glUniformMatrix4fv(loc("vp"), 1, GL_FALSE, glm::value_ptr(r.vp));
+        glUniformMatrix4fv(loc("vp"), 1, GL_FALSE, glm::value_ptr(r.relativeVP));
         glUniformMatrix4fv(loc("model"), 1, GL_FALSE, glm::value_ptr(model));
         glUniform3fv(loc("eye"), 1, glm::value_ptr(r.eye));
         glUniform1f(loc("pixel"), r.h >= 970 ? 2 : 1);
