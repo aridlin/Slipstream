@@ -62,12 +62,23 @@ struct Craft {
     // breakaway is reserved for an authored, optional route.
     bool breakaway = false;
     int tear = 0;
+    // Signed side of a primed mounting, then the side missing after release.
+    int mounting = 0, sheared = 0;
+    static constexpr float failureTime = 1.24f;
+    float boltTime = 0;
+    vec3 bolt(int side) const { return pose.world({5.28f * side, -.74f, -.75f}); }
+    vec3 hub(int side) const { return pose.world({5.28f * side, -2.89f, -.44f}); }
+    static constexpr int cutLeft = 10, cutRight = 11;
     float stress = 0, stressRate = 0;
     bool weak() const { return compact() || style == 3; }
     bool heli() const { return style < 0; }
     bool compact() const { return heli() || style == 4 || style == 6; }
     bool finned() const { return style >= 0 && style <= 2; }
-    int hull() const { return climb ? 6 + climb : heli() ? 1 : std::max(0, style < 3 ? 0 : style); }
+    int hull() const {
+        if (sheared)
+            return sheared < 0 ? cutLeft : cutRight;
+        return climb ? 6 + climb : heli() ? 1 : std::max(0, style < 3 ? 0 : style);
+    }
     vec3 base{}, helm{};
     int supply = 0;
     float orbit = 0;
@@ -88,6 +99,7 @@ struct Section {
     int owner = -1, side = 0;
     Pose pose, old;
     vec3 half{}, spin{};
+    vec3 glide{}; // Target airspeed of a deliberately released wing.
     float age = 0, stall = 0;
     bool live() const { return owner >= 0; }
     bool landable() const { return live() && age < stall; }
@@ -480,6 +492,8 @@ struct Game {
     vec3 hose(float u) const;
     bool refuelTick(const Input &i);
     bool stressCraft(int id, int side = 0, float warning = 1.35f);
+    bool canRelease(int id) const;
+    void releaseWing(int id);
     void shed(int id);
     void advanceSections();
     void sectionContact(vec3 from, int oldSection);

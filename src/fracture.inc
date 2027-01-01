@@ -5,7 +5,7 @@ bool Game::stressCraft(int id, int side, float warning) {
         (peerLive && peerFloor == id))
         return false;
     auto &d = fleet[id];
-    if (d.style == 5 || d.supply || d.wreck >= 0 || d.stress > 0)
+    if (d.style == 5 || d.supply || d.sheared || d.wreck >= 0 || d.stress > 0)
         return false;
     // A standard fork may lose only one branch. Authored optional aircraft
     // can also break off at their own station, outside the primary route.
@@ -17,15 +17,89 @@ bool Game::stressCraft(int id, int side, float warning) {
         return false;
     if (!side)
         side = (seed ^ uint32_t(id + convoy.passed)) & 1 ? 1 : -1;
+    d.mounting = 0;
+    d.boltTime = 0;
     d.tear = side < 0 ? -1 : 1;
     d.stress = .001f;
     d.stressRate = 1.f / max(.8f, warning);
     return true;
 }
 
+bool Game::canRelease(int id) const {
+    // Limit this shortcut to ordinary solo campaign legs until mounting
+    // damage and the chosen side are represented in the shared protocol.
+    if (linked || racing || convoy.active || rules.peaceful || run.stage < 3 || run.stage % 5 == 0 ||
+        id <= 0 || id + 1 >= int(fleet.size()) || id == boxCraft)
+        return false;
+    const auto &d = fleet[id];
+    return d.finned() && d.wreck < 0 && !d.supply && !d.stress && !d.sheared && !d.breakaway;
+}
+
+void Game::releaseWing(int id) {
+    auto &d = fleet[id];
+    // Do not withdraw a grip mid-vault. A busy pool delays the release
+    // rather than deleting a foothold or shearing off a platform unseen.
+    if (mantle == id)
+        return;
+    int slot = -1;
+    for (int n = 0; n < int(sections.size()); ++n)
+        if (!sections[n].landable()) {
+            slot = n;
+            if (!sections[n].live())
+                break;
+        }
+    if (slot < 0)
+        return;
+    const float sign = float(d.tear);
+    auto &s = sections[slot];
+    s = {};
+    s.kind = Section::Wing;
+    s.owner = id;
+    s.side = d.tear;
+    s.half = {5.45f, .19f, 2.97f};
+    s.stall = 2.12f;
+    s.pose = d.pose;
+    vec3 origin{8.55f * sign, -.94f, .42f};
+    s.pose.p = d.pose.world(origin);
+    s.old = d.old;
+    s.old.p = d.old.world(origin);
+    const auto &next = fleet[id + 1];
+    // Aerodynamic lift bleeds away on the final approach. A crosswind
+    // trims toward the next aircraft but stops short of its centreline.
+    float gap = clamp(d.base.z - next.base.z, 20.f, 40.f);
+    float drift = clamp((next.base.x - d.base.x - origin.x) * .27f, -3.1f, 3.1f);
+    s.glide = {drift, 0, -.38f * gap};
+    s.pose.v += vec3(.83f * sign, 3.6f, -1.7f);
+    s.spin = {-.08f, .33f * sign, .19f * sign};
+    d.sheared = d.tear;
+    d.mounting = 0;
+    d.boltTime = d.stress = d.stressRate = 0;
+    explode(d.pose.world({sign * 5.28f, -2.72f, -2.81f}), 1.7f);
+    if (floor == id && section < 0) {
+        vec3 local = d.old.local(p);
+        if (local.x * sign > 3.1f && local.z < 6) {
+            // A runner already on the torn foil inherits its frame. Edge
+            // contacts beyond the new cut receive the normal jump window.
+            vec3 q = s.old.local(p);
+            if (s.contains(q)) {
+                q.y = 0;
+                p = s.old.world(q);
+                section = slot;
+            } else {
+                floor = -1;
+                charged = true;
+                hang = max(.18f, rules.coyoteMs / 1000.f);
+                velocity.y = max(velocity.y, 3.25f);
+            }
+        }
+    }
+}
+
 void Game::shed(int id) {
     auto &d = fleet[id];
     const unsigned key = seed ^ (uint32_t(id + convoy.passed) * 0x9e3779b9u);
+    if (d.sheared)
+        d.tear = d.sheared;
     if (!d.tear)
         d.tear = key & 1 ? 1 : -1;
     const float side = float(d.tear);
@@ -77,7 +151,7 @@ void Game::shed(int id) {
            {.11f, -.3f * side, -.12f * side}, 1.44f);
     detach(Section::Cargo, {0, -.08f, -length}, {2.13f, .58f, depth}, {side * 1.42f, 2.5f, -4.54f},
            {-.08f, .26f * side, .11f * side}, 1.82f);
-    if (!d.compact())
+    if (!d.compact() && !d.sheared)
         detach(Section::Wing, {8.2f * side, -.86f, .4f}, {5.14f, .19f, 2.29f}, {2.8f * side, 1.6f, -6.75f},
                {-.08f, .33f * side, .19f * side}, 2.25f);
 }
@@ -95,6 +169,11 @@ void Section::advance() {
     vec3 speed = pose.v - wind;
     const float g = kind == Wing ? 2.85f : 5.85f;
     vec3 acc(-.35f * speed.x, -std::lerp(g, 21.f, u), 1.55f - .16f * speed.z + u * 6.f);
+    if (glide.z < 0 && age < stall) {
+        float a = ease(age / .79f);
+        acc = {(glide.x - speed.x) * a * 2.3f, -2.68f, (glide.z - speed.z) * a * 3.1f};
+        spin = {(.08f - pose.pitch) * 2.6f, -.035f * side, (-.05f * side - pose.roll) * 3.6f};
+    }
     pose.p += (pose.v + acc * (.5f * timestep)) * timestep;
     pose.v += acc * timestep;
     pose.pitch += (spin.x - 1.74f * u) * timestep;
@@ -157,6 +236,11 @@ void Game::advanceSections() {
     }
     for (int id = 0; id < int(fleet.size()); ++id) {
         auto &d = fleet[id];
+        if (!d.stress && d.boltTime > 0) {
+            d.boltTime = max(0.f, d.boltTime - timestep);
+            if (!d.boltTime)
+                d.mounting = 0;
+        }
         if (d.wreck >= 0)
             d.wreck += timestep;
         else if (d.stress > 0) {
@@ -166,8 +250,12 @@ void Game::advanceSections() {
             d.stress = min(1.f, d.stress + timestep * d.stressRate);
             if (previous < .58f && d.stress >= .58f)
                 flags |= Snap;
-            if (d.stress >= 1)
-                wreckCraft(id);
+            if (d.stress >= 1) {
+                if (d.mounting)
+                    releaseWing(id);
+                else
+                    wreckCraft(id);
+            }
         }
     }
 }

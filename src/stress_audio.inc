@@ -15,6 +15,8 @@ struct HullAudio {
 
     static vec3 fault(const Craft &d) {
         // Place the sound at the visible fault in stressTrail().
+        if (d.mounting)
+            return d.hub(d.mounting);
         return d.pose.world(d.compact() ? vec3(1.43f * d.tear, -.61f, 1.9f)
                                         : vec3(5.28f * d.tear, -2.66f, -3.48f));
     }
@@ -64,6 +66,10 @@ struct HullAudio {
                 snapped = true;
             }
         }
+        if (g.flags & Detonation)
+            for (const auto &s : g.sections)
+                if (s.live() && s.glide.z < 0 && s.age == 0)
+                    breakage.offer(g, s.pose.p, 1, .95f);
         if (initial.gain)
             rivet = initial.sound(b_rivet, .49f, .72f);
         if (seam.gain)

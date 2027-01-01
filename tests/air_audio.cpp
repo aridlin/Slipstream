@@ -16,6 +16,20 @@ struct AudioTest {
         assert(pass.follow(.1f, 3, 1) == 1);   // rewind
         Game g;
         auto &d = g.fleet.emplace_back();
+        AirAudio split;
+        d.pose.v = wind;
+        split.track(g);
+        assert(abs(split.jetPanGoal) < .001f);
+        d.mounting = 1;
+        d.stress = .82f;
+        split.track(g);
+        assert(split.jetPanGoal < -.38f);
+        d.stress = 0;
+        d.mounting = 0;
+        d.sheared = -1;
+        split.track(g);
+        assert(split.jetPanGoal > .38f);
+        d.sheared = 0;
         d.pose.p = {13, 0, 0};
         d.pose.v = wind;
         AirAudio air;

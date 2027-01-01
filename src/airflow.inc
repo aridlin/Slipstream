@@ -67,6 +67,8 @@ void Game::airflow() {
         }
         if (d.compact() || d.style == 5 || q.z < 3 || q.z > 60)
             continue;
+        if (d.sheared * q.x > 0)
+            continue;
         // Aiming just above a nacelle skims the plume. Cutting through
         // its core for too long scorches a shield or suit panel.
         if (q.z > 5 && q.z < 20 && abs(abs(q.x) - 5.28f) < 1.68f && abs(q.y + 2.64f) < 2.24f)

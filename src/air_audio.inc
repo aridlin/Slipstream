@@ -27,9 +27,9 @@ struct AirAudio {
     // without snapping the pan when two planes exchange distance order.
     struct Group {
         float energy = 0, pan = 0, rear = 0, radial = 0, power = 0, level = 0;
-        void add(vec3 delta, vec3 relative, vec3 right, vec3 forward, float throttle) {
+        void add(vec3 delta, vec3 relative, vec3 right, vec3 forward, float throttle, float presenceScale = 1.f) {
             float range = glm::length(delta);
-            float gain = ease((46.f - range) / 42.f);
+            float gain = presenceScale * ease((46.f - range) / 42.f);
             if (!gain)
                 return;
             vec3 dir = delta / max(2.f, range);
@@ -92,8 +92,14 @@ struct AirAudio {
             else if (d.compact())
                 fans.add(m.world({0, -1.5f, 0}) - ear, relative, right, forward, m.throttle);
             else
-                for (float x : {-5.28f, 5.28f})
-                    jets.add(m.world({x, -2.64f, 2.8f}) - ear, relative, right, forward, m.throttle);
+                for (float x : {-5.28f, 5.28f}) {
+                    if (d.sheared * x > 0)
+                        continue;
+                    // The damaged nacelle winds down on its own side. After
+                    // release the remaining turbine still follows the plane.
+                    float load = d.mounting * x > 0 ? 1.f - ease(d.stress) : 1.f;
+                    jets.add(m.world({x, -2.64f, 2.8f}) - ear, relative, right, forward, m.throttle * load, load);
+                }
         }
         if (g.hasTanker()) {
             const vec3 plane = g.tankerOrigin();

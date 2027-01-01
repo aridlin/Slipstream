@@ -141,7 +141,7 @@ void Renderer::init() {
  uniform bool ghostPass;
  uniform float sheared;
  void main(){
-   if(sheared!=0. && sheared*localP.x>3.1+.19*sin(11.*localP.z)+.1*cos(17.*localP.y)) discard;
+   if(sheared!=0. && localP.z<6. && sheared*localP.x>3.1+.19*sin(11.*localP.z)+.1*cos(17.*localP.y)) discard;
    if(ghostPass){
        if(mod(floor(gl_FragCoord.x/2.)+floor(gl_FragCoord.y/2.),2.)<1.) discard;
        color=vec4(.47,.95,.94,1.);return;
@@ -231,14 +231,18 @@ void Renderer::draw(Mesh &m, const mat4 &model) {
     glBindVertexArray(m.vao);
     glDrawArrays(GL_TRIANGLES, 0, m.n);
 }
-void Renderer::jet(int id, const mat4 &model, float t, float flap, float turn, float power) {
+void Renderer::jet(int id, const mat4 &model, float t, float flap, float turn, float power, float seizure) {
     draw(planes[id], model);
     auto hinge = [&](int i, vec3 anchor, vec3 axis, float angle) {
         draw(parts[i], model * glm::rotate(T(anchor), angle, glm::normalize(axis)) * T(-anchor));
     };
     for (int s : {-1, 1}) {
         hinge(id * 2 + (s > 0), {0, -1.325f, 1.15f}, {1, .038f * s, .12f * s}, flap + turn * s);
-        hinge(12 + (s > 0), {5.28f * s, -2.89f, -5.1f}, {0, 0, 1}, t * 39.f + power * 7 + s * .4f);
+        // Integrate the failing turbine down to a stop. The opposite fan
+        // retains cruise speed and the angle is deterministic under rewind.
+        float loss = max(0.f, s * seizure);
+        float spin = (t - .5f * loss * loss * Craft::failureTime) * 39.f + power * 7 + s * .4f;
+        hinge(12 + (s > 0), {5.28f * s, -2.89f, -5.1f}, {0, 0, 1}, spin);
     }
     hinge(14 + id % 3, {0, -1.26f, 11.8324f}, {0, 5.23f, 1.3018f}, -turn * 1.35f);
 }
@@ -250,6 +254,8 @@ void Renderer::rotorcraft(const mat4 &m, float t) {
 void Renderer::trail(Craft &d, float t) {
     // Air left behind at the actual wingtip position. Older sections widen.
     for (int s : {-1, 1}) {
+        if (d.sheared == s)
+            continue;
         vec3 prev = d.pose.world({s * 13.97f, -.79f, d.style == 3 ? 9.18f : 3.2f});
         for (int i = 1; i <= 16; i++) {
             float age = i * .042f;
@@ -567,8 +573,14 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
                     drawClimbRails(*this, d);
                 rotorcraft(d.chopper(t), t);
             } else {
-                jet(3 + d.style, m, t, r.flap, r.turn, r.throttle);
+                if (d.sheared)
+                    glUniform1f(glGetUniformLocation(prog, "sheared"), float(d.sheared));
+                jet(3 + d.style, m, t, r.flap, r.turn, r.throttle, d.mounting * d.stress);
                 draw(marks[d.style == 1], m);
+                if (d.sheared)
+                    glUniform1f(glGetUniformLocation(prog, "sheared"), 0);
+                if (g.canRelease(i) || (d.stress > 0 && d.mounting))
+                    renderMounts(*this, d);
                 trail(d, t);
             }
         }

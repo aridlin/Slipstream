@@ -28,11 +28,16 @@ Pose Craft::at(float t) const {
     m.turn = clamp(side * freq * freq * freq * q * .023f, -.2f, .2f);
     m.flap = .065f + .16f * max(0.f, cosf(b)) + .065f * abs(s);
     m.throttle = clamp(.51f + .22f * cosf(b) - .18f * cosf(c), .05f, .98f);
-    if (stress > 0) {
-        const float damage = ease(stress);
+    if (sheared || stress > 0) {
+        const float damage = sheared ? 1.f : ease(stress);
         m.roll -= .19f * tear * damage;
         m.pitch -= .048f * damage;
-        m.throttle *= 1.f - .88f * damage;
+        m.throttle *= 1.f - (mounting || sheared ? .48f : .88f) * damage;
+        if (mounting || sheared) {
+            // Unbalanced thrust slews the nose toward the failed engine.
+            m.yaw -= .058f * tear * damage;
+            m.turn += .1f * tear * damage;
+        }
     }
     m.rot = mat3(Y(m.yaw) * X(m.pitch) * Z(m.roll));
     return m;
@@ -144,7 +149,8 @@ void Game::retry() {
     for (auto &d : fleet) {
         d.wreck = -1;
         d.stress = d.stressRate = 0;
-        d.tear = 0;
+        d.tear = d.sheared = d.mounting = 0;
+        d.boltTime = 0;
         d.old = d.pose = d.at(0);
     }
     p = fleet[0].pose.world({0, 0, 4.85f});
@@ -227,7 +233,7 @@ float footSurface(int hull, vec3 at) {
 // those separate from the handholds the manual grip search can reach.
 float supportSurface(int hull, vec3 foot) {
     float h = footSurface(hull, foot);
-    if (hull == 5 || h > -20 || (hull == 0 && abs(foot.x) < 4.f))
+    if (hull == 5 || h > -20 || ((!hull || hull == Craft::cutLeft || hull == Craft::cutRight) && abs(foot.x) < 4.f))
         return h;
     auto c = profile(hull, foot.x, foot.z);
     for (int k = 0; k < c.n; ++k)
@@ -395,6 +401,13 @@ bool clearVault(const Craft &d, vec3 edge, vec3 top) {
 // Multiple vertical intervals distinguish engine, skin, wing, tail and fin.
 Column profile(int kind, float x, float z) {
     Column c;
+    if (kind == Craft::cutLeft || kind == Craft::cutRight) {
+        // Keep the elevator and the full opposite side. All boot, hand,
+        // reach and missile tests consume this same clipped profile.
+        if (z < 6.f && (kind == Craft::cutLeft ? -x : x) > 3.1f)
+            return c;
+        kind = 0;
+    }
     if (kind == 5)
         return carrierColumn(x, z);
     if (kind >= 7) {

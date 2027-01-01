@@ -73,7 +73,7 @@ struct Renderer {
     std::vector<Vertex> strip;
     void init();
     void draw(Mesh &m, const mat4 &model);
-    void jet(int id, const mat4 &model, float t, float flap, float turn, float power);
+    void jet(int id, const mat4 &model, float t, float flap, float turn, float power, float seizure = 0);
     void rotorcraft(const mat4 &model, float t);
     void render(Game &g, int width, int height, float now, bool menu, float verticalFov);
     void trail(Craft &d, float t);

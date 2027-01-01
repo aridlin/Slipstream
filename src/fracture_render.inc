@@ -103,6 +103,44 @@ struct Fragments : market::Sculpture {
         flush(mesh);
     }
 
+    void mounting(Mesh &mesh, bool split) {
+        // A twin-bolt inspection cover, painted on top and aft so the
+        // unbroken bolt is legible from a low sprint as well as a dive.
+        // The aft collar gives the same target to players approaching
+        // below the wing. One broken bar marks the first rivet.
+        const vec3 hub{0, -2.15f, .31f};
+        for (int j = 0; j < 20; ++j) {
+            auto ring = [&](int i, float radius, float z) {
+                float a = i * market::tau / 20;
+                return hub + vec3(radius * cosf(a), radius * sinf(a), z);
+            };
+            auto band = [&](float r, float z, float inner, float depth, Ink paint) {
+                panel(ring(j, r, z), ring(j + 1, r, z), ring(j + 1, inner, depth), ring(j, inner, depth),
+                      paint);
+            };
+            band(.97f, -.96f, .94f, -.07f, ink);
+            band(.94f, -.07f, .75f, 0, split ? signal : white);
+            band(.75f, 0, .45f, -.09f, ink);
+        }
+        for (int j : {-1, 1})
+            if (j > 0 || !split)
+                box(hub + vec3(.24f * j, 0, .019f), {.26f, .83f, .085f}, split ? white : signal);
+        box({0, -.16f, 0}, {1.88f, .29f, 1.66f}, ink);
+        box({0, -.145f, .83f}, {1.66f, .19f, .044f}, signal);
+        box({0, -.01f, 0}, {1.63f, .064f, 1.5f}, split ? signal : white);
+        for (int j : {-1, 1}) {
+            float x = .41f * j;
+            if (j < 0 && split) {
+                box({x, .04f, 0}, {.64f, .036f, 1.42f}, ink);
+                continue;
+            }
+            rod({x, .021f, 0}, {x, .075f, 0}, .37f, .36f, ink, 8);
+            rod({x, .076f, 0}, {x, .104f, 0}, .21f, .20f, split ? white : signal, 6);
+            box({x, .111f, 0}, {.225f, .025f, .053f}, ink);
+        }
+        flush(mesh);
+    }
+
     void plume(Mesh &mesh, Ink tone) {
         for (int i = 0; i < 8; i++) {
             auto pt = [](int j) {
@@ -115,6 +153,17 @@ struct Fragments : market::Sculpture {
         flush(mesh);
     }
 };
+
+void renderMounts(Renderer &r, const Craft &d) {
+    static Mesh covers[2];
+    for (int side : {-1, 1}) {
+        bool hit = d.mounting == side;
+        Mesh &m = covers[hit];
+        if (!m.n)
+            Fragments{}.mounting(m, hit);
+        r.draw(m, T(d.bolt(side)) * mat4(d.pose.rot) * Z(.026f * side));
+    }
+}
 
 void renderSections(Renderer &r, const Game &g) {
     static Mesh panels[2];

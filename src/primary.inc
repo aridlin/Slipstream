@@ -74,6 +74,47 @@ void Game::primaryFire(int model, bool secondary, bool right) {
             primaryHit(e, offset <= body * .65f ? 8 : 6);
     }
 
+    // A precise shot into an exposed engine mounting can free a wing.
+    // The usual enemy cone always wins. No spread, ricochets or splash.
+    if (first < 0 && (model == Riveter || model == RailLance)) {
+        int target = -1, side = 0;
+        nearest = min(nearest, 55.f);
+        for (int id = 1; id + 1 < int(fleet.size()); ++id) {
+            if (!canRelease(id) || id == floor || id == mantle)
+                continue;
+            const auto &d = fleet[id];
+            for (int s : {-1, 1}) {
+                for (auto at : {d.bolt(s), d.hub(s)}) {
+                    vec3 delta = at - eye;
+                    float depth = glm::dot(delta, dir);
+                    if (depth < 3 || depth > nearest || glm::length(delta - dir * depth) > .84f)
+                        continue;
+                    // Trace to the visible mounting. An intervening tail,
+                    // slung load or the target wing itself can mask it.
+                    if (!clearReach(*this, at))
+                        continue;
+                    target = id;
+                    side = s;
+                    nearest = depth;
+                    trace = at;
+                }
+            }
+        }
+        if (target >= 0) {
+            auto &d = fleet[target];
+            flags |= Contact;
+            hitFX = .12f;
+            explode(trace, .32f);
+            if (model == RailLance || (d.mounting == side && d.boltTime > 0)) {
+                d.tear = side;
+                d.stress = .001f;
+                d.stressRate = 1.f / Craft::failureTime;
+            }
+            d.mounting = side;
+            d.boltTime = 2.4f;
+        }
+    }
+
     auto impulse = [&](vec3 kick) {
         // A gripping hand or saddle braces the shot. Firing into the deck
         // launches the runner without taking a dash or the normal jump.
