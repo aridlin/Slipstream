@@ -17,7 +17,8 @@ guide = re.sub(r'!\[[^]]+\]\(docs/[^)]+\)\n\n|On Linux, extract .+?\n\n| On Linu
 guide = guide.replace('Windows and Linux x86-64', 'Windows x86-64').replace('./Slipstream --seed', 'Slipstream.exe --seed')
 guide = re.sub(r'\n{3,}', '\n\n', guide).strip() + '\n'
 credits = (
-    'assets/audio/SOURCES.txt', 'assets/audio/ENEMIES.txt', 'assets/band/SOURCES.txt',
+    *(p.relative_to(root).as_posix() for folder in ('audio', 'band')
+      for p in sorted((root / 'assets' / folder).glob('*.txt'))),
     'assets/THREATS.txt', 'assets/TRANSPORT.txt', 'assets/RUNNER.txt',
     'assets/Barlow-LICENSE', 'assets/Plex-LICENSE', 'tooling/telemetry/README.md',
 )

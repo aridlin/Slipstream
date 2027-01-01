@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
 
+const char *slipstreamAudioCredits();
+
 // SDL owns the playback thread. No audio device is touched before open().
 struct Game;
 namespace dialogue {struct Caption;}

@@ -11,7 +11,7 @@ outputs/Slipstream: $(OBJECTS)
 work/obj/%.o: src/%.cpp $(wildcard src/*.hpp) src/stunt.inc src/salvage.inc src/style.inc
 	@mkdir -p work/obj
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
-work/banks/samples.inc: tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm)
+work/banks/samples.inc: tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm assets/audio/*.txt assets/band/*.txt)
 	python3 -B tooling/pack.py work/banks
 work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/threats.o work/obj/carrier.o: work/banks/samples.inc
 work/obj/render.o: src/refuel_render.inc src/fracture_render.inc src/itemgeometry.hpp src/weather.inc assets/press.png assets/rig.bin assets/airframes.bin
@@ -150,5 +150,7 @@ PREFIX ?= /usr/local
 .PHONY: install
 install: outputs/Slipstream
 	install -Dm755 $< "$(DESTDIR)$(PREFIX)/bin/Slipstream"
+	install -Dm644 -t "$(DESTDIR)$(PREFIX)/share/doc/Slipstream/assets/audio" assets/audio/*.txt
+	install -Dm644 -t "$(DESTDIR)$(PREFIX)/share/doc/Slipstream/assets/band" assets/band/*.txt
 	install -Dm644 assets/Slipstream.png "$(DESTDIR)$(PREFIX)/share/icons/hicolor/256x256/apps/Slipstream.png"
 	install -Dm644 assets/Slipstream.desktop "$(DESTDIR)$(PREFIX)/share/applications/Slipstream.desktop"

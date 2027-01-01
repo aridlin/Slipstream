@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <memory>
 
+const char *slipstreamAudioCredits() { return packed::recordingCredits; }
+
 namespace aircraft_audio {
 // Recordings are decoded offline. The callback never opens files or allocates.
 struct Clip {

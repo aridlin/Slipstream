@@ -62,6 +62,7 @@ EM_BOOL drawFrame(double now, void *data) {
 } // namespace
 
 int main(int argc, char **argv) {
+    EM_ASM({ Module['audioCredits'] = function() { return UTF8ToString($0); }; }, slipstreamAudioCredits());
     static Browser browser;
     auto &game = browser.app;
     try {

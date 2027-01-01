@@ -348,6 +348,14 @@ patch('  wait=eventWait(presented);', r'''  if(storyLaunch){
   wait=eventWait(presented);''')
 patch(' nativeServicesShutdown();SDL_Quit();return 0;',
       ' nativeServicesShutdown();SDL_Quit();return result;')
+# The combined executable ships the flight recordings in addition to the
+# Rookfall assets. Keep separate launchers independent of the flight binary.
+patch('printLaunchInfo(thirdPartyNotices);', '''printLaunchInfo(thirdPartyNotices);
+#ifdef ROOK_BUNDLED
+ extern const char* slipstreamAudioCredits();
+ printLaunchInfo(slipstreamAudioCredits());
+#endif
+ ''')
 (out / 'platform.hpp').write_text(platform)
 (out / 'app.cpp').write_text(app)
 for name,target in [('embed-soundtrack.py','soundtrack.S'),('embed-notices.py','third_party_notices.hpp')]:

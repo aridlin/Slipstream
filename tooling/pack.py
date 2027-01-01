@@ -1,9 +1,26 @@
 """Build the three embedded sample banks and lossless mesh streams."""
+import json
 import lzma
+import re
 from pathlib import Path
 import struct
 import subprocess
 import sys
+
+# Raw updates and combined Rookfall executables replace only one file.
+# Store the same notices as the installation packages in the game itself.
+credits = ['Slipstream recording credits']
+for folder in ('audio', 'band'):
+    directory = Path('assets', folder)
+    documents = sorted(directory.glob('*.txt'), key=lambda p: (p.name != 'SOURCES.txt', p.name))
+    notices = '\n\n'.join(f'{p.as_posix()}\n\n{p.read_text(encoding="utf-8").strip()}' for p in documents)
+    # Older cut sheets use a bank identifier in place of a .pcm filename.
+    listed = set(re.findall(r'(?m)^([a-z][a-z0-9_]+)\s', notices))
+    listed.update(re.findall(r'\b([a-z][a-z0-9_]+)\.pcm\b', notices))
+    missing = sorted(p.name for p in directory.glob('*.pcm') if p.stem not in listed)
+    if missing:
+        raise ValueError(f'Missing {folder} recording credits for {missing}')
+    credits.append(notices)
 
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
@@ -13,7 +30,11 @@ for name in ('airframes', 'rig', 'threats', 'transport'):
 
 # Encode isolated samples together with short silent guards so the codec
 # never bleeds one note into the next. Keep exact 32 kHz sample offsets.
-with (out / 'samples.inc').open('w') as header:
+with (out / 'samples.inc').open('w', encoding='utf-8') as header:
+    header.write('inline constexpr char recordingCredits[] =\n')
+    for line in '\n\n'.join(credits).splitlines():
+        header.write(json.dumps(line + '\n', ensure_ascii=False) + '\n')
+    header.write(';\n')
     for folder, name, channels, rate in [('band', 'notes', 1, '80k'),
                                           ('audio', 'effects', 1, '96k'),
                                           ('audio', 'air', 2, '128k')]:

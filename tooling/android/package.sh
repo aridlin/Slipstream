@@ -64,11 +64,17 @@ javac --release 8 -encoding UTF-8 -classpath "$sdk" -d "$stage/classes" \
 "$tools/aapt2" compile --dir "$res" -o "$stage/res.zip"
 cp "$ROOK_ROOT"/third_party/{SDL2,Opus,libogg,opusfile}-LICENSE.txt "$stage/assets/"
 cp "$ROOT"/assets/{*-LICENSE,*.txt} "$stage/assets/"
-cp "$ROOT/assets/audio/SOURCES.txt" "$stage/assets/SOUND-SOURCES.txt"
-cp "$ROOT/assets/audio/ENEMIES.txt" "$stage/assets/ENEMIES.txt"
-cp "$ROOT/assets/band/SOURCES.txt" "$stage/assets/BAND-SOURCES.txt"
-sed -n '/^## Sound and artwork/,/^## Separate Rookfall edition/{/^## Separate Rookfall edition/!p;}' \
-    "$ROOT/README.md" > "$stage/assets/SLIPSTREAM-CREDITS.txt"
+for source in "$ROOT"/assets/{audio,band}/*.txt; do
+    case "$source" in
+        */audio/SOURCES.txt) notice=SOUND-SOURCES.txt ;;
+        */band/SOURCES.txt) notice=BAND-SOURCES.txt ;;
+        *) notice=${source##*/} ;;
+    esac
+    cp "$source" "$stage/assets/$notice"
+done
+sed -n '/^## Sound and artwork/,/^## Updates/{ /^## Updates/!p; }' "$ROOT/README.md" |
+    sed 's|(assets/audio/SOURCES.txt)|(SOUND-SOURCES.txt)|g; s|(assets/band/SOURCES.txt)|(BAND-SOURCES.txt)|g;
+         s|(assets/audio/|(|g; s|(assets/|(|g' > "$stage/assets/SLIPSTREAM-CREDITS.txt"
 cp downloads/freetype-*/src/bdf/README "$stage/assets/FreeType-bdf.txt"
 cp downloads/freetype-*/src/pcf/README "$stage/assets/FreeType-pcf.txt"
 cp downloads/freetype-*/docs/FTL.TXT "$stage/assets/FreeType-LICENSE.txt"

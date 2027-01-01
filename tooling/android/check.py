@@ -28,6 +28,12 @@ with ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as work:
     music = [p for p in apk.infolist() if p.filename.startswith("assets/music-")]
     if bool(music) != story or any(entry.compress_type != ZIP_STORED for entry in music):
         raise ValueError("Only Rookfall packages may contain the uncompressed Rookfall tracks")
+    assets = Path(__file__).resolve().parents[2] / "assets"
+    for folder, index in (("audio", "SOUND-SOURCES.txt"), ("band", "BAND-SOURCES.txt")):
+        for notice in (assets / folder).glob("*.txt"):
+            name = index if notice.name == "SOURCES.txt" else notice.name
+            if apk.read(f"assets/{name}") != notice.read_bytes():
+                raise ValueError(f"Stale audio credits in {name}")
     dex = apk.read("classes.dex")
     if (b"/RookfallActivity;" in dex) != story:
         raise ValueError("Wrong activity set")

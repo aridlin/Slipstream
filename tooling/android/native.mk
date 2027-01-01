@@ -26,7 +26,7 @@ rookfall: $(LIB)/librookfall.so
 $(LIB) obj story:
 	mkdir -p $@
 
-work/banks/samples.inc: $(ROOT)/tooling/pack.py $(wildcard assets/*.bin assets/audio/*.pcm assets/band/*.pcm)
+work/banks/samples.inc: $(ROOT)/tooling/pack.py $(wildcard assets/*.bin assets/audio/*.pcm assets/band/*.pcm assets/audio/*.txt assets/band/*.txt)
 	python3 -B $< work/banks
 
 obj/%.o: $(ROOT)/src/%.cpp $(HERE)/native.mk | obj work/banks/samples.inc

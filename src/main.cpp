@@ -1897,6 +1897,10 @@ extern "C" int slipstream_main(int argc, char **argv) {
 #else
 int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
 #endif
+    if (!host && argc == 2 && std::string(argv[1]) == "--audio-credits") {
+        std::cout << slipstreamAudioCredits();
+        return 0;
+    }
 #ifdef SLIPSTREAM_PLAYTEST
     if (!host && argc == 2 && std::string(argv[1]) == "--version") {
         std::cout << "Slipstream 0.7 playtest (offline)\n";

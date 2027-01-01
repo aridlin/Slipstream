@@ -19,7 +19,7 @@ dist/index.html: $(HERE)/index.html $(ROOT)/src/telemetry.cpp
 dist/slipstream.js: $(OBJECTS) $(LIBS)
 	em++ $(LINK) $(OBJECTS) $(LIBS) $(PORTS) -o $@
 
-work/banks/samples.inc: $(ROOT)/tooling/pack.py $(wildcard assets/*.bin assets/audio/*.pcm assets/band/*.pcm)
+work/banks/samples.inc: $(ROOT)/tooling/pack.py $(wildcard assets/*.bin assets/audio/*.pcm assets/band/*.pcm assets/audio/*.txt assets/band/*.txt)
 	python3 -B $< work/banks
 
 embed.cpp: $(HERE)/assets.py $(SOURCE) work/banks/samples.inc $(wildcard assets/*.png assets/*.xz assets/*.ttf assets/*.motion)

@@ -18,7 +18,9 @@ w_latch     release 492–634
 Minigun
 w_gatling   gatling 3390–5040, 217 ms crossfade
 w_drive     spin 16112–17042, 201 ms crossfade
-w_round0–2  hmg 1709–1793, 1816–1912, 1925–2020
+w_round0    hmg 1709–1793
+w_round1    hmg 1816–1912
+w_round2    hmg 1925–2020
 
 Launcher and impact
 w_launch    pop 9–368

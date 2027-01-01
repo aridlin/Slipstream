@@ -2,24 +2,25 @@ Slipstream audio recordings
 
 For the 0.7 mixes, MOVEMENT.txt covers running, sliding, gloves and landing,
 AIR.txt covers engines and slipstreams, WEAPONS.txt covers the arsenal and
-STRUCTURE.txt covers failing airframes and falling sections. Each lists
-the source recording, rights and edits. The legacy recordings below include
+STRUCTURE.txt covers failing airframes and falling sections. RELAY.txt covers
+the storm on flight 20. ENEMIES.txt covers drones, propeller planes and missiles.
+Each lists the source recording, rights and edits. The legacy recordings below include
 older banks, retained layers and other game cues.
 
 Each Freesound source page identifies its recording as Creative Commons 0.
 CC0 1.0 Universal    https://creativecommons.org/publicdomain/zero/1.0/
 
-wind.mp3
+wind.pcm
 Strong wind, recorded in a desert by lextrack
 https://freesound.org/people/lextrack/sounds/344887/
 Trimmed stereo excerpt, high-pass filter and level adjustment.
 
-heli.mp3
+heli.pcm
 Helicopter hovering over Yukon River, recorded by SoundsLikeYukon
 https://freesound.org/people/SoundsLikeYukon/sounds/824994/
 Trimmed mono excerpt, high-pass filter and level adjustment.
 
-foot1.mp3, foot2.mp3, foot3.mp3, foot4.mp3 and touchdown.mp3
+foot1.pcm, foot2.pcm, foot3.pcm, foot4.pcm and touchdown.pcm
 FOLEY_Footsteps_Metal_001.wav, recorded by conleec
 https://freesound.org/people/conleec/sounds/148462/
 Real hard-rubber shoes on metal stairs. Five individual contacts were
@@ -60,6 +61,7 @@ boom.pcm
 Distant Explosion by VanEngelen
 https://freesound.org/people/VanEngelen/sounds/784660/
 
+floorboard.pcm
 Wood Creak Single V7 by Rudmer_Rotteveel (CC0), 22 February 2020.
 https://freesound.org/people/Rudmer_Rotteveel/sounds/506662/
 Converted to mono 32 kHz for the floorboard in Sova’s room.
@@ -73,3 +75,9 @@ breech.pcm
 Diablo 12g pistol 6 inch, open breech, close breech and cock back 1 by FOSSarts (CC0)
 https://freesound.org/people/FOSSarts/sounds/741069/
 Trimmed and filtered for the action, case and latch contacts. Mono 32 kHz.
+
+Radio dialogue
+Kenney, Voiceover Pack (CC0 1.0)
+https://kenney.nl/assets/voiceover-pack
+The two vowels in dialogue_pcm.hpp are trimmed and retuned excerpts of
+Female/ready and Male/9. They play through the effects mixer.

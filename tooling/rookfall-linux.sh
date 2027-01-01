@@ -111,7 +111,7 @@ obj/rook.o: rook/app.cpp $(wildcard rook/*.hpp)
 	$(CXX) $(common) -std=c++17 -DROOK_EMBED_NOTICES -DROOK_BUNDLED -Irook -I$(ROOK_ROOT)/include -I$(ROOK_ROOT)/src $(inc) -c $< -o $@
 obj/soundtrack.o: rook/soundtrack.S
 	$(CXX) $(common) -c $< -o $@
-work/banks/samples.inc: $(SLIP_ROOT)/tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm)
+work/banks/samples.inc: $(SLIP_ROOT)/tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm assets/audio/*.txt assets/band/*.txt)
 	python3 -B $< work/banks
 obj/%.o: src/%.cpp work/banks/samples.inc $(SLIP_ROOT)/tooling/rookfall-linux.sh
 	$(CXX) $(flags) -MMD -MP -c $< -o $@

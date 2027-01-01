@@ -210,9 +210,12 @@ To revisit a formation, use its hexadecimal seed. For example, `./Slipstream --s
 
 ## Sound and artwork
 
+Use `--audio-credits` on desktop to print the embedded recording sources. The combined Rookfall desktop build includes them in `--licenses`. In the browser console, call `Module.audioCredits()` after the menu loads.
+
 The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic [Folia ground from Corelli’s Op. 5, No. 12](https://imslp.org/wiki/Violin_Sonata_in_D_minor%2C_Op.5_No.12_%27La_Folia%27_%28Corelli%2C_Arcangelo%29), first published in Rome in 1700 by Gasparo Pietra Santa. The hardtekk-inspired flight arrangement runs at 176–184 BPM. Distorted acoustic kick layers and pitch-bent offbeat upright bass drive the rhythm. Strings, brass and fills react to movement and kills. The shop has its own 96 BPM swing arrangement with a quieter piano part.
 
 - [Instrument credits and sample sources](assets/band/SOURCES.txt) cover VCSL, VSCO 2 Community Edition and Virtuosity Drums. [Field recordings and foley](assets/audio/SOURCES.txt) include real footsteps on metal, turbines, rotor noise, wind, a nailer and fireworks. The [enemy recordings](assets/audio/ENEMIES.txt) include an actual quadcopter, propeller aircraft, gas torch and firework. The samples are CC0. The game loads the embedded Opus banks before opening the audio device.
+- The 0.7 recording sheets list the sources and edits for [movement](assets/audio/MOVEMENT.txt), [engines and airflow](assets/audio/AIR.txt), [weapons](assets/audio/WEAPONS.txt), [airframe damage](assets/audio/STRUCTURE.txt) and [Relay Zero thunder](assets/audio/RELAY.txt).
 - The [military transport by tevy](https://tevy.dev/models/military-transport) uses [modified CC0 geometry](assets/TRANSPORT.txt) with a new cargo interior, opened ramp and moving flight surfaces.
 - [Drone by NateGazzard](https://poly.pizza/m/DNbUoMtG3H), [Predator Drone by sftwr314r8](https://poly.pizza/m/3Eio09miiAF) and [Missile by Poly by Google](https://poly.pizza/m/dPVCvXP-S58) are adapted under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [Model credits and changes](assets/THREATS.txt).
 - [Sonic (different version)](https://sketchfab.com/3d-models/sonic-different-version-85f5a208bbe14224bac21e7e54ee7aa3) by [DayTimeShows](https://sketchfab.com/DayTimeShows), credited under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) in the supplied model. [Attribution and adaptations](assets/RUNNER.txt).

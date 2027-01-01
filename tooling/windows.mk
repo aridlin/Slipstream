@@ -17,7 +17,7 @@ windows-package: outputs/Slipstream.exe
 	python3 -B tooling/win_package.py
 $(WIN)/dependencies.stamp: tooling/win_deps.py
 	python3 -B $<
-work/banks/samples.inc: tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm)
+work/banks/samples.inc: tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm assets/audio/*.txt assets/band/*.txt)
 	python3 -B tooling/pack.py work/banks
 $(WIN)/obj/%.o: src/%.cpp tooling/windows.mk $(WIN)/dependencies.stamp work/banks/samples.inc
 	@mkdir -p $(@D)
