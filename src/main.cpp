@@ -1,6 +1,7 @@
 #include "sound.hpp"
 #include "telemetry.hpp"
 #include "checkpoint.hpp"
+#include "campaign.hpp"
 #include "savefile.hpp"
 #include "bank.hpp"
 #include "rewind.hpp"
@@ -263,23 +264,11 @@ struct App {
                 // SDL supplies UTF-8 with a trailing directory separator on every platform.
                 std::string prefs(dir);
                 SDL_free(dir);
-                scorePath = prefs + "times-30.txt";
-                logPath = prefs + "beacon-v1.txt";
                 themePath = prefs + "theme.txt";
-                suitFile = prefs + "suit-v1.txt";
                 schoolFile = prefs + "school-v1.txt";
-#ifdef __EMSCRIPTEN__
-                browserRestore(scorePath.c_str());
-                browserRestore(logPath.c_str());
-                browserRestore(themePath.c_str());
-                browserRestore(suitFile.c_str());
-                browserRestore(schoolFile.c_str());
-                browserRestore((prefs + "bko-v1.save").c_str());
-#endif
-                loadTheme();
-                readProfile();
-                loadCheckpoint();
-                readSuit();
+                campaignSave::refresh(themePath);
+                campaignSave::refresh(schoolFile);
+                loadCampaigns(prefs);
                 readSchool();
             } else {
                 hud.saveFailed = true;
@@ -335,6 +324,7 @@ struct App {
 #include "reeltest.inc"
 #include "plannertest.inc"
 #include "checkpoint.inc"
+#include "slots.inc"
 #include "bank.inc"
 #include "atmtest.inc"
 #include "rewindtest.inc"
@@ -368,11 +358,10 @@ struct App {
             input.board = true;
     }
     void readProfile() {
-        Logbook saved;
-        if (std::ifstream(savefile::path(logPath)) >> saved.parts >> saved.convoys >> saved.bestStage &&
-            saved.parts >= 0 && saved.parts <= beaconParts && saved.bestStage >= 0 &&
-            saved.bestStage <= stages && saved.convoys >= 0 && saved.convoys < 1000000000)
-            log = saved;
+        campaignSave::readBook(logPath,log);
+        readScores();
+    }
+    void readScores() {
         std::ifstream scoresFile(savefile::path(scorePath));
         uint64_t id;
         float v;
@@ -380,18 +369,22 @@ struct App {
             if (std::isfinite(v) && v > 0)
                 scores[id] = v;
     }
-    void begin(uint32_t seed, int diff, int attempt = 1) {
+    Run rollRun(uint32_t seed, const Logbook &book, const bko::Bank &funds) {
         Run r;
-        rewind.reset();
-        r.begin(seed, log);
+        r.begin(seed, book);
         // Currency is drawn once per fresh attempt, independent of the route.
         auto &draw = testing ? replayCurrencies : seeds;
         do {
             r.tender = draw();
         } while (bank::currencyIndex(r.tender) == bank::currencyIndex(game.run.tender));
-        r.startGear(account.upgrades);
-        game.rules = hud.settings.rules;
+        r.startGear(funds.upgrades);
         updateLoadout(r);
+        return r;
+    }
+    void begin(uint32_t seed, int diff, int attempt = 1) {
+        rewind.reset();
+        auto r=rollRun(seed,log,account);
+        game.rules = hud.settings.rules;
         review.clear(hud.reel);
         game.stage(r, diff);
         game.attempt = attempt;
@@ -532,6 +525,7 @@ struct App {
             setMode(Mode::Paused);
     }
     void act(int id) {
+        if(hud.slots.open || id==SlotOpen) { slotAction(id); return; }
         if(hud.school.open || id==SchoolOpen) { schoolAction(id); return; }
         if (hud.wardrobe.open || id == SuitOpen) { suitAction(id); return; }
         if (hud.reel.open || id == ReelOpen) { reviewAction(id); return; }
@@ -588,13 +582,15 @@ struct App {
             break;
         case Play:
             if (mode == Mode::Menu) {
-                if (!testing)
-                    world.opening = 0;
-                begin(game.run.root, game.difficulty);
-                if (!hud.console.practice)
-                    telemetry.start(game);
-                setMode(Mode::Running);
-                saveCheckpoint();
+                if(hud.console.practice || (testing && campaigns.empty())) {
+                    begin(game.run.root, game.difficulty);
+                    startSelectedFlight();
+                    saveCheckpoint();
+                } else if(hud.hasSave || invalidMarker || hud.saveFailed) {
+                    openSlots(true);
+                } else {
+                    chooseSlot(hud.slots.current,true,false);
+                }
             } else if (mode == Mode::Paused)
                 setMode(resume);
             break;
@@ -603,6 +599,12 @@ struct App {
             begin(game.run.root, (game.difficulty + (id == Prev ? 2 : 1)) % 3);
             break;
         case New:
+            if (mode==Mode::Lost && hud.hasSave && !game.convoy.active && !hud.console.practice) {
+                begin(freshRoute(), game.difficulty);
+                setMode(Mode::Menu);
+                openSlots(true);
+                break;
+            }
             if (game.convoy.active) {
                 restartRun();
                 break;
@@ -887,6 +889,7 @@ struct App {
 #endif
     }
     void keydown(SDL_Keycode k) {
+        if(hud.slots.open) { slotKey(k); return; }
         if(hud.school.open) { schoolKey(k); return; }
         if (hud.wardrobe.open) { suitKey(k); return; }
         if (hud.reel.open) {reviewKey(k);return;}
@@ -948,6 +951,7 @@ struct App {
             act(k == SDLK_1 ? BuyAirburst : k == SDLK_2 ? BuyMinigun : ToggleFlightHUD);
             return;
         }
+        if (mode == Mode::Menu && k == SDLK_l) { act(SlotOpen); return; }
         if (mode == Mode::Menu && k == SDLK_k) { act(SchoolOpen); return; }
         if (mode == Mode::Menu && k == SDLK_i) {
             act(SuitOpen);
@@ -1047,7 +1051,7 @@ struct App {
                 continue;
             }
             if(e.type==SDL_DROPFILE || e.type==SDL_DROPTEXT) {
-                if(!hud.school.open && e.type==SDL_DROPFILE && e.drop.file) trialDrop(e.drop.file);
+                if(!hud.slots.open && !hud.school.open && e.type==SDL_DROPFILE && e.drop.file) trialDrop(e.drop.file);
                 SDL_free(e.drop.file);
                 continue;
             }
@@ -2145,7 +2149,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.act(a.hud.hasSave ? ContinueRun : Play);
             a.entryWipe = .45f;
         }
-        if (reveal)
+        if (reveal && a.mode!=Mode::Menu)
             a.blackSun();
         if (record == "cathedral") {
             a.setMode(Mode::Running);
@@ -2257,7 +2261,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                     continue;
                 }
 #ifdef SLIPSTREAM_DESKTOP_UPDATER
-                if (!notices.empty() && !a.hud.wardrobe.open && !a.hud.school.open && !a.hud.trial.open && a.mode == Mode::Menu && current >= pollUpdates) {
+                if (!notices.empty() && !a.hud.slots.open && !a.hud.wardrobe.open && !a.hud.school.open && !a.hud.trial.open && a.mode == Mode::Menu && current >= pollUpdates) {
                     slipUpdate::refresh(notices, a.hud.updateNotice);
                     pollUpdates = current + std::chrono::seconds(3);
                 }

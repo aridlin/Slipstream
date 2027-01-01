@@ -27,7 +27,7 @@ void applySwitches() {
     if (!testing && !themePath.empty())
         telemetry.configure(s.sharing, s.playerId, themePath + ".balance");
 }
-void loadTheme() {
+void loadTheme(bool existingCampaign=false) {
     std::ifstream file(savefile::path(themePath));
     std::string name, rgb, sky;
     file >> name >> rgb >> sky;
@@ -45,7 +45,7 @@ void loadTheme() {
     // Only a new profile gets the defaults. Missing preferences on an
     // existing campaign must not opt its owner back in.
     std::error_code fileError;
-    bool newProfile = !file.is_open() && !std::filesystem::exists(savefile::path(themePath), fileError) && !fileError;
+    bool newProfile = !existingCampaign && !file.is_open() && !std::filesystem::exists(savefile::path(themePath), fileError) && !fileError;
     if (newProfile && !logPath.empty()) {
         const auto bankPath = savefile::path(logPath).parent_path() / "bko-v1.save";
         for (auto path : {savefile::path(logPath), savefile::path(scorePath), bankPath}) {

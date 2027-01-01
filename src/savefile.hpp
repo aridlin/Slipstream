@@ -54,6 +54,9 @@ inline uint32_t processId() {
 }
 
 inline bool remove(const std::string &name) {
+#ifdef __EMSCRIPTEN__
+    if (browserCampaign(name)) return browserCommit(name.c_str(), nullptr, 0, true);
+#endif
 #ifdef _WIN32
     return DeleteFileW(path(name).c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND;
 #else
@@ -75,8 +78,7 @@ class ProfileLock {
     explicit ProfileLock(const std::string &name) {
 #ifdef __EMSCRIPTEN__
         // Re-read the current revision when another tab advanced this run.
-        browserRestore(name.c_str());
-        lock = 0;
+        if (browserRestore(name.c_str())) lock = 0;
 #else
         auto dir = path(name).parent_path();
 #ifdef _WIN32

@@ -25,6 +25,10 @@ struct State {
     Run anchor{};
     // A readable bank header does not make an unknown run safe to replace.
     bool unreadable = false, closedBook = false;
+    // Compare the exact bytes read, including legacy versions. Two offline
+    // copies may diverge while advancing to the same revision number.
+    // This guard is never serialized.
+    std::string sourceBytes{};
 
     // Explicit fields avoid depending on struct padding or compiler ABI.
     static constexpr int format = 9;
@@ -161,6 +165,7 @@ struct State {
               sum) ||
             !next.revision || !next.account.valid() || !raw.starts_with(next.header()))
             return false;
+        next.sourceBytes = raw;
         *this = next;
         if (raw == next.header())
             return true;
@@ -241,11 +246,15 @@ struct State {
         State prior;
         std::error_code error;
         bool exists = std::filesystem::exists(savefile::path(path), error);
-        if (error || (exists ? (!prior.read(path) || prior.unreadable || prior.revision != revision) : revision != 0))
+        if (error || (exists ? (!prior.read(path) || prior.unreadable || prior.revision != revision ||
+                                 (!sourceBytes.empty() && prior.sourceBytes != sourceBytes)) : revision != 0))
             return false;
         ++revision;
-        if (savefile::write(path, encode()))
+        auto raw = encode();
+        if (savefile::write(path, raw)) {
+            sourceBytes = std::move(raw);
             return true;
+        }
         --revision;
         return false;
     }

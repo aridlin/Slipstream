@@ -41,7 +41,7 @@ void takePad() {
 }
 void padContext() {
     auto &nav=hud.controller;
-    const unsigned scope=1+int(mode)+16*(hud.school.open ? 31 : hud.reel.open ? 1 : hud.wardrobe.open ? 2 : hud.planner.numberPad || hud.trial.numberPad ? 3 :
+    const unsigned scope=1+int(mode)+16*(hud.slots.open ? (hud.slots.confirm?33:32) : hud.school.open ? 31 : hud.reel.open ? 1 : hud.wardrobe.open ? 2 : hud.planner.numberPad || hud.trial.numberPad ? 3 :
         hud.planner.open ? 4 : hud.trial.open || (hud.trial.active && mode==Mode::Paused) ? 5 :
         hud.settings.open ? 6 : hud.console.open ? 7 : hud.wires.open ? 8 : hud.atm.open ? 9 :
         hud.room.overlay() ? 10+int(hud.room.state) : world.opening>=0 || world.ending>=0 ? 30 : 0);
@@ -93,7 +93,7 @@ void padNavigate(PadKey::Button b) {
         reviewKey(x?key:y<0?SDLK_LEFTBRACKET:SDLK_RIGHTBRACKET);
         return;
     }
-    if(hud.school.open || hud.settings.open || hud.wardrobe.open || (hud.planner.open && !hud.planner.numberPad) ||
+    if(hud.slots.open || hud.school.open || hud.settings.open || hud.wardrobe.open || (hud.planner.open && !hud.planner.numberPad) ||
        (hud.trial.open && !hud.trial.numberPad && !hud.trial.active)) {
         nav.pointer=false;
         keydown(key);
@@ -210,7 +210,8 @@ bool padButton(SDL_Event &e,PadKey::Button b,bool down) {
         }
         return true;
     }
-    if(b==C::A && nav.pointer) {
+    // A always cancels confirmation, even with the stick over Replace.
+    if(b==C::A && nav.pointer && !(hud.slots.open && hud.slots.confirm)) {
         padMouse(e,true);
         return false;
     }
@@ -232,6 +233,12 @@ bool padButton(SDL_Event &e,PadKey::Button b,bool down) {
             if(b==C::LB) keydown(SDLK_PAGEDOWN);
             if(b==C::Start) keydown(SDLK_RETURN);
         } else if(b==C::A && (hud.settings.conflict>=0 || hud.settings.resetting)) keydown(SDLK_RETURN);
+        return true;
+    }
+    if(hud.slots.open) {
+        if(b==C::A || b==C::Start) slotKey(SDLK_RETURN);
+        if(b==C::B) slotKey(SDLK_ESCAPE);
+        if(b==C::Y) slotKey(SDLK_y);
         return true;
     }
     if(hud.school.open) {

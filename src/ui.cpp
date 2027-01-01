@@ -231,6 +231,7 @@ bool HUD::button(Action id, Hit b) {
 #include "planner_ui.inc"
 #include "wardrobe_ui.inc"
 #include "school_ui.inc"
+#include "slots_ui.inc"
 #include "trial_ui.inc"
 #include "reel_ui.inc"
 
@@ -279,6 +280,12 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     }
     mouseX = mx * width;
     mouseY = canvas.at(mx, my).y;
+    const bool slotAccess = !console.practice && !slots.disabled;
+    if (slots.open && slotAccess) {
+        slotMenu(r);
+        flushDraw();
+        return;
+    }
     if (school.open) {
         schoolView(g,r,mode);
         flushDraw();
@@ -350,6 +357,13 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(tip.x-48,tip.y-4,33,8,paint);
         for(float sign : {-1.f,1.f})
             quad(tip,tip+vec2(-21,17*sign),tip+vec2(-26,11*sign),tip+vec2(-12,0),paint);
+    };
+    auto slotButton = [&](float x, float y, float w, float h) {
+        const bool over = button(SlotOpen, {x,y,w,h});
+        box(x,y,w,h,over ? accent : white);
+        const auto label = std::string(touch || controller.active ? "SLOT " : "[L] SLOT ") +
+                           std::to_string(slots.current+1);
+        center(x+w*.5f, y+h*.5f+5.5f, label, 16, over ? reversed : black);
     };
     const bool introAvailable=!fromRookfall && !settings.rules.peaceful && !console.practice && offerIntro;
     auto introButton = [&](float x, float y, float w, float h) {
@@ -585,8 +599,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             center(cx, base - 21, updateNotice, min(17.f, (span - 20) / (.61f * updateNotice.size())), white);
         }
         rect(edge, base, span, 40, black);
-        text(edge + 13, base + 27, "PARTS  " + two(g.run.book.parts) + "/24", 18, white);
-        text(edge + 200, base + 27, "ESCAPES  " + two(g.run.book.convoys), 18, white);
+        if (slotAccess) slotButton(edge,base,121,40);
+        const float ledge = edge + (slotAccess ? 125.f : 0.f);
+        text(ledge + 13, base + 27, "PARTS  " + two(g.run.book.parts) + "/24", 18, white);
+        text(ledge + 188, base + 27, "ESCAPES  " + two(g.run.book.convoys), 18, white);
         if (hasSave)
             text(width - edge - 174, base + 27, "STAGE  " + two(savedStage) + " / " + two(stages), 17, legible);
         tab(Prev, edge, base + 50, 55, 55, "<", 26);
@@ -619,14 +635,16 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         text(edge + 67, 59, console.practice ? "PRACTICE" : touch ? "FLIGHT SUITS" : controller.active ? "[RS] SUITS" : "[I] FLIGHT SUITS", 15,
              suitHover ? reversed : black);
         float right = width - edge;
-        const bool compact = right - edge < (canResize && !touch ? 1000 : 925);
         const bool resize = canResize && !touch;
+        const float leftTools = resize ? 335.f : 223.f;
+        const bool compact = right - edge < (slotAccess ? leftTools + 786.f : resize ? 1000.f : 925.f);
         if (resize) {
             bool over = button(Portrait, {edge + 223, 35, 101, 37});
             box(edge + 223, 35, 101, 37, over ? accent : white);
             center(edge + 273, 59, portraitLock ? "RESTORE" : controller.active ? "9:16" : "9:16  F9", 16, over ? reversed : black);
         }
-        const float lead = resize ? 341 : 235;
+        if (slotAccess) slotButton(edge+leftTools,35,118,37);
+        const float lead = slotAccess ? leftTools + 130 : resize ? 341 : 235;
         if (!compact && right - edge > lead + 673)
             rect(edge + lead, 52, right - edge - lead - 673, 2, black);
         themeSelector(compact ? right - 226 : right - 538, compact ? 83 : 35);

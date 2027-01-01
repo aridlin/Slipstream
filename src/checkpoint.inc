@@ -14,6 +14,12 @@ void persistBook() {
         std::cerr << "Could not save beacon progress\n";
 }
 void loadCheckpoint() {
+    // Loads following a failed delivery, a practice run or a resume must
+    // use the pinned slot, even if a second instance changed its preference.
+    if (!campaigns.empty() && !hud.console.practice) {
+        bindSlot(hud.slots.current,inspectSlot(hud.slots.current));
+        return;
+    }
     // A failed settlement may have advanced only the in-memory counters.
     // Reload the committed mirror before comparing it to the last good run.
     if (bookDirty && !logPath.empty()) {
@@ -62,6 +68,7 @@ void loadCheckpoint() {
 // Commit one immutable snapshot of the account and optional resumable run.
 bool commitCheckpoint(checkpoint::State state) {
     state.revision = savedRun.revision;
+    state.sourceBytes = savedRun.sourceBytes;
     if (checkpointFile.empty() || !state.write(checkpointFile)) {
         hud.saveFailed = true;
         return false;

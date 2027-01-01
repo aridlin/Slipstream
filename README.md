@@ -8,6 +8,8 @@ You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that 
 
 ## Private 0.95 preview
 
+Press **L** at the title to switch between three campaigns. An existing save in this profile stays in Slot 1. Each campaign keeps its own bank, upgrades, suits, times and beacon. Starting over in an occupied slot needs a separate confirmation. The preview uses its own profile, separate from the public installation.
+
 Choose **Flight School** at the title or press **K**. All seven lessons are open, from the first deck jump through the missile ride. Retry instantly with **R**. Each result shows what earned the medal or why a move failed. Personal bests and optional hints stay separate from the campaign.
 
 Press **I** on the title screen to inspect your flight suit. Clear flights 5, 15 and 30 to earn Courier, Static and Afterimage. Up and down turn the pilot. Tab spreads the wings. Press Enter to equip the design. Both pilots see each other's choices on the Linux preview's LAN relay.

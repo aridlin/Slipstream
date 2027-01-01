@@ -72,7 +72,7 @@ EM_BOOL drawFrame(double now, void *data) {
             game.mode == Mode::Running, game.mode == Mode::Menu,
             !game.hud.settings.open && !game.hud.planner.open &&
             !game.hud.trial.open && !game.hud.reel.open &&
-            !game.hud.school.open && !game.hud.wardrobe.open &&
+            !game.hud.slots.open && !game.hud.school.open && !game.hud.wardrobe.open &&
             !game.hud.console.open && !game.hud.atm.open &&
             !game.hud.wires.open && !game.hud.room.active() && game.hud.command.empty());
         return EM_TRUE;
@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
             game.act(game.hud.hasSave ? ContinueRun : Play);
             game.entryWipe = .45f;
         }
-        if (reveal)
+        if (reveal && game.mode!=Mode::Menu)
             game.blackSun();
         emscripten_request_animation_frame_loop(drawFrame, &browser);
         return 0;

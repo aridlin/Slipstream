@@ -23,7 +23,7 @@ work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katan
 work/obj/threats.o: src/gunship.inc src/heavymodels.inc src/coredeck.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/boss work/obj/main.o: src/siegetest.inc
-work/obj/main.o: src/gamepad.inc src/school.inc src/wardrobe.inc src/crewtest.inc src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
+work/obj/main.o: src/slots.inc src/gamepad.inc src/school.inc src/wardrobe.inc src/crewtest.inc src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
 work/obj/main.o: src/trial.inc src/reel.inc src/reel_export.inc src/reeltest.inc src/plannertest.inc src/planner.inc src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
@@ -33,7 +33,7 @@ work/obj/render.o: src/blackout_render.inc
 work/obj/sound.o: src/replay.hpp src/blackout_audio.inc src/incoming_audio.inc src/echo_audio.inc
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
-work/obj/ui.o: src/gamepad_ui.inc src/school_ui.inc src/wardrobe_ui.inc src/trial_ui.inc src/reel_ui.inc src/planner_ui.inc src/room_ui.inc assets/mono.ttf assets/display.ttf
+work/obj/ui.o: src/slots_ui.inc src/gamepad_ui.inc src/school_ui.inc src/wardrobe_ui.inc src/trial_ui.inc src/reel_ui.inc src/planner_ui.inc src/room_ui.inc assets/mono.ttf assets/display.ttf
 work/refuel work/stunt work/lift work/journey work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out %.inc,$^) -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
@@ -128,13 +128,17 @@ work/trial: tests/trial.cpp tests/campaign.cpp $(PLAYTEST_OBJECTS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST tests/trial.cpp $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
 work/flight_radio: tests/flight_radio.cpp $(filter-out work/obj/main.o,$(OBJECTS)) work/obj/main.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/main.o work/obj/sound.o,$^) $(LDLIBS) -o $@
-work/school work/gamepad work/wardrobe: work/%: tests/%.cpp $(PLAYTEST_OBJECTS)
+work/slots work/school work/gamepad work/wardrobe: work/%: tests/%.cpp $(PLAYTEST_OBJECTS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST $< $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
 work/suit_mesh: tests/suit_mesh.cpp work/obj/suit.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(LDLIBS) -o $@
 
 .PHONY: test-pilots
-work/gamepad work/school: tests/virtual_pad.hpp
+work/gamepad work/school work/slots: tests/virtual_pad.hpp
+.PHONY: test-slots
+test-slots: work/slots
+	SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy work/slots
+	python3 -B tests/slots_boot.py
 work/school: tests/lessons.cpp
 .PHONY: test-school
 test-school: work/school work/school_sound work/lessons
@@ -259,6 +263,7 @@ work/lan_client: tests/room_client.cpp tests/lift_client.inc tests/campaign.cpp 
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST $< $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
 .PHONY: test-room-lan
 test-room-lan: work/lan_client outputs/Slipstream-playtest
+	python3 -B tooling/rooms/test_lan.py
 	SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy SLIPSTREAM_LAN_ROOM=127.0.0.1:38609 outputs/Slipstream-playtest --verify portrait
 	SLIPSTREAM_TEST_LAN=1 python3 -B tooling/rooms/check_lift.py
 .PHONY: test-sprint
