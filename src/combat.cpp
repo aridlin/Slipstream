@@ -229,6 +229,7 @@ void Game::wreckCraft(int id) {
     if (d.style == 5 || d.wreck >= 0)
         return;
     d.wreck = 0;
+    shed(id);
     explode(d.pose.p, 2.4f);
     if (floor != id && mantle != id)
         return;
@@ -336,8 +337,11 @@ void Game::detonate(bool manual, Input input) {
     }
     for (int i = 0; i < int(fleet.size()); ++i) {
         const auto &d = fleet[i];
-        if (d.wreck < 0 && d.style != 5 && blastTouches(d, rocket.pos))
+        if (d.wreck < 0 && d.style != 5 && blastTouches(d, rocket.pos)) {
+            if (!d.tear)
+                fleet[i].tear = d.pose.local(rocket.pos).x < 0 ? -1 : 1;
             wreckCraft(i);
+        }
     }
     // A close impact at the boots launches vertically. Offset the shot to
     // steer away from the blast, keeping the run or slide already in progress.
@@ -350,7 +354,7 @@ void Game::detonate(bool manual, Input input) {
         return;
     if (deck >= 0) {
         const auto &d = fleet[deck];
-        carry = (time > 0 ? (p - d.old.world(d.pose.local(p))) / timestep : d.pose.v) - wind;
+        carry = (time > 0 ? deckMotion(deck, p, true) / timestep : d.pose.v) - wind;
         if (power > .70f)
             rocketJumpWindow = .083f * power;
     }
@@ -978,11 +982,11 @@ void Game::rescue() {
     dead = false;
     rescueFX = 1.25f;
     int j = last;
-    while (j > 0 && fleet[j].wreck >= 0)
+    while (j > 0 && (fleet[j].wreck >= 0 || fleet[j].stress > 0))
         j--;
     // If every previous deck was destroyed, skip the entire wreck line.
     // The final carrier cannot be wrecked.
-    while (j + 1 < int(fleet.size()) && fleet[j].wreck >= 0)
+    while (j + 1 < int(fleet.size()) && (fleet[j].wreck >= 0 || fleet[j].stress > 0))
         ++j;
     auto &plane = fleet[j];
     // A co-op revive can also follow a fatal hit inside a cabin or on

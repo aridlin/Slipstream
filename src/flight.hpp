@@ -59,6 +59,10 @@ struct Craft {
     static constexpr float rungY(int i) { return i ? -1.42f * i : .025f; }
     static constexpr float bottom(int n) { return n < 2 ? -2.02f : n == 2 ? -3.48f : -4.92f; }
     float wreck = -1;
+    // breakaway is reserved for an authored, optional route.
+    bool breakaway = false;
+    int tear = 0;
+    float stress = 0, stressRate = 0;
     bool weak() const { return compact() || style == 3; }
     bool heli() const { return style < 0; }
     bool compact() const { return heli() || style == 4 || style == 6; }
@@ -76,6 +80,23 @@ struct Craft {
         pose = at(t);
     }
 };
+// The top of each detached section is its local XZ plane. Its owner
+// remains the route station even when its motion departs from the hull.
+struct Section {
+    enum Kind { Wing, Cargo };
+    Kind kind = Cargo;
+    int owner = -1, side = 0;
+    Pose pose, old;
+    vec3 half{}, spin{};
+    float age = 0, stall = 0;
+    bool live() const { return owner >= 0; }
+    bool landable() const { return live() && age < stall; }
+    bool contains(vec3 foot, float extra = 0) const {
+        return abs(foot.x) <= half.x + extra && abs(foot.z) <= half.z + extra;
+    }
+    void advance();
+};
+
 struct Input {
     float x = 0, f = 0;
     bool jump = false, hold = false, dash = false, dive = false;
@@ -107,7 +128,8 @@ enum Event {
     Detonation = 1048576,
     Slide = 2097152,
     Flyby = 4194304,
-    Katana = 8388608
+    Katana = 8388608,
+    Stress = 16777216
 };
 enum Threat { Hornet, Kite, Dart, Splitter, Gunship, Harrier, Winch, Scythe, Relay, Mortar, Cathedral };
 struct Enemy {
@@ -388,6 +410,13 @@ struct Game {
     void flybyTick(Enemy &e);
     void poseTick(bool holdReady);
     void wreckCraft(int id);
+    std::array<Section, 12> sections{};
+    int section = -1;
+    bool stressCraft(int id, int side = 0, float warning = 1.35f);
+    void shed(int id);
+    void advanceSections();
+    void sectionContact(vec3 from, int oldSection);
+    vec3 deckMotion(int id, vec3 point, bool previous) const;
     float pulseRange() const { return (22.f + run.rank(PulseLens)) * (run.kit == Run::BroadPulse ? 2.f : 1.f); }
     float yb = 1.f;
     bool slowed = false, echoReady = false;

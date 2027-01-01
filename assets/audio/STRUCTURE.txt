@@ -1,0 +1,30 @@
+Slipstream — aircraft fracture
+
+The source pages credit these Freesound recordings under Creative Commons 0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Crops from the public HQ MP3 previews, in milliseconds. Converted to mono
+32 kHz signed 16-bit little-endian PCM with equalization, fades and peak
+matching. Playback follows the position and condition of the failing craft.
+
+b_strain    groan   4870–6260, 185 ms loop crossfade
+b_rivet     bend    9890–10580
+b_crack     bend    27815–28210
+b_shear     shear   2340–3440
+b_scatter   debris  0–1280
+b_dive      howl    54226–57026, 572 ms loop crossfade
+
+bend — metal bender creaks clacks bending creaks harder.flac by kyles
+https://freesound.org/people/kyles/sounds/453330/
+
+debris — Loud Bang Crashing Metal Chunk Dropped in Metal Dumpster by qubodup
+https://freesound.org/people/qubodup/sounds/859154/
+
+groan — Metallic Groan by hinchinbrook
+https://freesound.org/people/hinchinbrook/sounds/496836/
+
+howl — howling_wind.wav by juryduty
+https://freesound.org/people/juryduty/sounds/185070/
+
+shear — designed metal shearing, ripping.wav by vestibule-door
+https://freesound.org/people/vestibule-door/sounds/669692/

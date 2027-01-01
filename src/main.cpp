@@ -1579,7 +1579,7 @@ struct App {
     }
     // The test pilot writes thirty tapes from an empty log. Re-enter each
     // transaction through the very same key handlers used by the window.
-    void campaignTest(bool runner) {
+    void campaignTest(bool runner, int route = 0) {
         auto require = [](bool pass, const char *note) {
             if (!pass)
                 throw std::runtime_error(note);
@@ -1587,7 +1587,7 @@ struct App {
         logPath = "work/test-beacon.txt";
         scorePath = "work/test-times.txt";
         log = {};
-        begin(1, 0);
+        begin(1, route);
         setMode(Mode::Menu);
         if (runner) {
             for (char k : std::string("/soniic"))
@@ -1628,6 +1628,24 @@ struct App {
                 if (game.flags & Fire && !seenShot) {
                     seenShot = true;
                     frame("work/volley.png");
+                }
+                if (s == 10 && !runner && game.fleet.size() > 5 && game.fleet[5].breakaway) {
+                    const auto &d = game.fleet[5];
+                    auto crossed = [](float t, float cut, float rate = 1.f) {
+                        return t >= cut && t - timestep * rate < cut;
+                    };
+                    if (d.wreck < 0 && crossed(d.stress,.83f,d.stressRate))
+                        frame("work/split-1-warning.png");
+                    if (crossed(d.wreck,.11f))
+                        frame("work/split-2-failure.png");
+                    if (crossed(d.wreck,.57f))
+                        frame("work/split-3-spill.png");
+                    if (crossed(d.wreck,1.05f))
+                        frame("work/split-4-approach.png");
+                    if (game.section >= 0 && (game.flags & Touch)) {
+                        frame("work/split-5-landing.png");
+                        std::cout << "Cargo shortcut at " << game.time << " s, section " << game.section << "\n";
+                    }
                 }
                 if (s == 6 && game.time > .86f && !seenWave) {
                     seenWave = true;
@@ -1834,6 +1852,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.verifyATM();
         else if (record == "checkpoint")
             a.verifyCheckpoint();
+        else if (record == "cargo")
+            a.campaignTest(false, diff);
         else if (record == "campaign" || record == "runner")
             a.campaignTest(record == "runner");
         else if (!record.empty())

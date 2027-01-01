@@ -84,8 +84,13 @@ float runway(const Game &g, int id) {
 }
 
 bool upper = false;
+int routeDeck(const Game &g, int first) {
+    // The upper sling comes apart on approach at flight 10. Run the
+    // permanent-route pilot via its intact lower companion on that fork.
+    return upper && !g.fleet[first].breakaway ? first : formation::rowEnd(g.fleet, first);
+}
 int nextDeck(const Game &g) {
-    return upper ? g.last + 1 : formation::rowEnd(g.fleet, g.last + 1);
+    return routeDeck(g, g.last + 1);
 }
 
 struct Approach {
@@ -356,7 +361,7 @@ bool campaign(unsigned seed, int difficulty, const char *prefix) {
                 saved++;
             if (g.last > touched) {
                 int end = formation::rowEnd(g.fleet, touched + 1);
-                if (g.last != end || g.floor != (upper ? touched + 1 : end) || !(g.flags & Touch))
+                if (g.last != end || g.floor != routeDeck(g, touched + 1) || !(g.flags & Touch))
                     return false;
                 touched = end;
             }

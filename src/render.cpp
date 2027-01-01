@@ -1,4 +1,5 @@
 #include "packed.hpp"
+#include "fracture_render.inc"
 #include "climbrails.hpp"
 #include "render.hpp"
 #include "materials.hpp"
@@ -137,7 +138,9 @@ void Renderer::init() {
  uniform vec3 inks[4];
  uniform float daylight;
  uniform bool ghostPass;
+ uniform float sheared;
  void main(){
+   if(sheared!=0. && sheared*localP.x>3.1+.19*sin(11.*localP.z)+.1*cos(17.*localP.y)) discard;
    if(ghostPass){
        if(mod(floor(gl_FragCoord.x/2.)+floor(gl_FragCoord.y/2.),2.)<1.) discard;
        color=vec4(.47,.95,.94,1.);return;
@@ -495,23 +498,27 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             if (abs(r.p.z - eye.z) > 240)
                 continue;
             auto m = r.model();
+            if (d.stress > 0 && d.wreck < 0)
+                stressTrail(*this, d, t);
             if (d.wreck >= 0) {
                 float u = d.wreck;
                 if (u > 2.65f)
                     continue;
-                m = T({0, -u * (3.4f + 11 * u), u * 9}) * m * Z(u * 1.43f) * X(-u * .76f);
+                float side = d.tear < 0 ? -1.f : 1.f;
+                m = T({1.7f * side * u * u, -u * (3.4f + 11 * u), u * 9}) * m *
+                    Z(-side * u * 1.43f) * X(-u * .76f);
                 if (d.heli()) {
-                    draw(planes[9], m);
-                    if (d.climb) {
-                        auto falling = d;
-                        falling.pose.p = vec3(m[3]);
-                        falling.pose.rot = mat3(m);
-                        drawClimbRails(*this, falling);
-                    }
+                    // The sling has released. Its cargo is already flying
+                    // independently, so the helicopter falls without a load.
                     rotorcraft(m * T({0, 10, 0}), t);
-                } else if (d.finned())
+                } else if (d.finned()) {
+                    // Clip the missing wing at the torn spar, including its
+                    // flap and propeller. Only the detached foil carries feet.
+                    GLint cut = glGetUniformLocation(prog, "sheared");
+                    glUniform1f(cut, side);
                     jet(3 + d.style, m, t, .6f, .2f, 0);
-                else {
+                    glUniform1f(cut, 0);
+                } else {
                     Craft copy = d;
                     copy.pose.p = vec3(m[3]);
                     copy.pose.rot = mat3(m);
@@ -550,6 +557,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
                 trail(d, t);
             }
         }
+        renderSections(*this, g);
         // Keep the pressure wave in world space while the aircraft move through it.
         auto ribbon = [&](vec3 a, vec3 b, float w, float tone) {
             vec3 n = glm::cross(b - a, eye - a);

@@ -1,0 +1,82 @@
+Slipstream movement recordings, version 0.7
+
+All source pages below identify the recordings as CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Boots on metal and running down metal stairs form the heel and toe of
+each footfall. A faster pace adds a run on plate. Small aircraft and
+climbable surfaces add a short metal ring. Hard landings add the low
+frequencies of two heavier strides. Ledge catches layer hand contacts
+on metal with a leather glove clench. The sliding and push-off sounds
+come from backpack, denim and metal recordings.
+
+Source list and HQ preview used for each excerpt
+
+footsteps boots metal 2.wav by alec_mackay
+https://freesound.org/people/alec_mackay/sounds/463666/
+https://cdn.freesound.org/previews/463/463666_6551032-hq.mp3
+
+Running Down Metal Steps.wav by danhelbling
+https://freesound.org/people/danhelbling/sounds/272391/
+https://cdn.freesound.org/previews/272/272391_4783367-hq.mp3
+
+Metal Grate Running by Oilcan03
+https://freesound.org/people/Oilcan03/sounds/786977/
+https://cdn.freesound.org/previews/786/786977_15749354-hq.mp3
+
+Metal Steps by Phil25
+https://freesound.org/people/Phil25/sounds/208101/
+https://cdn.freesound.org/previews/208/208101_2943165-hq.mp3
+
+ladderclimb3.wav by deleted_user_10023915
+https://freesound.org/people/deleted_user_10023915/sounds/478053/
+https://cdn.freesound.org/previews/478/478053_10023915-hq.mp3
+
+Metal Bar Hand Slaps by loganzsound
+https://freesound.org/people/loganzsound/sounds/873429/
+https://cdn.freesound.org/previews/873/873429_16682330-hq.mp3
+
+Leather Gloves Clench Fist by Err0rC0de
+https://freesound.org/people/Err0rC0de/sounds/704770/
+https://cdn.freesound.org/previews/704/704770_6012783-hq.mp3
+
+Plastic_Backpack_Scraping_Rubbing_10 by BlondPanda
+https://freesound.org/people/BlondPanda/sounds/777866/
+https://cdn.freesound.org/previews/777/777866_8927049-hq.mp3
+
+fabric rustling and sliding by breadparticles
+https://freesound.org/people/breadparticles/sounds/575335/
+https://cdn.freesound.org/previews/575/575335_9246516-hq.mp3
+
+Metal Slide 3 by LordForklift
+https://freesound.org/people/LordForklift/sounds/448417/
+https://cdn.freesound.org/previews/448/448417_2294740-hq.mp3
+
+Cut list
+
+Each entry gives a Freesound ID and start-end in milliseconds from
+the listed HQ preview, in mix order. Trimmed, high- and low-pass
+filtered, faded, level matched and peak softened. Boot heels follow
+at 12-15 ms, the second slam layer at 19 ms, and metal slide at 10 ms.
+Output is 32 kHz mono signed 16-bit little-endian PCM.
+
+m_boot1.pcm     463666 [8486-8712] + 272391 [529-687]
+m_boot2.pcm     463666 [7655-7881] + 272391 [724-882]
+m_boot3.pcm     463666 [10323-10549] + 272391 [1163-1321]
+m_boot4.pcm     463666 [40380-40606] + 272391 [1633-1791]
+m_run1.pcm      786977 [1853-2040]
+m_run2.pcm      786977 [2112-2338]
+m_run3.pcm      786977 [3143-3312]
+m_run4.pcm      786977 [3383-3590]
+m_plate1.pcm    208101 [11687-11918]
+m_plate2.pcm    208101 [14900-15125]
+m_plate3.pcm    208101 [16457-16690]
+m_slam.pcm      786977 [4255-4534] + 272391 [302-520]
+m_hold.pcm      478053 [0-136]
+m_bar1.pcm      873429 [462-660]
+m_bar2.pcm      873429 [1019-1235]
+m_glove1.pcm    704770 [475-750]
+m_glove2.pcm    704770 [948-1193]
+m_push.pcm      777866 [24-197]
+m_slide1.pcm    575335 [9540-10150] + 448417 [745-1305]
+m_slide2.pcm    575335 [18490-19080] + 448417 [625-1185]

@@ -14,11 +14,11 @@ work/obj/%.o: src/%.cpp $(wildcard src/*.hpp) src/salvage.inc src/style.inc
 work/banks/samples.inc: tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm)
 	python3 -B tooling/pack.py work/banks
 work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/threats.o work/obj/carrier.o: work/banks/samples.inc
-work/obj/render.o: src/weather.inc assets/press.png assets/rig.bin assets/airframes.bin
+work/obj/render.o: src/fracture_render.inc src/itemgeometry.hpp src/weather.inc assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/room.o: assets/aurelia.xz assets/rookfall.png
 work/obj/runner.o: assets/runner.bin
 work/obj/combat.o: src/raids.inc src/pursuit.inc src/boarding.inc src/crew.inc src/convoy.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc
-work/obj/flight.o: src/panel.inc src/climbing.inc src/airflow.inc
+work/obj/flight.o: src/fracture.inc src/panel.inc src/climbing.inc src/airflow.inc
 work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katana.inc
 work/obj/threats.o: src/heavymodels.inc
 work/obj/terminal.o: src/rookpanel.inc
@@ -43,6 +43,13 @@ work/telemetry: tests/telemetry.cpp src/telemetry.cpp $(wildcard src/*.hpp)
 work/dialogue: tests/dialogue.cpp src/dialogue.hpp src/dialogue_mix.hpp src/dialogue_pcm.hpp
 	@mkdir -p work
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< -o $@
+work/obj/sound.o: src/steps_audio.inc src/air_audio.inc src/weapon_audio.inc src/stress_audio.inc
+work/audition: tests/audition.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o work/obj/music.o work/obj/packed.o work/obj/sound.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
+work/fracture: tests/fracture.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
+work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp work/obj/sound.o work/obj/music.o work/obj/packed.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< work/obj/music.o work/obj/packed.o $(LDLIBS) -o $@
 work/sfx: tests/audio.cpp work/obj/sound.o work/obj/music.o work/obj/packed.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/audio.cpp work/obj/music.o work/obj/packed.o $(LDLIBS) -o $@
 work/score: tests/score.cpp work/obj/music.o work/obj/packed.o
@@ -64,7 +71,11 @@ work/rooms: tests/rooms.cpp $(filter-out work/obj/main.o,$(OBJECTS))
 	@test -n "$(TEST_ROOM_URL)"
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) '-DSLIPSTREAM_ROOM_URL="$(TEST_ROOM_URL)"' $^ $(LDLIBS) -o $@
 .PHONY: test
-test: outputs/Slipstream work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey
+test: outputs/Slipstream work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey
+	work/fracture
+	work/air_audio
+	work/hull_audio
+	work/movement_audio
 	work/journey
 	work/supplies
 	work/traversal

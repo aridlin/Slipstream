@@ -101,6 +101,11 @@ void Game::shiftOrigin() {
         if (ride >= 0 && &e == &foes[ride])
             e.entry.z += dz;
     }
+    for (auto &s : sections)
+        if (s.live()) {
+            s.pose.p.z += dz;
+            s.old.p.z += dz;
+        }
     for (auto &b : sparks)
         b.p.z += dz;
     for (auto &b : parts)
@@ -148,6 +153,9 @@ void Game::convoyTick() {
         cut = min(cut, rideGoal);
     if (cut >= 4) {
         fleet.erase(fleet.begin(), fleet.begin() + cut);
+        for (auto &s : sections)
+            if (s.live())
+                s.owner = max(-1, s.owner - cut);
         c.passed += cut;
         last -= cut;
         trigger -= cut;

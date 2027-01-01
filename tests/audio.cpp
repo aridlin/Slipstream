@@ -24,9 +24,9 @@ struct AudioTest {
                 m.fire(g);
                 assert(m.actions[0].count && !m.actions[1].count);
                 if (kind == Shotgun) {
-                    const float contacts[] = {0, 0, .09f, .191f, .206f, .493f, .608f, .688f};
+                    const float contacts[] = {0, 0, .09f, .195f, .212f, .508f, .755f, .82f};
                     assert(m.actions[0].count == int(std::size(contacts)));
-                    assert(m.duck > 0 && m.actions[0].cuts[0].sample.clip == &moss);
+                    assert(m.duck > 0 && m.actions[0].cuts[0].sample.clip == &w_bore);
                     assert(m.actions[0].cuts[7].sample.clip == &breech);
                     for (int i = 0; i < m.actions[0].count; ++i)
                         assert(abs(m.actions[0].cuts[i].sample.delay - duration * contacts[i] * rate) <= 1.f);
@@ -50,6 +50,10 @@ struct AudioTest {
                             kind, duration, peak, sqrt(3 * left / frames));
                 assert(peak > .08f && peak < .91f && left > 1.5 * right && left > .01);
                 assert(!m.actions[0].count);
+                m.fire(g);
+                const double stride = m.actions[0].cuts[0].sample.stride;
+                m.fire(g);
+                assert(m.actions[0].cuts[0].sample.stride != stride);
             }
         }
         // An older left flash must not be replayed by an alternate shot.
@@ -88,6 +92,97 @@ struct AudioTest {
         for (float v : both)
             assert(v == 0);
         assert(!m.head);
+        weaponLoops();
+    }
+
+    static void weaponLoops() {
+        Game g;
+        g.p = {};
+        g.yaw = 0;
+        Sound::Mixer m;
+        m.master = .83f;
+        m.enabled = m.inGame = true;
+
+        // Render over a complete belt loop. Heat spins the motor down
+        // independently after releasing the trigger.
+        std::vector<float> out(2 * rate * 3);
+        float peak = 0;
+        double late = 0;
+        for (int j = 0; j < 180; ++j) {
+            g.spinning = j < 130;
+            g.rotorHeat = clamp(min(j / 6.f, (145 - j) / 15.f), 0.f, 1.f);
+            m.ordnance.track(g);
+            if (g.spinning && (j == 0 || j * 18 / 60 != (j - 1) * 18 / 60)) {
+                g.rotaryClock += 8;
+                g.shotFX = .071f;
+                m.volley(g);
+            }
+            if (j == 130)
+                assert(m.ordnance.motor.target > 0 && !m.ordnance.belt.target);
+            m.render(out.data() + 1600 * j, 800);
+            for (int i = 1600 * j; i < 1600 * (j + 1); ++i) {
+                float v = out[i];
+                assert(std::isfinite(v));
+                peak = max(peak, abs(v));
+                if (j >= 105 && j < 130)
+                    late += v * v;
+                if (j >= 175)
+                    assert(abs(v) < .0001f);
+            }
+        }
+        std::printf("Minigun sustained RMS %.4f, peak %.3f\n", sqrt(late / 40000), peak);
+        assert(peak > .2f && peak < .95f && late > 12);
+
+        // Snag a target to the right, bring it nearer and drop the line.
+        g.harpoonTarget = 0;
+        g.foes[0].hp = 1;
+        g.foes[0].pos = {30, 0, 0};
+        g.harpoonFX = Game::harpoonTime;
+        g.harpoonRight = true;
+        m.ordnance.track(g);
+        auto &cable = m.ordnance.cable;
+        assert(cable.target > .15f && cable.side > 0);
+        const float initial = cable.speed;
+        g.foes[0].pos = {10, 0, 0};
+        m.ordnance.track(g);
+        assert(cable.speed > initial);
+        g.releaseHarpoon();
+        m.ordnance.track(g);
+        assert(!cable.target);
+
+        // A far trail loses level. The foreground blast reaches us first,
+        // ignoring older sparks and same-frame flecks near the listener.
+        g.rocket.active = true;
+        g.rocket.pos = {-4, 0, 0};
+        m.ordnance.track(g);
+        auto &trail = m.ordnance.trail;
+        assert(trail.target > .3f && trail.side < 0);
+        g.rocket.pos = {-80, 0, 0};
+        m.ordnance.track(g);
+        assert(trail.target < .15f);
+        g.rocket.active = false;
+        m.ordnance.track(g);
+        assert(!trail.target);
+        g.sparks[0] = {{-51, 0, 0}, 0, 2};
+        g.sparks[1] = {{-2, 0, 0}, .1f, 2};
+        g.sparks[2] = {{-1, 0, 0}, 0, .8f};
+        g.sparks[3] = {{20, 0, 0}, 0, 1.65f};
+        m.detonate(g);
+        m.render(out.data(), rate / 4);
+        double l = 0, r = 0;
+        for (int i = 0; i < rate / 4; ++i) {
+            if (i < rate / 20)
+                assert(abs(out[2*i]) + abs(out[2*i+1]) < .0001f);
+            l += out[2*i] * out[2*i];
+            r += out[2*i+1] * out[2*i+1];
+        }
+        assert(r > 2 * l && r > .1);
+
+        m.pulse();
+        m.effectTarget = m.effectLevel = 0;
+        m.render(out.data(), rate / 2);
+        for (int i = 0; i < rate; ++i)
+            assert(out[i] == 0);
     }
 
     static void impacts() {

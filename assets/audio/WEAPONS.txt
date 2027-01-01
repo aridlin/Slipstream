@@ -1,0 +1,96 @@
+Slipstream — weapon and ordnance recordings
+
+The Freesound page of every recording below lists Creative Commons 0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source audio comes from the authors’ public HQ previews. All audio is
+trimmed, filtered, faded and peak-matched at 32 kHz, mono signed 16-bit
+little-endian PCM. Times are milliseconds in the original HQ previews.
+
+Shotgun
+w_bore      saiga 130–904 with low-passed deep 0–380 at +10 ms
+w_report    shell 1852–2030
+w_action    rack 4230–4513
+w_case      eject 10337–10448
+w_load      ammo 13457–13689
+w_latch     release 492–634
+
+Minigun
+w_gatling   gatling 3390–5040, 217 ms crossfade
+w_drive     spin 16112–17042, 201 ms crossfade
+w_round0–2  hmg 1709–1793, 1816–1912, 1925–2020
+
+Launcher and impact
+w_launch    pop 9–368
+w_trail     ignite 132–1712
+w_blast     blast 34–1650
+w_roll      deep 0–1950, low-passed
+
+Coils, cable and hardware
+w_coil      coil 1920–2203
+w_emp       tesla 657–1180 with reversed, filtered ignite 290–940 at +69 ms
+w_ratchet   ratchet 8–290
+w_winch     chain 3780–4930, 120 ms crossfade
+w_haul      winch 332–922
+w_metal     clang 0–190
+w_impact    aluhit 12743–12926
+
+aluhit — FX_ALUMINUM_PLATE_SMALL_HITS.wav by Olichite
+https://freesound.org/people/Olichite/sounds/238897/
+
+ammo — Load Shotgun.wav by shelbyshark
+https://freesound.org/people/shelbyshark/sounds/513348/
+
+blast — Firework Explosion by LukaCafuka
+https://freesound.org/people/LukaCafuka/sounds/750683/
+
+chain — chain being pulled on ratchet pulley by pnwheeler
+https://freesound.org/people/pnwheeler/sounds/832096/
+
+clang — Metal Plate Hit 1 by loganzsound
+https://freesound.org/people/loganzsound/sounds/784152/
+
+coil — highvoltagearc.wav by Sclolex
+https://freesound.org/people/Sclolex/sounds/210878/
+
+deep — Large explosion by SamsterBirdies
+https://freesound.org/people/SamsterBirdies/sounds/592000/
+
+eject — Shotgun shell ejection.aif by JohnDelayniKIng
+https://freesound.org/people/JohnDelayniKIng/sounds/147261/
+
+gatling — minigun_ver1.wav by rob762x51
+https://freesound.org/people/rob762x51/sounds/85246/
+
+hmg — Machine gun firing by barryshamir
+https://freesound.org/people/barryshamir/sounds/834242/
+
+ignite — Rocket Launch by qubodup
+https://freesound.org/people/qubodup/sounds/840511/
+
+pop — Grenade Launcher by LeMudCrab
+https://freesound.org/people/LeMudCrab/sounds/163458/
+
+rack — Pump Action Shotgun by awrmacd
+https://freesound.org/people/awrmacd/sounds/387190/
+
+ratchet — Ratchet Wrench Fast Multiple by Rudmer_Rotteveel
+https://freesound.org/people/Rudmer_Rotteveel/sounds/591529/
+
+release — Cocking a grenade laucher by barryshamir
+https://freesound.org/people/barryshamir/sounds/834246/
+
+saiga — Saiga 12k Gunshot(12ga).mp3 by Kobrakon47
+https://freesound.org/people/Kobrakon47/sounds/569309/
+
+shell — 12gauge gunside.mp3 by cedarstudios
+https://freesound.org/people/cedarstudios/sounds/148836/
+
+spin — Electric drill by Throndronis
+https://freesound.org/people/Throndronis/sounds/799512/
+
+tesla — high-voltage-discharge-1.wav by follytowers
+https://freesound.org/people/follytowers/sounds/415960/
+
+winch — ratchet pulley winch pull metal plastic junk slide rattle.flac by kyles
+https://freesound.org/people/kyles/sounds/454148/

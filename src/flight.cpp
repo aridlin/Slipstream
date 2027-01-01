@@ -27,6 +27,12 @@ Pose Craft::at(float t) const {
     m.turn = clamp(side * freq * freq * freq * q * .023f, -.2f, .2f);
     m.flap = .065f + .16f * max(0.f, cosf(b)) + .065f * abs(s);
     m.throttle = clamp(.51f + .22f * cosf(b) - .18f * cosf(c), .05f, .98f);
+    if (stress > 0) {
+        const float damage = ease(stress);
+        m.roll -= .19f * tear * damage;
+        m.pitch -= .048f * damage;
+        m.throttle *= 1.f - .88f * damage;
+    }
     m.rot = mat3(Y(m.yaw) * X(m.pitch) * Z(m.roll));
     return m;
 }
@@ -136,6 +142,8 @@ void Game::retry() {
     attempt = n;
     for (auto &d : fleet) {
         d.wreck = -1;
+        d.stress = d.stressRate = 0;
+        d.tear = 0;
         d.old = d.pose = d.at(0);
     }
     p = fleet[0].pose.world({0, 0, 4.85f});
@@ -452,7 +460,10 @@ float roof(int heli, float x, float z) {
             hi = max(hi, c.parts[k].hi);
     return hi;
 }
+#include "fracture.inc"
+
 void Game::land(int id, float y) {
+    section = -1;
     fallGrace = recoveryFX = 0;
     if (floor < 0) {
         kicked = false;
@@ -682,6 +693,8 @@ void Game::attach(int id, vec3 a, vec3 b, vec3 edge) {
 void Game::contacts(vec3 from, Input input, const Hold *shown) {
     // Sweep the feet, shoulders and reach ahead in deck space.
     int oldFloor = floor;
+    int oldSection = floor >= 0 ? section : -1;
+    section = -1;
     const float margin = grabHands(input) ? rules.reach(holdRadius()) : bodyRadius;
     floor = -1;
     vec3 horizontal = {p.x - from.x, 0, p.z - from.z + cruise * timestep};
@@ -875,6 +888,7 @@ void Game::contacts(vec3 from, Input input, const Hold *shown) {
             return;
         }
     }
+    sectionContact(from, oldSection);
 }
 
 // Follow the centre of mass at the physics rate, independent of render FPS.
@@ -946,9 +960,7 @@ void Game::moveRunner(Input i) {
         peerPos += wind * dt;
     for (Craft &d : fleet)
         d.update(time);
-    for (auto &d : fleet)
-        if (d.wreck >= 0)
-            d.wreck += dt;
+    advanceSections();
     slideCooldown = max(0.f, slideCooldown - dt);
     slideTime = (floor >= 0 && i.dive) ? max(0.f, slideTime - dt) : 0.f;
     if (!i.dive)
@@ -1042,7 +1054,7 @@ void Game::moveRunner(Input i) {
     }
     if (floor >= 0) {
         auto &d = fleet[floor];
-        vec3 adv = d.pose.world(d.old.local(p)) - p;
+        vec3 adv = deckMotion(floor, p, false);
         p += adv;
         carry = adv / dt - wind;
         hang = rules.coyoteMs / 1000.f;
@@ -1084,7 +1096,8 @@ void Game::moveRunner(Input i) {
         velocity.y = 10.4f + spring * .7f + carry.y;
         flags |= Leap;
         takeoffFX = .24f;
-        if (floor >= 0 && (fleet[floor].style == 4 || fleet[floor].style == 6)) {
+        if (grounded && (section >= 0 ? sections[section].kind == Section::Wing
+                                      : fleet[floor].style == 4 || fleet[floor].style == 6)) {
             velocity.y += 1.55f;
             padFX = .60f;
             springs++;
@@ -1195,7 +1208,7 @@ void Game::moveRunner(Input i) {
     if (floor >= 0) {
         if (!sliding())
             gait += speed * dt;
-        if (fleet[floor].style == 3 && !boostUsed && speed > 14 && fleet[floor].pose.local(p).z < .1f) {
+        if (section < 0 && fleet[floor].style == 3 && !boostUsed && speed > 14 && fleet[floor].pose.local(p).z < .1f) {
             boostUsed = true;
             extra = true;
             flags |= Boost;
@@ -1237,6 +1250,8 @@ float Game::localDeckY() const {
 }
 
 void Game::checkFall() {
+    if (floor < 0)
+        section = -1;
     if (dead || won)
         return;
     // Flying past the nose is recoverable. Only a drop below the formation
@@ -1245,6 +1260,15 @@ void Game::checkFall() {
     if (floor >= 0 || mantle >= 0 || ride >= 0 || depth <= 10.f) {
         fallGrace = 0;
         return;
+    }
+    // A low crate can be over ten metres below the nearest surviving
+    // deck. Preserve the remaining window only while directly above it.
+    for (const Section &s : sections) {
+        if (!s.landable())
+            continue;
+        vec3 foot = s.pose.local(p);
+        if (foot.y >= 0 && foot.y < 6.f && s.contains(foot))
+            return;
     }
     // Suspend, never refresh, the remaining simulation-time window during
     // a committed double tap or a climb back out of the drop.

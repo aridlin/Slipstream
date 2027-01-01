@@ -1,5 +1,11 @@
 Slipstream audio recordings
 
+For the 0.7 mixes, MOVEMENT.txt covers running, sliding, gloves and landing,
+AIR.txt covers engines and slipstreams, WEAPONS.txt covers the arsenal and
+STRUCTURE.txt covers failing airframes and falling sections. Each lists
+the source recording, rights and edits. The legacy recordings below include
+older banks, retained layers and other game cues.
+
 Each Freesound source page identifies its recording as Creative Commons 0.
 CC0 1.0 Universal    https://creativecommons.org/publicdomain/zero/1.0/
 

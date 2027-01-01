@@ -1,0 +1,53 @@
+Aircraft and airflow recordings for Slipstream 0.7
+
+All five Freesound pages below identified their recordings as CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+The URLs and SHA-256 digests identify the actual previews used. Times are
+seconds from the start of the corresponding decoded HQ preview.
+
+FunWithSound, Car Strong Wind Noise.mp3
+https://freesound.org/people/FunWithSound/sounds/439242/
+https://cdn.freesound.org/previews/439/439242_6456158-hq.mp3
+b98ea7b76187583fd5ebcb3322ed0531de770175209202ca038d37fd71edf734
+a_buffet.pcm   14.15 to 21.92, splice 0.76, 105–6200 Hz, −20.5 dBFS
+               Cut 430 Hz by 4 dB at Q 0.65. Speed, dive and storm air.
+
+bruno.auzet, paragliding wing
+https://freesound.org/people/bruno.auzet/sounds/836086/
+https://cdn.freesound.org/previews/836/836086_11519060-hq.mp3
+fa0ebde4dcb1ead058be069a946257b6aec0525bb4e4ebea3a3d08a6e9fdcfc2
+a_fabric.pcm   75.09 to 80.39, splice 0.31, 220–6000 Hz, −20 dBFS
+               Wingsuit, fighter wake and draft.
+
+studioste, Fighter Jet flying overhead
+https://freesound.org/people/studioste/sounds/818693/
+https://cdn.freesound.org/previews/818/818693_4578124-hq.mp3
+7e1cb722d2a5c70a0ce7b232b35f1f269ee81ff8e685f16fd44e947c2096dafe
+a_plume.pcm    41.75 to 47.51, splice 0.49, 59–5800 Hz, −19 dBFS
+               Cut 95 Hz by 3 dB at Q 0.8. Fighters, jets and exhaust.
+
+joly1, eurocopter b2.wav
+https://freesound.org/people/joly1/sounds/81454/
+https://cdn.freesound.org/previews/81/81454_466559-hq.mp3
+4158e9591764db085e68c71f68499717a6f66553d7c13fdf49530eafe460c334
+a_turbine.pcm  33.61 to 38.67, splice 0.43, 235–5900 Hz, −19 dBFS
+               Small aircraft and gunship turbine.
+a_blade.pcm    72.45 to 79.80, splice 0.46, 65–4700 Hz, −18.5 dBFS
+               Helicopter and gunship blades.
+
+surrey_film, Chinook rotor slap in high wind.aif
+https://freesound.org/people/surrey_film/sounds/84472/
+https://cdn.freesound.org/previews/84/84472_1328296-hq.mp3
+9207fc396a459510abb04f7edde9c8252aa0f229c8957d92dd1716a5b38bd5bb
+a_wash.pcm     7.29 to 8.925, splice 0.275, 48–2400 Hz, −18.5 dBFS
+               Rotor wash.
+
+Processing
+
+Apply FFmpeg highpass and lowpass at the listed frequencies, then the
+specified EQ. Downmix to mono at 32000 Hz and trim to the source interval.
+Overlap the tail with the head for the listed splice duration, using a
+cosine fade out and sine fade in from 0 to pi/2. Remove the overlapped head.
+Apply uniform gain to reach the listed RMS target or 76% peak, whichever
+gives less gain. Store signed 16-bit little-endian PCM. All playback layers
+use recorded audio.

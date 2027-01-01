@@ -13,7 +13,7 @@ void Game::raceDraft() {
         velocity += peerDir * (11.f * draft * timestep);
 }
 bool Game::pilotSeat() const {
-    if (!linked || !team.capable || floor < 0 || !fleet[floor].finned() || atBox)
+    if (!linked || !team.capable || floor < 0 || section >= 0 || !fleet[floor].finned() || atBox)
         return false;
     vec3 local = fleet[floor].pose.local(p);
     return abs(local.x) < 2.45f && local.z < -2.8f && local.z > -9.4f;

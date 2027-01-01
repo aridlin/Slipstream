@@ -21,7 +21,7 @@ struct Rewind {
         if (g.floor < 0 || g.dead || g.mantle >= 0 || g.ride >= 0 || !g.run.hearts)
             return false;
         const auto &d = g.fleet[g.floor];
-        if (d.wreck >= 0 || g.dashLeft > 0 || g.bounce > .06f)
+        if (d.wreck >= 0 || d.stress > 0 || g.dashLeft > 0 || g.bounce > .06f)
             return false;
         for (auto &e : g.foes)
             if (e.hp && e.locked && e.deck == g.floor && e.remaining() < .45f)

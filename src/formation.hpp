@@ -143,6 +143,9 @@ inline void arrange(Game &g, int stage) {
         high.base.y += 5.46f;
         high.style = -1;
         high.climb = 2;
+        // The tenth flight sheds the elevated load. The low lane and the
+        // merge keep their normal spacing, motion and mission placement.
+        high.breakaway = stage == 10 && i == 5;
         ships.insert(ships.begin() + i, high);
     }
     // Refresh spawn, finish distance and panel placement after every insertion.
