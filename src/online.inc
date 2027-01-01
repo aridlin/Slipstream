@@ -147,6 +147,7 @@ void receiveRoom(const flightroom::Frame &f) {
         world.opening = world.ending = -1;
         v.state = R::Countdown;
     }
+    m.peerSuit = f.peerSuit;
     m.peerAge = .001f * f.peerAgeMs;
     const int me = v.seat;
     v.score[0] = f.scores[0]; v.score[1] = f.scores[1];
@@ -288,6 +289,10 @@ void pollRoom(float delta) {
         wire << "S1 P " << v.code << ' ' << m.token << ' ' << ++m.seq << ' ' << max(1, m.round)
              << ' ' << m.sent << ' ' << (m.round ? game.run.scrap + m.reserved : 0)
              << ' ' << m.received << ' ' << (m.phase == 'G' ? flightroom::pose(game) : "-");
+        // Keep the entire earlier packet intact when talking to a relay
+        // without the suit extension. The appearance has no gameplay role.
+        if (m.peerSuit >= 0 && world.suitDesign != 0 && m.phase == 'G')
+            wire << ' ' << world.suitDesign;
         if (m.phase == 'G' && game.team.sent > m.posted) {
             m.posted = game.team.sent;
             m.firstPost = m.seq;

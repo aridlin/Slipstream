@@ -60,6 +60,30 @@ struct Settings {
         -3,      SDLK_e,    -1,     SDLK_f, SDLK_q,     SDLK_LEFT,   SDLK_RIGHT,
         SDLK_UP, SDLK_DOWN, SDLK_v, SDLK_r, SDLK_p,     SDLK_TAB,    SDLK_c,
         SDLK_1,  SDLK_2};
+    // Stable values independent of SDL's changing list of extra inputs.
+    struct Controller {
+        enum Button { A, B, X, Y, LB, RB, LT, RT, LS, RS, Up, Down, Left, Right, Slots, Start=Slots, View, Unknown };
+        static constexpr const char *names[]{"A","B","X","Y","LB","RB","LT","RT","LS","RS","UP","DOWN","LEFT","RIGHT","START","VIEW","-"};
+        static constexpr Bind actions[]{Jump,Dive,Board,Pulse,Dash,Rocket,Grab,Fire,TimeSlip,Camera,Contracts,Restart,Swap,RightGun};
+        std::array<Button,Slots> key{A,B,X,Y,LB,RB,LT,RT,LS,RS,Up,Down,Left,Right};
+        int dead = 16, speed = 100;
+        bool invert = false;
+        Button button(Bind bind) const {
+            for (int j=0; j<Slots; ++j) if (actions[j]==bind) return key[j];
+            return bind==Pause ? Start : Unknown;
+        }
+        int action(Button b) const {
+            for (int j=0; j<Slots; ++j) if (key[j]==b) return actions[j];
+            return -1;
+        }
+        const char *label(Bind bind) const {
+            if (bind<=Settings::Right) return "L";
+            if (bind>=LookLeft && bind<=LookDown) return "R";
+            return names[button(bind)];
+        }
+        void write(std::ostream &) const;
+        void read(std::istream &);
+    } controller;
     Map keys = defaults;
     int capture = -1, conflict = -1;
     bool reserved = false, resetting = false;

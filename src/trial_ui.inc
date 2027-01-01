@@ -57,7 +57,7 @@ void HUD::trialMenu(const Game &g,const Theme &p) {
         } else if(!v.result) tab(Play,0,368,608,55,"RESUME",23,true);
         if(reel.available) tab(ReelOpen,0,435,608,53,"REPLAY",21);
         tab(TrialBack,0,501,220,59,"SETUP",21);
-        tab(TrialLaunch,230,501,378,59,pad.enabled?"RETRY":"RETRY   [R]",24,true);
+        tab(TrialLaunch,230,501,378,59,pad.enabled?"RETRY":controller.active?"RETRY   [X]":"RETRY   [R]",24,true);
         return;
     }
     const char *names[]{"FLIGHT","SEED","ROUTE","DIFFICULTY","PRIMARY","RIG"};
@@ -95,7 +95,7 @@ void HUD::trialMenu(const Game &g,const Theme &p) {
         tab(TrialRead,205,533,198,53,"PASTE CODE",18);
         tab(TrialMine,413,533,195,53,"LAST RACE",18);
     }
-    center(x+304,y+627,v.message.empty()?(pad.enabled?"TAP TO CHANGE":"ARROWS  CHANGE    V  PASTE    ENTER  RACE"):v.message,17,light);
+    center(x+304,y+627,v.message.empty()?(pad.enabled?"TAP TO CHANGE":controller.active?"D-PAD  CHANGE    X  WATCH    Y  LAST    START  RACE":"ARROWS  CHANGE    V  PASTE    ENTER  RACE"):v.message,17,light);
     tab(TrialBack,0,660,187,63,v.checking?"CANCEL":"BACK",21);
     if(!v.checking) tab(TrialLaunch,197,660,411,63,v.rivalTicks?"RACE GHOST  >":"SET A TIME  >",24,true);
 }

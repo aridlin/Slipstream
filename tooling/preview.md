@@ -2,6 +2,31 @@
 
 Extract the archive on a secondary drive and run **Run-Slipstream.sh**. It starts offline, uses the separate 0.9 test profile and leaves the regular installation alone. There are no automatic updates. To go back, close the preview and open your regular game.
 
+## Flight suits
+
+Press **I** on the title screen, tap **Suits** or click the right stick. Courier unlocks after Flight 5, Static after Flight 15 and Afterimage after Flight 30. Earlier campaign progress counts. Use left and right to choose, up and down to rotate, and **Tab** or **X** on a controller to spread the wings. **Enter** or **A** equips the design. **Esc** or **B** returns to the title.
+
+Your selection changes the gloves, suit, pack and wings. It also shows up on your partner's screen in a LAN game using this preview. It has no effect on movement, damage or records.
+
+## Controller
+
+Use an SDL-compatible controller. Button names follow the Xbox layout. Press **View** at the title or in solo pause to adjust the stick dead zone, look speed and vertical inversion or to exchange two button assignments.
+
+| Input | In flight |
+| --- | --- |
+| Left and right sticks | Move and look |
+| A / B | Jump and hold to glide / dive |
+| X / Y | Interact or board / EMP |
+| LB / RB | Dash / RPG |
+| LT / RT | Right hand, initially grip / left hand, initially fire |
+| Left stick click / right stick click | Hold Time Slip / change camera or revive a teammate |
+| D-pad up / down | Contracts / hold to restart |
+| D-pad left / right | Stow or draw the left or right weapon |
+| View + left / right in co-op | Throw a gun / pass scrap |
+| Start | Pause or resume |
+
+Hold the left stick click and press D-pad up to take an intentional rewind. Use the D-pad or left stick to navigate, **A** to select or hold a control and **B** to go back. At the title, **X** opens Ghost Race, **Y** opens Custom Endless and the left stick click opens Settings. In solo pause, **X** opens replay. In replay, use **A** to play or pause, **Y** to change camera, **X** to add a camera key, **LB** for speed, **View** for the HUD and **RB** to save a clip.
+
 ## Try a gunship
 
 - **Pilot.sh** starts inside the cabin. Hold the left mouse button on the pilot. When the pilot drops, hold **E** to take the controls. Keep the gun mounted. Your partner covers the first drone. The second drone predicts your course. Wait for **BANK TO EVADE** and turn hard with **A** or **D**. Look up to climb. Press **Space** to jump back onto the convoy.
@@ -27,7 +52,7 @@ Each of the 30 numbered files in Races contains a complete flight made with auto
 
 ## Tune the mix
 
-Press F1 and select Audio. Try Night Mix and lower Wind + Engines to 60% for a quieter session. Radio Focus makes room for the character sounds. The radio remains stylized with written dialogue on screen.
+Press F1 and select Audio. Try Night Mix and lower Wind + Engines to 60% for a quieter session. Radio Focus makes room for the character sounds. The radio uses short voice sounds with the full line printed on screen. After rewinding, try jumping off your echo or hitting it with an EMP to hear different replies. Incoming threats take priority. Peaceful and clean recording keep the channel quiet.
 
 ## Record a vertical flight
 

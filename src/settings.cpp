@@ -300,6 +300,25 @@ void Settings::adjustRule(int direction) {
     editingCustom = true;
 }
 
+void Settings::Controller::write(std::ostream &out) const {
+    out << "PAD1 " << dead << ' ' << speed << ' ' << invert;
+    for (auto k:key) out << ' ' << int(k);
+    out << '\n';
+}
+void Settings::Controller::read(std::istream &in) {
+    Controller draft;
+    std::string tag;
+    if (!(in >> tag >> draft.dead >> draft.speed >> draft.invert) || tag!="PAD1" ||
+        draft.dead<5 || draft.dead>40 || draft.speed<30 || draft.speed>200) return;
+    std::array<bool,Slots> seen{};
+    for (auto &k:draft.key) {
+        int n;
+        if (!(in >> n) || n<0 || n>=Slots || seen[n]) return;
+        seen[n] = true;
+        k = Button(n);
+    }
+    *this = draft;
+}
 void Settings::write(std::ostream &out) const {
     out << "OPTIONS " << percent(sensitivity) << ' ' << percent(master) << ' ' << percent(music) << ' '
         << percent(effects) << ' ' << fullscreen << ' ' << muted << ' ' << musicOff << "\nKEYS";
@@ -320,8 +339,10 @@ void Settings::write(std::ostream &out) const {
     endless.write(out);
     out << "\nMIX1 " << percent(mix.radio) << ' ' << percent(mix.air) << ' ' << mix.night << ' ' << mix.focus;
     out << '\n';
+    controller.write(out);
 }
 void Settings::read(std::istream &in) {
+    controller = {};
     mix = {};
     endless = {};
     verticalFov = defaultFov;
@@ -451,6 +472,7 @@ void Settings::read(std::istream &in) {
                     if (in >> token >> voice >> air >> night >> focus && token=="MIX1" &&
                         voice>=0 && voice<=100 && air>=0 && air<=100)
                         mix={voice/100.f,air/100.f,night,focus};
+                    if (in.peek() != std::char_traits<char>::eof()) controller.read(in);
                 }
             }
         }

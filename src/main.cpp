@@ -7,6 +7,7 @@
 #include "siegetest.inc"
 #include <png.h>
 #include "ui.hpp"
+#include "gamepad.hpp"
 #include "online.hpp"
 #include "room_http.hpp"
 #include <SDL.h>
@@ -259,20 +260,24 @@ struct App {
                 scorePath = prefs + "times-30.txt";
                 logPath = prefs + "beacon-v1.txt";
                 themePath = prefs + "theme.txt";
+                suitFile = prefs + "suit-v1.txt";
 #ifdef __EMSCRIPTEN__
                 browserRestore(scorePath.c_str());
                 browserRestore(logPath.c_str());
                 browserRestore(themePath.c_str());
+                browserRestore(suitFile.c_str());
                 browserRestore((prefs + "bko-v1.save").c_str());
 #endif
                 loadTheme();
                 readProfile();
                 loadCheckpoint();
+                readSuit();
             } else {
                 hud.saveFailed = true;
                 std::cerr << "Profile folder unavailable: " << SDL_GetError() << "\n";
             }
         }
+        if (!check) startPad();
         begin(seed, diff);
     }
     void updateLoadout(Run &run) const {
@@ -309,6 +314,7 @@ struct App {
         if (mode == Mode::Shop)
             game.run.restock();
     }
+#include "wardrobe.inc"
 #include "settings.inc"
 #include "online.inc"
 #include "distance.inc"
@@ -327,6 +333,7 @@ struct App {
 #include "console.inc"
 #include "crewtest.inc"
 #include "touch.inc"
+#include "gamepad.inc"
 #include "crossingtest.inc"
 #include "journeytest.inc"
 #include "portraittest.inc"
@@ -345,7 +352,7 @@ struct App {
             input = {};
             if (!testing) {
                 SDL_SetRelativeMouseMode(SDL_FALSE);
-                SDL_ShowCursor(SDL_ENABLE);
+                SDL_ShowCursor(hud.controller.active ? SDL_DISABLE : SDL_ENABLE);
             }
         } else
             input.board = true;
@@ -380,11 +387,15 @@ struct App {
         game.attempt = attempt;
     }
     void setMode(Mode m) {
+        if (m == Mode::Menu || (m == Mode::Running && !game.started))
+            hud.flightRadio.clearFlight();
         if (hud.reel.open) reviewAction(ReelClose);
         if (m == Mode::Menu || hud.room.active() || (m == Mode::Running && !game.started))
             review.clear(hud.reel);
-        if (m == Mode::Menu)
+        if (m == Mode::Menu) {
             hud.cleanFlight = false;
+            hud.wardrobe.award = 0;
+        }
         cancelReset();
         input = {};
         hud.pad.clear();
@@ -403,7 +414,7 @@ struct App {
         game.shop = m == Mode::Shop || m == Mode::Supplies || m == Mode::Finish;
         if (!testing) {
             SDL_SetRelativeMouseMode(m == Mode::Running && !hud.pad.enabled ? SDL_TRUE : SDL_FALSE);
-            SDL_ShowCursor(m == Mode::Running ? SDL_DISABLE : SDL_ENABLE);
+            SDL_ShowCursor(m == Mode::Running || hud.controller.active ? SDL_DISABLE : SDL_ENABLE);
             SDL_GetRelativeMouseState(nullptr, nullptr);
         }
     }
@@ -411,6 +422,10 @@ struct App {
         auto &run = game.run;
         run.deliver(game.elapsed, game.goal(), game.perfects);
         telemetry.delivered(game);
+        hud.wardrobe.award = 0;
+        for (int i = 1; i < Wardrobe::count; ++i)
+            if (log.bestStage < Wardrobe::patterns[i].flight && run.stage == Wardrobe::patterns[i].flight)
+                hud.wardrobe.award = i;
         log = run.book;
         // The small progress mirror must never get ahead of the authoritative save.
         bookDirty = !logPath.empty();
@@ -507,6 +522,7 @@ struct App {
             setMode(Mode::Paused);
     }
     void act(int id) {
+        if (hud.wardrobe.open || id == SuitOpen) { suitAction(id); return; }
         if (hud.reel.open || id == ReelOpen) { reviewAction(id); return; }
         if (hud.trial.open || hud.trial.active || id == TrialOpen) {
             trialAction(id);
@@ -861,6 +877,7 @@ struct App {
 #endif
     }
     void keydown(SDL_Keycode k) {
+        if (hud.wardrobe.open) { suitKey(k); return; }
         if (hud.reel.open) {reviewKey(k);return;}
         if (k == SDLK_F8 && reviewAllowed()) {reviewAction(ReelOpen);return;}
         if (hud.stunt.active()) {
@@ -918,6 +935,10 @@ struct App {
         if (mode == Mode::Paused && !hud.room.active() &&
             (k == SDLK_h || (game.rules.peaceful && (k == SDLK_1 || k == SDLK_2)))) {
             act(k == SDLK_1 ? BuyAirburst : k == SDLK_2 ? BuyMinigun : ToggleFlightHUD);
+            return;
+        }
+        if (mode == Mode::Menu && k == SDLK_i) {
+            act(SuitOpen);
             return;
         }
         if (mode == Mode::Menu && k == SDLK_g) {
@@ -1008,6 +1029,7 @@ struct App {
     void events() {
         SDL_Event e;
         while (running && SDL_PollEvent(&e)) {
+            if (padEvent(e)) continue;
             if (e.type == SDL_AUDIODEVICEADDED || e.type == SDL_AUDIODEVICEREMOVED) {
                 sound.deviceEvent(e.adevice);
                 continue;
@@ -1135,6 +1157,7 @@ struct App {
         rewind.play(game);
         if (hud.room.active()) game.step(input);
         else review.record(game,input,hud.reel);
+        hud.flightRadio.observe(game);
         if (game.convoy.active)
             distanceRun.tick(game, testing || hud.console.practice);
         else if (!hud.room.active() && !hud.trial.active)
@@ -1194,6 +1217,7 @@ struct App {
             finish();
     }
     void advance(float delta) {
+        padTick(delta);
         if (hud.reel.open) {
             if (hud.reel.exporting) return;
             if (!testing) review.move(hud.reel,delta);
@@ -1205,6 +1229,8 @@ struct App {
             return;
         }
         tm += delta;
+        hud.flightRadio.advance(delta);
+        hud.wardrobe.advance(delta, world.sky.smooth());
         if (hud.trial.checking) { trialValidate(); return; }
         distanceRun.poll(game);
         if (hud.room.active()) {
@@ -1214,10 +1240,10 @@ struct App {
         if (hud.console.open)
             return;
         if (resetPressed) {
-            bool held = resetPointer ? (hud.pad.pressing ||
+            bool held = resetPointer ? (hud.pad.pressing || flightPad.dragging ||
                                         (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK)) &&
                                            hud.hot == Retry
-                                     : hud.settings.held(Settings::Restart);
+                                     : hud.settings.held(Settings::Restart) || padHeld(Settings::Restart);
             if (advanceReset(delta, held))
                 return;
         }
@@ -1277,7 +1303,7 @@ struct App {
             acc += min(delta, .095f) * hud.stunt.rate(game);
         else
             acc += game.timeStep(min(delta, .095f),
-                             keys.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip));
+                             keys.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip) || padHeld(Settings::TimeSlip));
         while (acc >= timestep && mode == Mode::Running) {
             acc -= timestep;
             sampleBindings();
@@ -1349,8 +1375,14 @@ struct App {
         if (game.convoy.active)
             world.partner = hud.cleanFlight ? nullptr : distanceRun.play(game);
         bool chase = world.chase;
-        if (watch) world.chase = true;
+        world.partnerDesign = hud.room.active() ? max(0,online.peerSuit) : 0;
+        const int pilotDesign = world.suitDesign;
+        if (watch) {
+            world.chase = true;
+            world.suitDesign = world.partnerDesign;
+        }
         world.render(watch ? online.peer.model : game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov);
+        world.suitDesign = pilotDesign;
         world.chase = chase;
         hud.echoReturn = rewind.active && !rewind.take.empty();
         hud.echoBranch = hud.echoReturn && rewind.intentional;
@@ -1959,6 +1991,8 @@ struct App {
             throw std::runtime_error("Main Menu did not return control to Rookfall");
     }
     ~App() {
+        if (inheritedDisplay && !testing && hud.controller.active) SDL_ShowCursor(SDL_ENABLE);
+        flightPad.stop();
         if (inheritedDisplay) {
             if (shared) {
                 // Timer queries belong to the same context as the mesh cache.
@@ -1989,7 +2023,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
     }
 #ifdef SLIPSTREAM_PLAYTEST
     if (!host && argc == 2 && std::string(argv[1]) == "--version") {
-        std::cout << "Slipstream 0.9 playtest " << (playtest::relay().empty() ? "(offline)" : "(LAN)") << "\n";
+        std::cout << (playtest::relay().empty() ? "Slipstream 0.9 playtest (offline)"
+                                              : "Slipstream 0.9 playtest (LAN)") << "\n";
         return 0;
     }
 #elif defined(SLIPSTREAM_DESKTOP_UPDATER)
@@ -2178,7 +2213,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                     continue;
                 }
 #ifdef SLIPSTREAM_DESKTOP_UPDATER
-                if (!notices.empty() && !a.hud.trial.open && a.mode == Mode::Menu && current >= pollUpdates) {
+                if (!notices.empty() && !a.hud.wardrobe.open && !a.hud.trial.open && a.mode == Mode::Menu && current >= pollUpdates) {
                     slipUpdate::refresh(notices, a.hud.updateNotice);
                     pollUpdates = current + std::chrono::seconds(3);
                 }

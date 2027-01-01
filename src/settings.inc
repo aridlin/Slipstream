@@ -107,7 +107,7 @@ void runKey(SDL_Keycode k) {
         break;
     case Settings::Pulse:
         input.pulse = true;
-        input.ignite = hud.settings.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip);
+        input.ignite = hud.settings.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip) || padHeld(Settings::TimeSlip);
         break;
     case Settings::Rocket:
         input.rocket = true;
@@ -123,7 +123,7 @@ void runKey(SDL_Keycode k) {
         break;
     case Settings::Contracts:
         if (!hud.room.active() && !hud.stunt.active() && !hud.trial.active &&
-            (hud.settings.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip)) &&
+            (hud.settings.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip) || padHeld(Settings::TimeSlip)) &&
             rewind.fork(game)) {
             review.tape.cut();
             notes = 0;
@@ -153,11 +153,16 @@ void sampleBindings() {
     const auto &s = hud.settings;
     input.f = s.held(Settings::Forward) - s.held(Settings::Back);
     input.x = s.held(Settings::Right) - s.held(Settings::Left);
-    input.hold = s.held(Settings::Jump);
-    input.dive = s.held(Settings::Dive);
-    game.handInput(input, input.leftPress || s.held(Settings::Fire),
-                   input.rightPress || s.held(Settings::Grab));
-    input.board = input.board || s.held(Settings::Board);
+    const auto stick = flightPad.stick(0,s.controller);
+    if (stick != vec2(0)) {
+        input.x = stick.x;
+        input.f = -stick.y;
+    }
+    input.hold = s.held(Settings::Jump) || padHeld(Settings::Jump);
+    input.dive = s.held(Settings::Dive) || padHeld(Settings::Dive);
+    game.handInput(input, input.leftPress || s.held(Settings::Fire) || padHeld(Settings::Fire),
+                   input.rightPress || s.held(Settings::Grab) || padHeld(Settings::Grab));
+    input.board = input.board || s.held(Settings::Board) || padHeld(Settings::Board);
     auto &pad = hud.pad;
     if (pad.enabled) {
         if (pad.down(TouchPad::Move)) {

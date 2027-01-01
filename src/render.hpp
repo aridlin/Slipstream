@@ -61,6 +61,7 @@ struct Renderer {
     float opening = -1, room = -1, ending = -1;
     float rewindPhase = -1, rewindSeconds = 0;
     Avatar avatar = Avatar::Sova;
+    int suitDesign = 0, partnerDesign = 0;
     bool chase = false, following = false;
     // Render-only replay view, in the same rebased world coordinates as Game::p.
     bool reelCamera = false;

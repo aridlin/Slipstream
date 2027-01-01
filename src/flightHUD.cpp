@@ -382,7 +382,8 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
             Hit b = passHit(gun);
             rect(b.x, b.y, b.w, b.h, ink, .96f);
             center(b.x + b.w * .5f, b.y + 31,
-                   gun           ? pad.enabled ? "THROW GUN" : "[G] THROW GUN"
+                   controller.active ? (gun ? "VIEW+LEFT  GUN" : "VIEW+RIGHT SCRAP")
+                   : gun           ? pad.enabled ? "THROW GUN" : "[G] THROW GUN"
                    : pad.enabled ? "TOSS SCRAP"
                                  : "[B] TOSS SCRAP",
                    15, mark);
@@ -513,7 +514,7 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
                                     : cv.custom ? "SEED   " + cv.plan.seedLabel()
                                     : "BEST   " + std::to_string(cv.personal) + " M", 17, paper);
         text(43, y + 51,
-             c.peaceful     ? (pad.enabled ? "PAUSE FOR GEAR" : "[ESC] GEAR / HUD")
+             c.peaceful     ? (pad.enabled || controller.active ? "PAUSE FOR GEAR" : "[ESC] GEAR / HUD")
              : cv.custom      ? "BEST   " + std::to_string(cv.personal) + " M"
              : !cv.ranked     ? "LOCAL ONLY"
              : cv.world < 0 ? "WORLD  --"
@@ -888,4 +889,26 @@ void HUD::rewindHUD(Game &g, Renderer &r) {
         float x = cx + 199 - k * 6.8f;
         rect(x, 665, 2.7f, k % 5 ? 7 : 15, (k / 60.f <= ease(u)) ? mark : t.paper);
     }
+}
+
+// Keep the entire line readable from its first syllable. The typewriter
+// clock drives the voice independently of the caption. At phone aspect
+// ratios use the margin beyond the instruments, away from both thumbs.
+void HUD::radioHUD(const Theme &t) {
+    const auto line = flightRadio.line();
+    if (line.text.empty()) return;
+    speech = flightRadio.speech();
+    const bool tall = extra >= 285;
+    const float size = tall ? 32.f : 20.f;
+    const float y = tall ? 306 - extra : 718 + extra;
+    const float h = tall ? 96 : 60;
+    const float w = min(tall ? 670.f : width - 708.f, max(tall ? 340.f : 225.f, 42 + .61f * size * line.text.size()));
+    const float x = (width - w) / 2;
+    const auto label = line.who == FlightRadio::Double ? "SOVA II" : line.who == FlightRadio::Sova ? "SOVA" : "AURELIA";
+    const auto mark = legibleAccent(t);
+    rect(x, y, w, h, t.ink, .95f);
+    rect(x, y, h * .07f, h, t.accent);
+    if (line.who == FlightRadio::Double) rect(x + h * .125f, y, h * .07f, h, t.accent);
+    center(width * .5f, y + h * .35f, label, size * .82f, mark);
+    center(width * .5f, y + h * .81f, std::string(line.text), min(size, (w - 32) / (.61f * line.text.size())), t.paper);
 }

@@ -321,7 +321,7 @@ struct Sound::Mixer {
     bool bouncing = false;
     float bounceTime = -1, bounceGain = 1;
     uint32_t bounceSeed = 0;
-    std::array<Hit, 32> hits{};
+    std::array<aircraft_audio::Hit, 32> hits{};
     DamageCue damage;
     std::array<WeaponAction, 2> actions{};
     Ordnance ordnance{};

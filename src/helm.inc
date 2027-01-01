@@ -1,16 +1,19 @@
 // The hood closes around the neck. Shell plates, optics and the hooked intake
 // below use millimetres so adjoining panels can share their exact seams.
 void helm(Frame f) {
+    const vec3 crown = print(tape, signal, light, black);
+    const vec3 shell = print(rubber, signal, tape, rubber);
+    const vec3 rimBand = print(web, flare, light, stripe);
     loft<20>({f.p, f.x, f.z, f.y}, {{-.177f, .074f, .077f, black, -.015f},
                                     {-.158f, .093f, .092f, web, -.011f},
                                     {-.148f, .104f, .105f, black},
                                     {-.133f, .107f, .118f, stripe},
                                     {-.124f, .11f, .125f, rubber},
-                                    {-.077f, .129f, .141f, web, -.005f},
-                                    {-.019f, .139f, .15f, black, -.006f},
-                                    {.041f, .136f, .147f, rubber, -.005f},
-                                    {.096f, .12f, .135f, web, -.013f},
-                                    {.133f, .095f, .106f, rubber, -.02f},
+                                    {-.077f, .129f, .141f, rimBand, -.005f},
+                                    {-.019f, .139f, .15f, print(black, light, black, rubber), -.006f},
+                                    {.041f, .136f, .147f, shell, -.005f},
+                                    {.096f, .12f, .135f, print(web, signal, light, black), -.013f},
+                                    {.133f, .095f, .106f, shell, -.02f},
                                     {.159f, .057f, .072f, web, -.025f},
                                     {.17f, 0, 0, rubber, -.037f}});
     for (float side : {-1.f, 1.f}) {
@@ -25,27 +28,30 @@ void helm(Frame f) {
             float y = 51.f - i * 48.f, length = 222.f - i * 23.f;
             vec3 root = v(124, y + 29, 45), lower = v(129, y - 29, 23);
             vec3 ridge = v(157, y + 8, -65), tip = v(124 + i * 7, y + 76, -length);
-            vec3 edge = v(136, y + 41, -116), back = v(96, y + 58, -96);
-            quad(root, ridge, tip, edge, i == 1 ? flare : tape);
+            vec3 back = v(96, y + 58, -96);
+            const vec3 vane = print(i == 1 ? flare : tape, light, i == 1 ? stripe : black, stripe);
+            // Each side has one face up to the spine. Overlapping the same
+            // triangle on both sides makes the trim flash as the head turns.
+            facet(root, ridge, tip, vane);
             facet(lower, ridge, root, web);
             facet(lower, tip, ridge, i == 1 ? rust : web);
-            quad(root, edge, tip, back, black);
-            facet(back, tip, lower, rubber);
+            facet(root, tip, back, print(black, tape, black, stripe));
+            facet(back, tip, lower, print(rubber, light, black, stripe));
             facet(root, back, lower, web);
         }
         // Segmented skull plate and a vented ridge along the centreline.
         vec3 brow = v(0, 39, 164), corner = v(108, 83, 98), temple = v(145, 62, 18);
         vec3 crest = v(0, 152, 74), cap = v(80, 146, 54), rim = v(113, 137, -46);
         vec3 nape = v(0, 126, -164), ridge = v(0, 186, -32);
-        quad(brow, corner, cap, crest, tape);
-        quad(crest, cap, rim, ridge, tape);
+        quad(brow, corner, cap, crest, crown);
+        quad(crest, cap, rim, ridge, crown);
         facet(corner, rim, cap, web);
-        facet(corner, temple, rim, tape);
-        facet(ridge, rim, nape, web);
-        quad(nape, rim, temple, v(94, 59, -148), rubber);
+        facet(corner, temple, rim, crown);
+        facet(ridge, rim, nape, rimBand);
+        quad(nape, rim, temple, v(94, 59, -148), shell);
         quad(v(0, 65, 154), v(16, 87, 144), v(24, 155, 72), v(0, 157, 73), black);
-        quad(v(0, 157, 73), v(24, 155, 72), v(18, 184, -32), v(0, 191, -32), stripe);
-        quad(v(0, 191, -32), v(18, 184, -32), v(12, 158, -104), v(0, 158, -104), rust);
+        quad(v(0, 157, 73), v(24, 155, 72), v(18, 184, -32), v(0, 191, -32), print(stripe, light, stripe, light));
+        quad(v(0, 191, -32), v(18, 184, -32), v(12, 158, -104), v(0, 158, -104), print(rust, tape, stripe, stripe));
         facet(v(24, 155, 72), v(18, 184, -32), v(0, 172, 26), rust);
         // Amber visor cut into an uninterrupted charcoal socket. The white
         // reflection is inset from the edge to stay visible at title scale.
@@ -59,9 +65,11 @@ void helm(Frame f) {
         // Ivory cheeks divided by the peregrine's dark malar stripe.
         vec3 jaw = v(48, -129, 116), chin = v(0, -141, 125), cheek = v(122, -93, 72);
         vec3 tear = v(86, -103, 102), hinge = v(150, -2, 16);
-        quad(inner, outer, tear, jaw, tape);
-        quad(inner, jaw, chin, v(0, -80, 155), rubber);
-        quad(outer, ear, cheek, tear, tape);
+        quad(inner, outer, tear, jaw, print(tape, light, tape, stripe));
+        // Split from the off-centre jaw to the mouth. The other diagonal
+        // puts both halves of the chin in the very same centre plane.
+        quad(jaw, chin, v(0, -80, 155), inner, rubber);
+        quad(outer, ear, cheek, tear, print(tape, stripe, tape, rubber));
         quad(ear, hinge, v(128, -94, 8), cheek, web);
         quad(v(70, 0, 140), v(105, 12, 119), v(99, -51, 116), v(76, -110, 111), black);
         for (int i = 0; i < 3; i++) {

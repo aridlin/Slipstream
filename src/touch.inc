@@ -53,7 +53,7 @@ bool touchEvent(SDL_Event &e) {
             pad.pressing = false;
             c.pressed = -1;
             cancelReset();
-            if (pad.count == 4 && !hud.trial.open && !hud.trial.active && !hud.stunt.active() && !rewind.active && !hud.room.active())
+            if (pad.count == 4 && !hud.wardrobe.open && !hud.trial.open && !hud.trial.active && !hud.stunt.active() && !rewind.active && !hud.room.active())
                 terminalToggle();
             return true;
         }

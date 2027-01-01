@@ -6,6 +6,14 @@ You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that 
 
 ![A jump between a running jet and a flying wing](docs/flight.png)
 
+## Private 0.9 preview
+
+Press **I** on the title screen to inspect your flight suit. Clear flights 5, 15 and 30 to earn Courier, Static and Afterimage. Up and down turn the pilot. Tab spreads the wings. Press Enter to equip the design. Both pilots see each other's choices on the Linux preview's LAN relay.
+
+An SDL game controller can navigate the title, fly, board, rescue a partner and operate the replay camera. Open **View** at the title or in solo pause for remapping and stick options. The preview guide includes [the controller layout and flight drills](tooling/preview.md).
+
+The occasional radio exchange follows your actions. Jump off the previous flight or pulse it to change Sova's response. Each line appears in full while the character sounds play. An imminent warning cuts the voice. Peaceful, clean recording and replay playback omit these exchanges.
+
 ## Multiplayer
 
 Choose **Multiplayer** on the title screen or press **P**. Host a Race or Co-op room and give the other pilot the six-digit code. They choose **Join with code**. Both players get the same Rush course and standard handling. Multiplayer starts with fresh gear and leaves solo saves and bank balances alone. Linux needs libcurl.so.4 to play online.
@@ -230,7 +238,7 @@ Open **Settings** from the main menu or pause screen, or press **F1**. The defau
 
 **Settings → Display → Style meter** ranks each chain from D through SSS to SLIPSTREAM. Mix tricks and takedowns at speed or in midair for up to **3×** points. A movement trick scores once per aircraft. The segmented bar fills toward the next rank. After 1.35 seconds without a trick, your score starts to fall. An impact or a 3.8-second gap ends the chain. Rewinding restores the earlier chain. Style has no effect on pay or damage.
 
-**Settings → Data** starts with stage summaries and cross-run linking enabled for new desktop profiles. Each profile gets a random identifier. You can turn off linking separately or disable all sharing. Saved choices stay in effect. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
+The private 0.9 preview disables telemetry. In the regular desktop release, **Settings → Data** starts with stage summaries and cross-run linking enabled for new profiles. Each profile gets a random identifier. You can turn off linking separately or disable all sharing. Saved choices stay in effect. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
 
 Choose **Theme** on the main menu or pause screen, or press **T** at any time to cycle through Orange, Blue, Mint, Violet and Mono. The change applies immediately to the aircraft, suit, weapons, shop and interface. The sky stays grayscale. The game remembers your choice between launches.
 

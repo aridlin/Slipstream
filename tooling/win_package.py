@@ -20,7 +20,7 @@ credits = (
     *(p.relative_to(root).as_posix() for folder in ('audio', 'band')
       for p in sorted((root / 'assets' / folder).glob('*.txt'))),
     'assets/THREATS.txt', 'assets/TRANSPORT.txt', 'assets/RUNNER.txt',
-    'assets/Barlow-LICENSE', 'assets/Plex-LICENSE', 'tooling/telemetry/README.md',
+    'assets/Barlow-LICENSE', 'assets/Plex-LICENSE', 'tooling/telemetry/README.md', 'tooling/preview.md',
 )
 toolchain = Path(os.environ.get('WIN_TOOLCHAIN_ROOT', '/usr'))
 licenses = toolchain / 'share/licenses'

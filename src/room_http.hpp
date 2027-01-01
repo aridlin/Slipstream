@@ -11,7 +11,7 @@
 #ifdef __ANDROID__
 #include <SDL.h>
 #include <jni.h>
-#elif defined(_WIN32)
+#elif defined(_WIN32) && !defined(SLIPSTREAM_PLAYTEST)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -153,7 +153,7 @@ class FlightHTTP {
             out.assign(reinterpret_cast<const char *>(bytes.data() + 2), size - 2);
             return (int(bytes[0]) << 8) | bytes[1];
         }
-#elif defined(_WIN32)
+#elif defined(_WIN32) && !defined(SLIPSTREAM_PLAYTEST)
         using Handle = std::unique_ptr<void, decltype(&WinHttpCloseHandle)>;
         Handle session{nullptr, WinHttpCloseHandle}, server{nullptr, WinHttpCloseHandle};
         int send(const std::string &body, std::string &out, const std::atomic_uint &ticket, unsigned id) {

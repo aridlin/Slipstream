@@ -176,6 +176,7 @@ struct Departure {
         }
         static Suit s;
         s.triangles.clear();
+        s.dress(r);
         s.harness(hips, chest);
         auto beat = [&](float a, float b) { return ease((t - a) / (b - a)); };
         vec3 attitude = pose.node[5];

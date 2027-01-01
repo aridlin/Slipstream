@@ -44,20 +44,40 @@ vec3 bend(vec3 start, vec3 end, float upper, float lower, vec3 pole) {
 struct Ring {
     float z, x, y;
     vec3 material;
-    float dy = 0, dx = 0;
+    float dy = 0, dx = 0, sweep = 0;
 };
 struct Point {
     vec3 p, n;
 };
 struct Suit {
+    // Geometry is reused between the local pilot and the other seat.
+    // The print changes on each draw. Hardware and weapon inks stay stock.
+    enum Design { Sova, Courier, Static, Afterimage };
+    Design design = Sova;
+    void dress(const Renderer &r) {
+        design = r.avatar == Avatar::Sova && r.suitDesign >= Sova && r.suitDesign <= Afterimage
+                     ? Design(r.suitDesign) : Sova;
+    }
+    static constexpr vec3 signal{1.98f, 3, .11f};
+    vec3 print(vec3 base, vec3 courier, vec3 storm, vec3 echo) const {
+        switch (design) {
+            case Courier: return courier;
+            case Static: return storm;
+            case Afterimage: return echo;
+            default: return base;
+        }
+    }
     Mesh mesh;
     std::vector<Vertex> triangles;
     RunnerPose runner;
-    void quad(vec3 a, vec3 b, vec3 c, vec3 d, vec3 mat) {
+    void quad(vec3 a, vec3 b, vec3 c, vec3 d, vec3 upper, vec3 lower) {
         vec3 n = unit(glm::cross(b - a, c - a), up);
-        for (auto p : {a, b, c, a, c, d})
-            triangles.push_back({p, n, mat});
+        for (auto p : {a, b, c})
+            triangles.push_back({p, n, upper});
+        for (auto p : {a, c, d})
+            triangles.push_back({p, n, lower});
     }
+    void quad(vec3 a, vec3 b, vec3 c, vec3 d, vec3 ink) { quad(a, b, c, d, ink, ink); }
     // Rounded lofts, with ring offsets for toe boxes, palms and fabric folds.
     template <int N = 12> void loft(Frame f, std::initializer_list<Ring> rings, bool padded = false) {
         static const auto section = []() {
@@ -72,7 +92,8 @@ struct Suit {
             for (int j = 0; j < N; j++) {
                 vec2 p = section[j];
                 float bulge = padded ? 1.f + .62f * p.x * p.x * p.y * p.y : 1.f;
-                b[j] = {f.at(r.dx + p.x * r.x * bulge, r.dy + p.y * r.y * bulge, r.z),
+                b[j] = {f.at(r.dx + p.x * r.x * bulge, r.dy + p.y * r.y * bulge,
+                             r.z + r.sweep * (abs(p.x) - .5f)),
                         unit(f.x * (p.x * r.y) + f.y * (p.y * r.x), f.z)};
             }
             if (prev) {
@@ -89,7 +110,32 @@ struct Suit {
             prev = &r;
         }
     }
+    // The pack and the knuckle guards carry the same folded wing, bolt
+    // or trailing cuts. Use the curved surface axes, including on a bank.
+    void emblem(Frame f, float width, float height, float falloff) {
+        auto at = [&](float x, float z) {
+            return f.at(x * width, -falloff * x * x, z * height);
+        };
+        if (design == Courier) {
+            for (float s : {-1.f, 1.f}) {
+                quad(at(0, .13f), at(s, .92f), at(s*.76f, .29f), at(0, -.32f), light);
+                quad(at(0, -.5f), at(s*.57f, -.06f), at(s*.39f, -.6f), at(0,-.96f), light);
+            }
+        } else if (design == Static) {
+            quad(at(-.14f,1), at(.57f,1), at(-.07f,.18f), at(-.74f,-.21f), black);
+            quad(at(-.74f,-.21f), at(-.07f,.18f), at(.77f,.18f), at(.09f,-.21f), black);
+            quad(at(.09f,-.21f), at(.77f,.18f), at(-.42f,-1), at(-.51f,-1), black);
+        } else if (design == Afterimage) {
+            for (int i = -1; i <= 1; ++i) {
+                const float x = i * .58f;
+                quad(at(x-.39f,-.88f), at(x-.055f,-.88f), at(x+.39f,.88f), at(x+.055f,.88f),
+                     i == 1 ? light : stripe);
+            }
+        }
+    }
     void harness(vec3 hips, vec3 chest, vec3 across = right) {
+        const vec3 jacket = print(flare, signal, tape, rubber);
+        const vec3 yoke = print(web, light, black, stripe);
         Frame torso = bone(hips, chest, across);
         torso.y = -torso.y;
         float d = glm::distance(chest, hips);
@@ -98,13 +144,13 @@ struct Suit {
                   {-.048f, .177f, .135f, rubber},
                   {.02f, .194f, .135f, web},
                   {.087f, .168f, .122f, rubber},
-                  {.118f, .177f, .126f, cloth},
-                  {.143f, .16f, .12f, rust},
-                  {d * .54f, .189f, .137f, flare},
-                  {d * .58f, .185f, .13f, rust},
-                  {d * .64f, .199f, .14f, flare},
-                  {d * .87f, .228f, .15f, flare},
-                  {d, .218f, .123f, web},
+                  {.118f, .177f, .126f, print(cloth, stripe, black, rubber)},
+                  {.143f, .16f, .12f, print(rust, tape, stripe, stripe)},
+                  {d * .54f, .189f, .137f, jacket},
+                  {d * .58f, .185f, .13f, print(rust, flare, black, stripe)},
+                  {d * .64f, .199f, .14f, jacket},
+                  {d * .87f, .228f, .15f, jacket},
+                  {d, .218f, .123f, yoke},
                   {d + .037f, .104f, .084f, rubber},
                   {d + .042f, 0, 0, black}},
                  true);
@@ -176,30 +222,32 @@ struct Suit {
              const vec3 *bakedKnee = nullptr, float yaw = 0) {
         vec3 pole = glm::mix(forward + right * side * .155f, up + right * side * .32f, slide);
         vec3 knee = bakedKnee ? *bakedKnee : bend(hip, ankle, .445f, .445f, pole);
+        const vec3 trouser = print(cloth, flare, tape, rubber);
+        const vec3 flash = print(stripe, light, stripe, stripe);
         Frame thigh = bone(hip, knee), calf = bone(knee, ankle);
         float a = glm::distance(knee, hip), b = glm::distance(ankle, knee);
         loft(thigh,
              {{-.062f, .072f, .071f, rubber},
               {0, .104f, .109f, web},
-              {a * .23f, .112f, .110f, cloth},
-              {a * .34f, .101f, .104f, web},
-              {a * .38f, .111f, .104f, cloth},
+              {a * .23f, .112f, .110f, trouser},
+              {a * .34f, .101f, .104f, print(web, stripe, light, stripe)},
+              {a * .38f, .111f, .104f, trouser},
               {a * .43f, .107f, .104f, black},
               {a * .53f, .104f, .102f, rubber},
-              {a * .57f, .098f, .097f, stripe},
+              {a * .57f, .098f, .097f, flash},
               {a * .62f, .088f, .094f, rust},
-              {a * .85f, .082f, .084f, web},
+              {a * .85f, .082f, .084f, print(web, rubber, light, black)},
               {a, .082f, .074f, rubber},
               {a + .05f, .04f, .045f, web}},
              true);
         loft(calf, {{-.035f, .072f, .066f, rubber},
                     {.082f, .080f, .082f, black},
                     {b * .28f, .081f, .077f, rust},
-                    {b * .43f, .077f, .074f, cloth},
-                    {b * .48f, .073f, .073f, stripe},
-                    {b * .57f, .066f, .069f, web},
-                    {b * .62f, .07f, .068f, cloth},
-                    {b * .79f, .054f, .058f, web},
+                    {b * .43f, .077f, .074f, trouser},
+                    {b * .48f, .073f, .073f, flash},
+                    {b * .57f, .066f, .069f, print(web, rubber, black, stripe)},
+                    {b * .62f, .07f, .068f, trouser},
+                    {b * .79f, .054f, .058f, print(web, rubber, light, black)},
                     {b * .83f, .066f, .065f, tape},
                     {b * .88f, .066f, .065f, black},
                     {b, .056f, .062f, rubber}});
@@ -216,50 +264,59 @@ struct Suit {
         boot(ankle, side, pitch, normal, yaw);
     }
     void sleeve(vec3 shoulder, vec3 elbow, vec3 wrist, float side) {
+        const vec3 jacket = print(flare, signal, tape, rubber);
+        const vec3 epaulet = print(web, light, black, stripe);
+        const vec3 elbowBand = print(rust, flare, black, stripe);
         Frame upper = bone(shoulder, elbow);
         float a = glm::distance(shoulder, elbow);
         loft(upper, {{-.073f, 0, 0, black},
                      {-.07f, .024f, .025f, black},
-                     {-.045f, .076f, .068f, web},
-                     {.023f, .09f, .089f, flare},
-                     {a * .32f, .082f, .083f, flare},
-                     {a * .37f, .085f, .085f, tape},
-                     {a * .46f, .079f, .078f, black},
-                     {a * .67f, .073f, .073f, rust},
-                     {a * .72f, .079f, .078f, flare},
-                     {a * .79f, .066f, .068f, rust},
+                     {-.045f, .076f, .068f, epaulet},
+                     {.023f, .09f, .089f, jacket},
+                     {a * .32f, .082f, .083f, jacket},
+                     {a * .37f, .085f, .085f, print(tape, light, black, stripe)},
+                     {a * .46f, .079f, .078f, print(black, light, stripe, black)},
+                     {a * .67f, .073f, .073f, elbowBand},
+                     {a * .72f, .079f, .078f, jacket},
+                     {a * .79f, .066f, .068f, elbowBand},
                      {a * .9f, .074f, .068f, cloth},
                      {a, .076f, .073f, web},
                      {a + .047f, .05f, .061f, rubber},
                      {a + .075f, 0, 0, black}});
         Frame sleeve = bone(elbow, wrist);
         float b = glm::distance(elbow, wrist);
+        // Cut the bands into the same rings as the cloth. Both sides
+        // share every seam through the wrist bend, even at arm's length.
+        const float sweep = b * (design == Courier ? .24f : design == Static ? -.25f
+                                  : design == Afterimage ? .19f : 0.f);
+        const vec3 trim = print(flare, light, black, stripe);
         loft(sleeve,
              {{-.037f, .055f, .058f, rubber},
               {0, .074f, .075f, web},
-              {b * .19f, .083f, .076f, rust},
-              {b * .23f, .078f, .072f, cloth},
-              {b * .31f, .079f, .074f, flare},
-              {b * .39f, .075f, .07f, flare},
-              {b * .43f, .071f, .068f, rust},
-              {b * .5f, .073f, .069f, flare},
-              {b * .64f, .068f, .063f, flare},
-              {b * .72f, .067f, .061f, tape},
-              {b * .75f, .062f, .057f, black},
-              {b * .78f, .062f, .057f, tape},
-              {b * .91f, .057f, .053f, rust},
+              {b * .19f, .083f, .076f, print(rust, flare, tape, black), 0, 0, sweep},
+              {b * .23f, .078f, .072f, print(cloth, stripe, tape, stripe), 0, 0, sweep},
+              {b * .31f, .079f, .074f, jacket, 0, 0, sweep},
+              {b * .39f, .075f, .07f, trim, 0, 0, sweep},
+              {b * .43f, .071f, .068f, print(rust, stripe, light, black), 0, 0, sweep},
+              {b * .5f, .073f, .069f, trim, 0, 0, sweep},
+              {b * .64f, .068f, .063f, jacket, 0, 0, sweep*.5f},
+              {b * .72f, .067f, .061f, print(tape, stripe, stripe, black)},
+              {b * .75f, .062f, .057f, print(black, light, black, stripe)},
+              {b * .78f, .062f, .057f, print(tape, black, light, black)},
+              {b * .91f, .057f, .053f, print(rust, flare, tape, rubber)},
               {b, .051f, .042f, rubber},
               {b + .026f, .026f, .022f, black}},
              true);
-        // Cuffed gauntlet and the paired ivory bars on the left wrist.
+        const vec3 band = print(side < 0 ? tape : rust, stripe, black, stripe);
+        const vec3 cuff = print(black, light, light, black);
         loft(sleeve,
-             {{b - .067f, .059f, .055f, black},
+             {{b - .067f, .059f, .055f, cuff},
               {b - .061f, .063f, .058f, rubber},
-              {b - .052f, .063f, .058f, black},
-              {b - .044f, .062f, .057f, side < 0 ? tape : rust},
-              {b - .034f, .062f, .058f, black},
-              {b - .025f, .061f, .058f, side < 0 ? tape : rust},
-              {b - .011f, .059f, .054f, black},
+              {b - .052f, .063f, .058f, cuff},
+              {b - .044f, .062f, .057f, band},
+              {b - .034f, .062f, .058f, cuff},
+              {b - .025f, .061f, .058f, design == Afterimage ? light : band},
+              {b - .011f, .059f, .054f, cuff},
               {b, .055f, .046f, rubber}},
              true);
         // The cinch rides on the arm, so it travels with the cuff
@@ -275,27 +332,33 @@ struct Suit {
         rib(strap.shifted(0, .013f, 0), .009f, .002f, -.005f, -.001f, black);
     }
     void glove(Frame h, float curl, float spread, float side, bool armed = false, float squeeze = 0) {
+        const vec3 guard = print(flare, signal, light, black);
+        const vec3 leather = print(rubber, signal, tape, rubber);
+        const vec3 fingerBand = print(rust, light, stripe, light);
         loft(h,
              {{-.029f, .030f, .026f, black},
-              {-.006f, .049f, .035f, rubber},
-              {.017f, .051f, .037f, web},
-              {.058f, .057f, .033f, rubber},
+              {-.006f, .049f, .035f, leather},
+              {.017f, .051f, .037f, print(web, light, black, stripe)},
+              {.058f, .057f, .033f, leather},
               {.088f, .061f, .028f, black},
-              {.106f, .05f, .023f, rubber},
+              {.106f, .05f, .023f, leather},
               {.113f, 0, 0, black}},
              true);
         // Stitched dorsal guard and high contrast flight chevron.
         loft<10>(h.shifted(0, .026f, 0),
                  {{.002f, .03f, .008f, black},
                   {.012f, .042f, .013f, black},
-                  {.056f, .048f, .014f, flare},
-                  {.069f, .049f, .012f, flare},
+                  {.056f, .048f, .014f, guard},
+                  {.069f, .049f, .012f, guard},
                   {.076f, .04f, .008f, rust},
                   {.084f, 0, 0, black}},
                  true);
-        for (float a : {-1.f, 1.f})
-            quad(h.at(0, .0425f, .054f), h.at(a * .029f, .041f, .029f), h.at(a * .029f, .041f, .016f),
-                 h.at(0, .0425f, .04f), black);
+        if (design != Sova)
+            emblem(h.shifted(0, .0425f, .042f), .031f, .027f, .002f);
+        else
+            for (float a : {-1.f, 1.f})
+                quad(h.at(0, .0425f, .054f), h.at(a * .029f, .041f, .029f), h.at(a * .029f, .041f, .016f),
+                     h.at(0, .0425f, .04f), black);
         // Reinforced knuckle seams. Keep a clean negative space
         // between the chevron and the two rows of tack stitching.
         for (float sign : {-1.f, 1.f}) {
@@ -304,8 +367,9 @@ struct Suit {
                 quad(h.at(sign*.034f,.038f,z), h.at(sign*.037f,.037f,z),
                      h.at(sign*.038f,.037f,z+.007f), h.at(sign*.035f,.038f,z+.007f), tape);
             }
-            quad(h.at(0,.043f,.068f), h.at(sign*.02f,.041f,.052f),
-                 h.at(sign*.02f,.041f,.046f), h.at(0,.043f,.061f), tape);
+            if (design == Sova)
+                quad(h.at(0,.043f,.068f), h.at(sign*.02f,.041f,.052f),
+                     h.at(sign*.02f,.041f,.046f), h.at(0,.043f,.061f), tape);
         }
         for (int k = 0; k < 4; k++) {
             float radius = .0157f - k * .00083f;
@@ -324,17 +388,18 @@ struct Suit {
             loft<8>(finger,
                     {{-.021f, .017f, .018f, black},
                      {.002f, .016f, .020f, rubber},
-                     {.014f, radius, .015f, web},
+                     {.014f, radius, .015f, print(web, signal, tape, stripe)},
                      {unitLen * .76f, radius, radius, black},
-                     {unitLen * .95f, radius * .92f, radius * .96f, rust},
+                     {unitLen * .95f, radius * .92f, radius * .96f, fingerBand},
                      {unitLen + .008f, .009f, .009f, black}},
                     true);
+            const vec3 pad = print(k == 0 ? tape : flare, light, k % 2 ? black : stripe, stripe);
             Frame knuckle = finger.shifted(0, .0165f, -.004f);
             loft<8>(knuckle,
                     {{-.019f, 0, 0, black},
                      {-.016f, .012f, .008f, rubber},
-                     {-.006f, .014f, .01f, k == 0 ? tape : flare},
-                     {.005f, .0135f, .009f, k == 0 ? tape : flare},
+                     {-.006f, .014f, .01f, pad},
+                     {.005f, .0135f, .009f, pad},
                      {.014f, .010f, .006f, rust},
                      {.015f, 0, 0, black}},
                     true);
@@ -349,7 +414,7 @@ struct Suit {
             Frame tip = rotated(mid.at(0, 0, length), flex * 2.9f + .13f);
             loft<8>(tip, {{-.009f, radius * .63f, radius * .64f, black},
                           {0, radius * .9f, radius * .89f, black},
-                          {.012f * ratio, radius * .88f, radius * .85f, k == 0 ? stripe : web},
+                          {.012f * ratio, radius * .88f, radius * .85f, k == 0 ? stripe : print(web, tape, light, rubber)},
                           {.021f * ratio, radius * .68f, radius * .68f, rubber},
                           {.025f * ratio, .005f, .006f, black},
                           {.027f * ratio, 0, 0, black}});
@@ -366,15 +431,15 @@ struct Suit {
         }
         float d = glm::distance(root, joint), l = glm::distance(joint, tip);
         loft<10>(bone(root, joint, h.y * side), {{-.011f, .023f, .019f, rubber},
-                                                 {.02f, .025f, .022f, web},
-                                                 {d * .74f, .019f, .019f, rubber},
+                                                 {.02f, .025f, .022f, print(web, stripe, tape, stripe)},
+                                                 {d * .74f, .019f, .019f, leather},
                                                  {d, .018f, .018f, black},
                                                  {d + .01f, .009f, .01f, rubber}});
         loft<10>(bone(joint, tip, h.y * side), {{-.011f, .015f, .014f, rubber},
                                                 {0, .018f, .018f, rubber},
-                                                {l * .28f, .018f, .017f, flare},
-                                                {l * .38f, .018f, .017f, tape},
-                                                {l * .53f, .017f, .017f, rust},
+                                                {l * .28f, .018f, .017f, print(flare, light, black, stripe)},
+                                                {l * .38f, .018f, .017f, print(tape, stripe, stripe, light)},
+                                                {l * .53f, .017f, .017f, fingerBand},
                                                 {l * .8f, .016f, .016f, black},
                                                 {l, .012f, .012f, rubber},
                                                 {l + .005f, 0, 0, black}});
@@ -767,6 +832,8 @@ struct Suit {
                 for (int n = 0; n < 8; ++n) {
                     float a = n * .125f, b = a + .125f;
                     vec3 cell = n == 3 || n == 4 ? rust : n == 1 || n == 6 ? tape : flare;
+                    cell = print(cell, n == 0 || n == 7 ? light : stripe,
+                                 n == 3 || n == 4 ? black : light, n == 1 || n == 6 ? stripe : black);
                     quad(tail(a, 0), tail(b, 0), tail(b, .958f), tail(a, .958f), cell);
                     quad(tail(a, .958f), tail(b, .958f), tail(b, 1), tail(a, 1), web);
                 }
@@ -1381,6 +1448,7 @@ void drawSuit(Renderer &r, const Game &g) {
     static Suit suit;
     suit.triangles.clear();
     suit.triangles.reserve(45000);
+    suit.dress(r);
     suit.build(r, g, g.gait, sat(g.grip / max(.02f, g.gripDuration)), sat(g.vaultFX / .26f));
     const mat4 model = T(g.p) * Y(Suit::bodyYaw(g));
     if (!suit.triangles.empty()) {

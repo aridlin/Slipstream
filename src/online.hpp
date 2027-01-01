@@ -270,15 +270,19 @@ struct Frame {
     char phase;
     std::string pose;
     // Optional S1 tail. Legacy replies offer no proof a sent pose was rejected.
-    int peerAgeMs = 0, accepted = -1;
+    int peerAgeMs = 0, accepted = -1, peerSuit = -1;
     bool parse(std::istream &in, int expected) {
         if (!(in >> seq >> round >> stage >> phase >> ms >> winner >> down >> ready >> scores[0] >>
               scores[1] >> revivals[0] >> revivals[1] >> spent[0] >> spent[1] >> scrap >> pose)) return false;
         peerAgeMs = 0;
-        accepted = -1;
+        accepted = peerSuit = -1;
         if (in >> peerAgeMs) {
             if (!(in >> accepted) || peerAgeMs < 0 || peerAgeMs > 25000 || accepted < -1 || accepted > seq)
                 return false;
+            std::string extension;
+            if (in >> extension && extension == "SUIT1") {
+                if (!(in >> peerSuit) || peerSuit < 0 || peerSuit > 3) return false;
+            }
         }
         return seq == expected && round >= 1 && stage >= 1 && stage <= stages &&
             std::string("WBGIEX").find(phase) != std::string::npos &&
@@ -294,7 +298,7 @@ struct Match {
     char phase = 'W', sent = 0;
     bool ready = false, revive = false, reported = false, legacyJoin = false;
     float after = 0, outage = 0, peerAge = 0;
-    int posted = 0, firstPost = 0;
+    int posted = 0, firstPost = 0, peerSuit = -1;
     static constexpr float stale = 1.5f;
     Run entry;
     Wingman peer;

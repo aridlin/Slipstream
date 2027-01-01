@@ -44,6 +44,12 @@ Both pilots can vote A in phase E to race the same Sprint again. The relay reset
 
 Run `make test-sprint` for two native clients against the private local worker. After building `work/room_client`, use `python3 -B tooling/rooms/check_sprint.py --capture` for desktop and portrait captures in work/. Add `--quick` to exercise voting and menus with last-deck fixtures.
 
+### Flight suits
+
+A compatible relay adds `SUIT1 n` to the end of the pose reply. The number is the peer's current cosmetic selection, from 0 to 3. Once the client sees this extension it may send a trailing suit number on in-flight pose requests. Legacy clients omit the number and default to 0. A peer can never unlock a local suit or change the player's profile.
+
+The relay records the number only with an accepted pose. Retries and out-of-order packets cannot roll it back. A missing extension leaves older servers on the original request format. Run `make test-rooms` to exercise the protocol and `make test-room-lan` to check two different designs across two native clients.
+
 ### Co-op poses
 
 A resting slide value of −1 advertises support for crew actions. Older clients clamp this to zero. Once a peer advertises support, the damage word can end in `:sent:action:item:ack:pilot:x:y:z`. The counters acknowledge each hand catch, harpoon pull or throw once per round. Pilot is the occupied jet index or −1. XYZ gives the displacement in millimetres. Race uses the existing pose for drafting.

@@ -33,9 +33,9 @@ struct Voice {
                 const int shape=(cmd>>23)&7;
                 // Vary the length, articulation and pitch contours of the
                 // two recorded vowels. Always work in source sample time.
-                constexpr float extent[]={1,1,.88f,.58f,1,1,.74f,1};
-                constexpr float tone[]={1,.82f,.42f,.17f,.27f,.72f,.24f,1};
-                constexpr float bend[]={0,-.055f,.066f,-.09f,-.138f,.16f,-.07f,0};
+                constexpr float extent[]={1,1,.88f,.58f,1,1,.74f,.79f};
+                constexpr float tone[]={1,.82f,.42f,.17f,.27f,.72f,.24f,.27f};
+                constexpr float bend[]={0,-.055f,.066f,-.09f,-.138f,.16f,-.07f,.115f};
                 sound.length=int(sound.length*extent[shape]);
                 cutoff=tone[shape];
                 slope=bend[shape]/sound.length;

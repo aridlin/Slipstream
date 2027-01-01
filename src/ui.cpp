@@ -1,6 +1,7 @@
 #include "ui.hpp"
 #include "lan.hpp"
 #include "items.hpp"
+#include "suit.hpp"
 #include "storylines.hpp"
 #include "airbattle.hpp"
 #include <ft2build.h>
@@ -126,7 +127,7 @@ void HUD::line(vec2 a, vec2 b, float w, unsigned c) {
 // A key uses one extra mono column on each side for its shoulders.
 // Preserve the same advance for fitting, centring and background strips.
 std::string HUD::key(Settings::Bind id) const {
-    return pad.enabled ? pad.label(id) : cap(settings.label(id));
+    return controller.active ? cap(settings.controller.label(id)) : pad.enabled ? pad.label(id) : cap(settings.label(id));
 }
 void HUD::keyFace(float x,float baseline,const std::string &name,float span,float size) {
     // Chamfered ink outline, shallow grey skirt, white working surface.
@@ -216,6 +217,10 @@ void HUD::center(float x, float y, const std::string &s, float sz, unsigned c) {
     text(x - glyphs[layoutStrike]['0'].adv * sz * columns / (2 * layoutStrike), y, s, sz, c);
 }
 bool HUD::button(Action id, Hit b) {
+    if (controller.attached && id!=None) {
+        auto at=controller.offset+controller.zoom*vec2(b.x+b.w*.5f,b.y+b.h*.5f);
+        controller.targets.push_back({id,{at.x/width,(at.y+extra)/(810+2*extra)}});
+    }
     if (b.has(mouseX, mouseY)) {
         hot = id;
         return true;
@@ -224,6 +229,7 @@ bool HUD::button(Action id, Hit b) {
 }
 #include "room_ui.inc"
 #include "planner_ui.inc"
+#include "wardrobe_ui.inc"
 #include "trial_ui.inc"
 #include "reel_ui.inc"
 
@@ -232,7 +238,7 @@ Canvas HUD::layout(int w, int h, Mode mode) const {
     if (w < h && (room.overlay() || (room.active() && mode == Mode::Paused)))
         minimum = 720;
     if (!console.open && !room.overlay() && !(room.active() && mode == Mode::Paused)) {
-        if (planner.open || reel.open || trial.open || (trial.active && mode==Mode::Paused))
+        if (wardrobe.open || planner.open || reel.open || trial.open || (trial.active && mode==Mode::Paused))
             minimum = 672;
         else if (settings.open)
             minimum = settings.view == Settings::Controls ? 820 : 620;
@@ -248,6 +254,12 @@ Canvas HUD::layout(int w, int h, Mode mode) const {
 
 void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, float best) {
     speech = {};
+    const bool channel = mode == Mode::Running && !cleanFlight && !reel.open && !trial.active && !trial.open &&
+                         !stunt.active() && !console.open && !wires.open && !settings.open && command.empty() &&
+                         !room.overlay() && !room.peerDown && !room.reconnecting && !g.dead && !g.won &&
+                         !g.rules.peaceful && (g.started || g.echo.active) && !g.team.drill && resetProgress <= 0 &&
+                         r.rewindPhase < 0 && r.opening < 0 && r.ending < 0;
+    if (!channel) flightRadio.silence();
     const auto &[themeName, black, shadow, accent, white, disabled] = r.theme();
     rows.clear();
     hot = None;
@@ -255,8 +267,19 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     width = canvas.width;
     extra = pad.extra = canvas.extra;
     pixelScale = r.w / width;
+    controller.targets.clear();
+    controller.zoom=1;
+    controller.offset={};
+    if (controller.active && controller.pointer) {
+        mx=controller.pos.x;
+        my=controller.pos.y;
+    }
     mouseX = mx * width;
     mouseY = canvas.at(mx, my).y;
+    if (wardrobe.open) {
+        suitMenu(r);
+        return;
+    }
     if (reel.open) {
         if (!reel.clean) {
             drawReel(r.theme());
@@ -308,7 +331,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 advance += glyphs[0][ch].adv;
         const bool enter = action == Depart && !touch;
         if (enter)
-            center(x + w - 116, y + 43, "[ENTER]", 18, black);
+            center(x + w - 116, y + 43, controller.active ? "[START]" : "[ENTER]", 18, black);
         float size = min(47.f, (w - (enter ? 187.f : 100.f)) * displaySize / max(1.f, advance));
         text(x + 21, y + 37 + .30f * size, label, size, over ? black : reversed, true);
         // Shared miter at the apex. No pair of overlapping square caps.
@@ -326,7 +349,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         const auto ink = over ? reversed : white;
         box(x, y, w, h, over ? accent : black);
         rect(x + 4, y + 4, 5, h - 8, over ? reversed : legible);
-        std::string label = touch ? "PLAY INTRO" : "[G] PLAY INTRO";
+        std::string label = (touch || controller.active) ? "PLAY INTRO" : "[G] PLAY INTRO";
         if (w >= 340)
             label += "   /   MISSILE RIDE";
         center(x + w * .5f, y + .5f * h + 6, label, w < 340 ? 18.f : min(21.f, w / 22), ink);
@@ -415,7 +438,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             float x = left + 25 + j * 230;
             bool over = button(j ? IntroExit : Intro, {x, 477, span, 59});
             box(x, 477, span, 59, over ? accent : white);
-            center(x + span * .5f, 513, j ? (touch ? "EXIT" : "[ESC] EXIT") : (touch ? "AGAIN" : "[G] AGAIN"),
+            center(x + span * .5f, 513, j ? (touch ? "EXIT" : controller.active ? "[B] EXIT" : "[ESC] EXIT") : (touch || controller.active ? "AGAIN" : "[G] AGAIN"),
                    20, over ? reversed : black);
         }
     } else if (stunt.active() && mode == Mode::Running) {
@@ -429,7 +452,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         text(edge + 16, top + 29, "MISSILE RIDE", 22, white);
         const float exitWidth = touch ? 150 : 190;
         box(width - edge - exitWidth, top, exitWidth, 56, white);
-        center(width - edge - exitWidth * .5f, top + 35, touch ? "SKIP" : "[ESC] SKIP", 21, black);
+        center(width - edge - exitWidth * .5f, top + 35, touch ? "SKIP" : controller.active ? "[START] SKIP" : "[ESC] SKIP", 21, black);
         std::string action = cue == Stunt::Miss   ? "MISSED   /   TRY AGAIN"
                              : flight               ? "LAND ON THE WING"
                              : cue == Stunt::Riding ? "YOU'RE ON"
@@ -468,7 +491,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(0, 0, width, 58, black);
         rect(0, 724, width, 86, black);
         text(32, 38, "DESTINY    /    THE BLACK SUN ERA", 17, legible);
-        text(width - 164, 38, pad.enabled ? "TAP   SKIP" : "[SPACE] SKIP", 16, white);
+        text(width - 164, 38, pad.enabled ? "TAP   SKIP" : controller.active ? "[A] SKIP" : "[SPACE] SKIP", 16, white);
         const float start = t < 2.8f ? 0 : t < 5.4f ? 2.8f : t < 7.9f ? 5.4f : t < 11.4f ? 7.9f : 11.4f;
         const float end = t < 2.8f ? 2.8f : t < 5.4f ? 5.4f : t < 7.9f ? 7.9f : t < 11.4f ? 11.4f : 13.45f;
         if (*line)
@@ -501,7 +524,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(0, 810 - bars, width, bars, black);
         if (t < 11.75f) {
             text(32, 45, "SOVA   /   00", 17, legible);
-            text(width - 164, 45, pad.enabled ? "TAP   SKIP" : "[SPACE] SKIP", 16, white);
+            text(width - 164, 45, pad.enabled ? "TAP   SKIP" : controller.active ? "[A] SKIP" : "[SPACE] SKIP", 16, white);
             const char *line = t < 2.45f   ? "UKRAINE     /     WESTBOUND SUPPLY LINE"
                                : t < 5.86f ? "COMMAND   /   Sova. Put the Ytterbium back."
                                : t < 9.25f ? "COMMAND   /   That is our entire reserve."
@@ -524,12 +547,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         };
         themeSelector(edge, top);
         const bool resize = canResize && !touch;
-        float slot = (span - 226) / (resize ? 5 : 4);
+        float slot = (span - 226) / ((resize ? 5 : 4) + (console.practice ? 0 : 1));
         int i = 0;
         auto tool = [&](Action a, const std::string &label) {
-            tab(a, edge + 234 + slot * i++, top, slot - 8, 37, label, 15);
+            const float length = label.size() * glyphs[layoutStrike]['0'].adv / layoutStrike;
+            tab(a, edge + 234 + slot * i++, top, slot - 8, 37, label, min(15.f,(slot-17)/length));
         };
         tool(OpenSettings, "SETTINGS");
+        if (!console.practice) tool(SuitOpen, "SUITS");
         tool(ToggleMusic, quiet ? "NO MUSIC" : "MUSIC");
         tool(Mute, mute ? "UNMUTE" : "MUTE");
         if (resize)
@@ -540,7 +565,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         float actionY=base-(updateNotice.empty()?75:118);
         introButton(edge,actionY,half,61);
         if (!console.practice)
-            tab(TrialOpen,introAvailable?edge+half+12:edge,actionY,introAvailable?half:span,61,touch?"GHOST RACE":"[V] GHOST RACE",21);
+            tab(TrialOpen,introAvailable?edge+half+12:edge,actionY,introAvailable?half:span,61,touch?"GHOST RACE":controller.active?"[X] GHOST RACE":"[V] GHOST RACE",21);
         if (!updateNotice.empty()) {
             rect(edge, base - 42, span, 31, black);
             center(cx, base - 21, updateNotice, min(17.f, (span - 20) / (.61f * updateNotice.size())), white);
@@ -566,24 +591,26 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         } else
             primary(edge, base + 194, span, Play, "START RUN");
         rect(0, base + 285, width, 46, black);
-        center(cx, base + 314, settings.rules.peaceful ? "PEACEFUL    /    PAUSE FOR GEAR AND HUD"
+        center(cx, base + 314, controller.active ? "LEFT STICK   CURSOR    /    VIEW   CONTROLLER SETUP" : settings.rules.peaceful ? "PEACEFUL    /    PAUSE FOR GEAR AND HUD"
                               : touch ? "DRAG TO LOOK    /    HOLD JUMP TO GLIDE"
                                       : "HOLD JUMP TO GLIDE    /    [ESC] PAUSE", 18, white);
     } else if (mode == Mode::Menu) {
         float sc = std::min(width / 1440.f, 1.f);
-        rect(edge, 36, 212, 34, white);
+        const bool suitHover = !console.practice && button(SuitOpen, {edge,35,212,37});
+        rect(edge, 35, 212, 37, suitHover ? accent : white);
         for (int j = 0; j < 3; j++) {
             float x = edge + 9 + 6 * j, y = 43 + 7 * j;
-            quad({x, y}, {x + 43 - 11 * j, y}, {x + 38 - 11 * j, y + 5}, {x + 5, y + 5}, black);
+            quad({x, y}, {x + 43 - 11 * j, y}, {x + 38 - 11 * j, y + 5}, {x + 5, y + 5}, suitHover ? reversed : black);
         }
-        text(edge + 67, 59, "AIRBORNE ROGUE", 16, black);
+        text(edge + 67, 59, console.practice ? "PRACTICE" : touch ? "FLIGHT SUITS" : controller.active ? "[RS] SUITS" : "[I] FLIGHT SUITS", 15,
+             suitHover ? reversed : black);
         float right = width - edge;
         const bool compact = right - edge < (canResize && !touch ? 1000 : 925);
         const bool resize = canResize && !touch;
         if (resize) {
             bool over = button(Portrait, {edge + 223, 35, 101, 37});
             box(edge + 223, 35, 101, 37, over ? accent : white);
-            center(edge + 273, 59, portraitLock ? "RESTORE" : "9:16  F9", 16, over ? reversed : black);
+            center(edge + 273, 59, portraitLock ? "RESTORE" : controller.active ? "9:16" : "9:16  F9", 16, over ? reversed : black);
         }
         const float lead = resize ? 341 : 235;
         if (!compact && right - edge > lead + 673)
@@ -596,7 +623,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         const float musicWidth = touch ? 96 : 70;
         bool musicOver = button(ToggleMusic, {right - 304, 35, musicWidth, 37});
         box(right - 304, 35, musicWidth, 37, musicOver ? accent : white);
-        center(right - 304 + musicWidth * .5f, 59, quiet ? (touch ? "MUSIC OFF" : "[B] OFF") : "MUSIC", 15,
+        center(right - 304 + musicWidth * .5f, 59, quiet ? (touch ? "MUSIC OFF" : controller.active ? "MUSIC -" : "[B] OFF") : "MUSIC", 15,
                musicOver ? reversed : black);
         for (int i = 0; i < 3; i++) {
             if (touch && i == 1)
@@ -607,7 +634,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             box(x, 35, size, 37, over ? accent : white);
             center(x + size * .5f, 59,
                    i == 0   ? (mute ? "UNMUTE" : "MUTE")
-                   : i == 1 ? "[F11]"
+                   : i == 1 ? (controller.active ? "SCREEN" : "[F11]")
                             : fromRookfall ? "ROOKFALL" : "QUIT",
                    i == 2 && fromRookfall && !touch ? 12 : 15, over ? reversed : black);
         }
@@ -669,7 +696,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         bool over = button(New, {edge, 545, bw, 42});
         rect(edge, 545, bw, 42, black);
         text(edge + 14, 572, "SEED " + serial(g.seed), 16, white);
-        text(edge + 226, 572, touch ? "NEW" : "[N] NEW", 17, over ? white : legible);
+        text(edge + 226, 572, touch || controller.active ? "NEW" : "[N] NEW", 17, over ? white : legible);
         for (bool daily : {false, true}) {
             float y = hasSave ? (daily ? 491.f : 441.f) : (daily ? 545.f : 488.f);
             float left = edge + bw + 14;
@@ -678,7 +705,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             box(left, y, length, height, over ? accent : white);
             if (!daily) setupButton(r, left + 168, y, 51, height);
             auto ink = over ? reversed : black;
-            if (!touch)
+            if (!touch && !controller.active)
                 text(left + 12, y + 28, daily ? "[D]" : "[E]", 17, ink);
             text(left + 52, y + 31, daily ? "DAILY" : "ENDLESS", daily ? 30 : 26, ink, true);
         }
@@ -688,7 +715,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         box(multi.x, multi.y, multi.w, multi.h, multiplayer ? accent : white);
         const auto color = multiplayer ? reversed : black;
         float mid = multi.y + multi.h * .5f;
-        if (touch) {
+        if (touch || controller.active) {
             for (float dy : {-6.f, 6.f}) {
                 const vec2 tip(multi.x + (dy < 0 ? 44 : 39), mid + dy);
                 quad(tip, tip + vec2(-27, 5), tip + vec2(-22, 0), tip + vec2(-27, -5), color);
@@ -700,11 +727,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             primary(edge, 600, bw, ContinueRun, "CONTINUE");
             float left = edge + bw + 14;
             rect(left, 600, 219, 33, black);
-            text(left + 10, 623, (touch ? "STAGE " : "[C]   STAGE ") + two(savedStage) + " / " + two(stages),
+            text(left + 10, 623, (touch || controller.active ? "STAGE " : "[C]   STAGE ") + two(savedStage) + " / " + two(stages),
                  16, white);
             bool start = button(Play, {left, 637, 219, 36});
             box(left, 637, 219, 36, start ? accent : white);
-            center(left + 109, 661, touch ? "NEW RUN" : "[J]  NEW RUN", 16, start ? reversed : black);
+            center(left + 109, 661, touch || controller.active ? "NEW RUN" : "[J]  NEW RUN", 16, start ? reversed : black);
         } else
             primary(edge, 600, bw, Play, "START RUN");
         rect(edge, 689, 326, 33, black);
@@ -723,12 +750,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                        key(Settings::Fire) + "/" + key(Settings::Grab) + " HANDS    " + key(Settings::Dash) +
                                        " BURST    " + key(Settings::Dive) + " SLIDE / DIVE    " +
                                        key(Settings::Contracts) + " CONTRACTS    [ESC] PAUSE";
+        if (controller.active)
+            keys="D-PAD   SELECT     A   CHOOSE     LEFT STICK   CURSOR     VIEW   CONTROLLER SETUP";
         float space=0;
         if(!console.practice) {
             space=212;
             bool ghost=button(TrialOpen,{20,749,192,50});
             box(20,749,192,50,ghost?accent:white);
-            center(116,780,touch?"GHOST RACE":"[V] GHOST RACE",18,ghost?reversed:black);
+            center(116,780,touch?"GHOST RACE":controller.active?"[X] GHOST RACE":"[V] GHOST RACE",18,ghost?reversed:black);
         }
         center(cx+space*.5f,780,keys,min(17.f,(width-space-40)/(.61f*keys.size())),white);
     } else if (atm.open && !online) {
@@ -745,6 +774,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             for (; start < rows.size(); ++start)
                 rows[start].xy = rows[start].xy * counterZoom + shift;
             shift = offset;
+            controller.offset=offset;
+            controller.zoom=counterZoom;
             mouseX = (pointer.x - offset.x) / counterZoom;
             mouseY = (pointer.y - offset.y) / counterZoom;
         };
@@ -796,6 +827,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             const auto time = online && room.winner != room.seat ? std::string()
                               : std::string(g.grade()) + "   " + timeText(g.elapsed) + "   ";
             std::string fitted = c.rig && c.has(c.rig) ? std::string("    RIG / ") + stock[c.rig].title : "";
+            if (!saveFailed && !online && !console.practice && wardrobe.award > 0 &&
+                c.stage == Wardrobe::patterns[wardrobe.award].flight)
+                fitted = std::string("   NEW SUIT / ") + Wardrobe::patterns[wardrobe.award].name;
             rowText(197, time + "CONTRACTS +" + c.money(c.earned) + fitted);
             if (online) {
                 rowText(231, health + "    ARMOUR " + two(c.shields) + "    SCRAP " + two(c.scrap));
@@ -841,7 +875,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             float bx = x + actions + 8, bw = w - 56 - actions;
             bool open = button(OpenBank, {bx, 584, bw, 44});
             box(bx, 584, bw, 44, open ? accent : black);
-            center(bx + bw * .5f, 612, touch ? "BKO ATM" : "[A] BKO ATM", min(17.f, bw * .107f),
+            center(bx + bw * .5f, 612, touch ? "BKO ATM" : controller.active ? "[X] BKO ATM" : "[A] BKO ATM", min(17.f, bw * .107f),
                    open ? reversed : white);
         }
         if (pickup) {
@@ -876,7 +910,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                    counter && c.second ? "SLOTS FULL" :
                    c.reshuffles >= c.rerollLimit()
                        ? "NO REROLLS"
-                       : (touch ? "REROLL  " : "[R]  REROLL  ") +
+                       : (touch ? "REROLL  " : controller.active ? "[Y] REROLL  " : "[R]  REROLL  ") +
                              (c.rerollCost() ? c.money(c.rerollCost()) : "FREE"),
                    min(16.f, actions * .064f), hover ? reversed : black);
         } else if (!end) {
@@ -1011,13 +1045,15 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     box(36,by,len,46,over?accent:white);
                     std::string prompt = j?"R   ":"L   ";
                     prompt+=wpn?gunName(wpn):c.pendingGun?"RESERVED":"OPEN SLOT";
-                    if(c.second) prompt+=(touch ? "   SELL  " : j?"   [5] SELL  ":"   [4] SELL  ")+c.money(c.tradeValue(wpn));
+                    if(c.second) prompt+=(touch || controller.active ? "   SELL  " : j?"   [5] SELL  ":"   [4] SELL  ")+c.money(c.tradeValue(wpn));
                     text(51,by+30,prompt,min(17.f,(len-30)/(.61f*prompt.size())),over?reversed:black);
                 }
             }
             text(52, 738, line, min(17.f, (len - 30) / (.61f * line.size())), white);
         }
         column({});
+        controller.zoom=1;
+        controller.offset={};
         mouseX = pointer.x;
         mouseY = pointer.y;
     } else if (mode == Mode::Running) {
@@ -1372,7 +1408,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     call = (touch ? "YB + EMP" : key(Settings::TimeSlip) + " + " + key(Settings::Pulse)) +
                            "   SPEND ECHO FOR REMOTE EMP";
                 else if (g.echo.active && g.echo.age < 1.4f && glm::distance(g.p, g.echo.p) > 3.f)
-                    call = "SOVA II   /   I'll draw their fire.";
+                    call = "SOVA II   /   DECOY";
                 else if (g.last == 4 && g.hasUpdraft() && g.updraft.crest && g.fleet[7].wreck < 0)
                     call = "LAND AT STREAMERS   /   +" + std::to_string(3 + g.run.has(Bloodhound)) + " SCRAP";
                 else if (g.last == 4 && g.hasUpdraft() && g.updraft.climbing)
@@ -1482,7 +1518,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     brief(28, cv.active ? (cv.day ? "DAILY   /   PEACEFUL" : "ENDLESS   /   PEACEFUL")
                                         : two(c.stage) + "   /   " + stageName(c.stage), legible);
                     brief(57, "RPG   /   3 SCRAP PER RELOAD   /   INFINITE REWINDS", white);
-                    brief(84, touch ? "PAUSE FOR GEAR AND HUD" : "[ESC]   BUY AIRBURST OR MINIGUN   /   HIDE HUD", white);
+                    brief(84, touch || controller.active ? "PAUSE FOR GEAR AND HUD" : "[ESC]   BUY AIRBURST OR MINIGUN   /   HIDE HUD", white);
                 } else if (cv.custom) {
                     brief(28, "CUSTOM ENDLESS   /   SEED " + cv.plan.seedLabel(), legible);
                     brief(57, std::string(gunName(g.weapon)) + "   /   " + (c.rig ? stock[c.rig].title : "NO RIG"), white);
@@ -1569,7 +1605,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         if (reel.available && !online && !stunt.active() && !g.shop) {
             bool over = button(ReelOpen, {cx-258,65,516,55});
             rect(cx-258,65,516,55,over ? accent : black);
-            center(cx,101,touch ? "FLIGHT REPLAY" : "[F8]   FLIGHT REPLAY",20,over ? reversed : legible);
+            center(cx,101,touch ? "FLIGHT REPLAY" : controller.active ? "FLIGHT REPLAY" : "[F8]   FLIGHT REPLAY",20,over ? reversed : legible);
         }
         float a = cx - 258;
         rect(a + 7, 138, 516, 556, black);
@@ -1634,13 +1670,13 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             auto offer = [&](Run::Module mod, int n, Action action, const char *name) {
                 const int price = Run::moduleCost(mod);
                 const bool fitted = g.run.fitted(mod);
-                const std::string shortcut = touch || fitted ? "" : "[" + std::to_string(n + 1) + "] ";
+                const std::string shortcut = touch || fitted || controller.active ? "" : "[" + std::to_string(n + 1) + "] ";
                 control(n, action, shortcut + name, fitted ? "FITTED" : std::to_string(price) + " SCRAP",
                         !fitted && g.run.scrap >= price);
             };
             offer(Run::Airburst, 0, BuyAirburst, "AIRBURST");
             offer(Run::Minigun, 1, BuyMinigun, "MINIGUN");
-            control(2, ToggleFlightHUD, touch ? "HUD" : "[H] HUD", cleanFlight ? "SHOW" : "HIDE", true);
+            control(2, ToggleFlightHUD, touch || controller.active ? "HUD" : "[H] HUD", cleanFlight ? "SHOW" : "HIDE", true);
         } else if (g.convoy.active) {
             const auto &cv = g.convoy;
             detail(310, std::to_string(cv.metres) + " M   /   " + std::to_string(g.run.kills) +
@@ -1657,7 +1693,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             detail(310, g.run.hearts ? "Fell from the convoy. No rewinds left."
                                      : "Suit breached. No rewinds left.");
             detail(348, approach ? (settings.rules.rewinds ? "Retry this flight. Land to refill rewinds." : "Retry this flight. Land to save.")
-                                 : (touch ? "BEACON " : "[ENTER]  BEACON ") + two(savedStage - 1) + (settings.rules.rewinds ? "    /    REWINDS " + std::to_string(settings.rules.rewinds) : ""));
+                                 : (touch || controller.active ? "BEACON " : "[ENTER]  BEACON ") + two(savedStage - 1) + (settings.rules.rewinds ? "    /    REWINDS " + std::to_string(settings.rules.rewinds) : ""));
             detail(384, touch ? "Resume at the beacon or pick a new seed." : reset);
         } else {
             detail(310, "PARTS " + two(g.run.book.parts) + "/24    KILLS " + two(g.run.kills) + "    RIDES " +
@@ -1669,6 +1705,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                          " SLIDE / DIVE   " + key(Settings::Dash) + " BURST");
             detail(384, lost    ? "Parts carry over. Gear is lost."
                         : touch ? "JOBS FOR CONTRACTS   /   HOLD YB TO SLOW TIME"
+                        : controller.active ? "VIEW   CONTROLLER SETUP     /     START   RESUME"
                         : quiet ? "[B] MUSIC OFF  [M] AUDIO  [T] THEME  [F11] SCREEN"
                                 : "[B] MUSIC ON   [M] AUDIO  [T] THEME  [F11] SCREEN");
         }
@@ -1678,7 +1715,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             const bool over = button(ToggleFlightHUD, b);
             box(b.x, b.y, b.w, b.h, over ? accent : white);
             const auto ink = over ? reversed : black;
-            center(b.x + 74, b.y + 29, touch ? "HUD" : "[H] HUD", 17, ink);
+            center(b.x + 74, b.y + 29, touch || controller.active ? "HUD" : "[H] HUD", 17, ink);
             center(b.x + 74, b.y + 54, cleanFlight ? "SHOW" : "HIDE", 16, ink);
         }
         primary(a + 29, 420, showCapture ? 299 : 458, lost ? Retry : Play,
@@ -1697,7 +1734,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             box(a + 29, y, span, 48, over ? accent : white);
             center(a + 29 + span / 2, y + 31,
                    j      ? "MAIN MENU"
-                   : lost ? (touch ? "NEW SEED" : "NEW SEED   [N]")
+                   : lost ? (touch || controller.active ? "NEW SEED" : "NEW SEED   [N]")
                           : reset,
                    17, over ? reversed : black);
             if (j && !lost) {
@@ -1712,6 +1749,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             rewindHUD(g, r);
         else
             flightHUD(g, r, onboarding);
+        if (channel && !onboarding) radioHUD(r.theme());
     }
     if (!modal && !stunt.active() && mode == Mode::Running && r.opening < 0 && g.hitCue.remaining > 0)
         damageHUD(g, r);
@@ -1741,7 +1779,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         roomFlight(g, r.theme());
     if (!online && console.open) {
         hot = None;
-        console.draw(*this, r.theme(), pad.enabled);
+        console.draw(*this, r.theme(), pad.enabled || controller.active);
     }
     if (!online && saveFailed && !console.practice && !atm.open && !console.open && !settings.open &&
         r.room < 0 && r.opening < 0 && r.ending < 0) {
@@ -1766,7 +1804,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     }
 }
 
+#include "gamepad_ui.inc"
 void HUD::flushDraw() {
+    if (controller.active) controllerLayer();
     if (extra)
         for (auto &point : rows)
             point.xy.y = 405 + (point.xy.y - 405) * (405 / (405 + extra));

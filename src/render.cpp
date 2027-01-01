@@ -911,7 +911,10 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             avatar = Avatar::Sova;
             form = 0;
             glUniform1i(glGetUniformLocation(prog,"ghostPass"),g.convoy.active || trialGhost);
+            const int ownDesign = suitDesign;
+            suitDesign = partnerDesign;
             drawSuit(*this, *partner);
+            suitDesign = ownDesign;
             glUniform1i(glGetUniformLocation(prog,"ghostPass"),0);
             form = transform;
             avatar = pilot;

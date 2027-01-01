@@ -103,6 +103,7 @@ function startRound(array &$r, int $now): void {
     $r['revived'] = $r['spent'] = $r['scrap'] = [0, 0];
     $r['pose'] = ['-', '-'];
     $r['accepted'] = [0, 0];
+    $r['suits'] = [0, 0];
 }
 
 function lobby(int $code, string $token, int $seat, array $r): string {
@@ -165,6 +166,7 @@ function play(array &$r, int $seat, array $p, int $now): void {
         (int)$p[8] !== $r['revived'][$seat]) return;
     $r['scrap'][$seat] = (int)$p[7];
     $r['pose'][$seat] = $p[9];
+    $r['suits'][$seat] = (int)($p[10] ?? 0);
     // Distinguish the last accepted pose from the last poll. A poll
     // reaching us after a finish cannot commit a new throw.
     $r['accepted'][$seat] = (int)$p[4];
@@ -213,7 +215,8 @@ function relay(string $root, string $body): string {
     $op = $p[1] ?? '';
     // Only a pilot who understands the short route can fill a Sprint seat.
     $canSprint = $op === 'J' && ($p[3] ?? '') === 'S';
-    if ($p[0] !== 'S1' || count($p) !== (['C' => 3, 'J' => $canSprint ? 4 : 3, 'P' => 10, 'L' => 4][$op] ?? 0))
+    $suit = $op === 'P' && isset($p[10]) && preg_match('/\A[0-3]\z/', $p[10]);
+    if ($p[0] !== 'S1' || count($p) !== (['C' => 3, 'J' => $canSprint ? 4 : 3, 'P' => $suit ? 11 : 10, 'L' => 4][$op] ?? 0))
         reject(400);
     if ($op === 'C') {
         if (!in_array($p[2], ['R', 'C', 'S'], true)) reject(400);
@@ -266,7 +269,8 @@ function relay(string $root, string $body): string {
         return implode(' ', ['S1', $p[4], $r['round'], $r['stage'], $r['phase'], $ms, $r['winner'],
                              $r['down'], $r['ready'], ...$r['score'], ...$r['revived'], ...$r['spent'],
                              $r['scrap'][$peer], $r['pose'][$peer],
-                             min(TIMEOUT, max(0, $now - $r['seen'][$peer])), $r['accepted'][$seat] ?? -1]);
+                             min(TIMEOUT, max(0, $now - $r['seen'][$peer])), $r['accepted'][$seat] ?? -1,
+                             'SUIT1', $r['suits'][$peer] ?? 0]);
     });
 }
 

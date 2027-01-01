@@ -10,7 +10,7 @@ from check_reconnect import depart
 def status(c):
     c.p.stdin.write("lift state\n")
     c.p.stdin.flush()
-    keys = "dual role peer can_join rail firing kills ally shared rotary belt fuel scrap release vy live style dead launched shots"
+    keys = "dual role peer can_join rail firing kills ally shared rotary belt fuel scrap release vy live style dead launched shots peer_suit suit"
     data = list(map(float, c.p.stdout.readline().split()))
     assert len(data) == len(keys.split())
     return SimpleNamespace(**dict(zip(keys.split(), data)))
@@ -26,7 +26,12 @@ def drill():
         a, b = clients
         a.send("desktop")
         b.send("portrait")
+        a.send("suit 2")
+        b.send("suit 1")
         session(clients)
+        until(clients, lambda x, y: status(a).peer_suit == 1 and status(b).peer_suit == 2, "peer suits")
+        assert status(a).suit == 2 and status(b).suit == 1
+        print("PASS independent suit choices over the private relay")
         for stage in range(1, 4):
             a.send("finish")
             until(clients, lambda x, y: x.phase == y.phase == "I", "travel")

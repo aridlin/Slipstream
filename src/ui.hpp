@@ -1,8 +1,10 @@
 #pragma once
 #include "render.hpp"
 #include "reel_panel.hpp"
+#include "wardrobe.hpp"
 #include "trial.hpp"
 #include "dialogue.hpp"
+#include "flight_radio.hpp"
 #include "settings.hpp"
 #include "frame_history.hpp"
 #include "wiring.hpp"
@@ -52,7 +54,9 @@ enum Action {
     TrialMinus, TrialLast=TrialMinus+TrialCourse::Count*2-1,
     OpenMultiplayer, HostRace, HostCoop, JoinRoom, RoomBack, RoomConfirm, RoomErase,
     RoomDigit0, RoomDigit1, RoomDigit2, RoomDigit3, RoomDigit4, RoomDigit5,
-    RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave, HostSprint
+    RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave, HostSprint,
+    SuitOpen, SuitBack, SuitPrev, SuitNext, SuitLeft, SuitRight, SuitPose, SuitEquip,
+    SuitFirst, SuitLast = SuitFirst + Wardrobe::count - 1
 };
 // Preserve 405 as the vertical centre of the original flight instruments.
 struct Canvas {
@@ -86,14 +90,29 @@ struct HUD {
     ReelPanel reel;
     void drawReel(const Theme &);
     void flushDraw();
+    Wardrobe wardrobe;
+    glm::ivec4 suitViewport{};
+    void suitMenu(Renderer &);
     FlightPlanner planner;
     void planMenu(const Renderer &);
     void setupButton(const Renderer &, float x, float y, float w, float h);
     Stunt stunt;
     bool offerIntro = true;
     dialogue::Caption speech;
+    FlightRadio flightRadio;
+    void radioHUD(const Theme &);
     Terminal console;
     TouchPad pad;
+    struct PadUI {
+        bool attached=false, active=false, pointer=false, open=false, waiting=false;
+        int row=0;
+        vec2 pos{.5f,.5f}, offset{};
+        float zoom=1;
+        struct Target { Action id; vec2 center; };
+        std::vector<Target> targets;
+    } controller;
+    void controllerLayer();
+
     bool hasSave = false, saveFailed = false, fromRookfall = false;
     int savedStage = 1;
     ATM atm;

@@ -62,13 +62,16 @@ class Pilot:
         self.port = port
         self.seq = 0
 
-    def send(self, action="P", *, stage_round=1, scrap=0, revived=0, pose="-", seq=None):
+    def send(self, action="P", *, stage_round=1, scrap=0, revived=0, pose="-", seq=None, suit=None):
         if seq is None:
             self.seq += 1
             seq = self.seq
         msg = f"S1 P {self.code} {self.token} {seq} {stage_round} {action} {scrap} {revived} {pose}"
+        if suit is not None:
+            msg += f" {suit}"
         _, reply = request(self.port, msg)
-        assert reply[:2] == ["S1", str(seq)] and len(reply) == 19, reply
+        assert reply[:2] == ["S1", str(seq)] and len(reply) == 21 and reply[19] == 'SUIT1', reply
+        self.peer_suit = int(reply[20])
         names = "round stage phase ms winner down ready s0 s1 r0 r1 cost0 cost1 scrap pose age accepted".split()
         return {k: v if k in ("phase", "pose") else int(v) for k, v in zip(names, reply[2:])}
 
@@ -141,6 +144,23 @@ class Rooms(unittest.TestCase):
                 path.write_text(guard + "\n" + json.dumps(shard))
                 return
         self.fail("Missing room")
+
+    def test_suits_track_the_accepted_pose(self):
+        for mode in ('C', 'R'):
+            a, b = self.pair(mode)
+            self.age(a, "until", 0)
+            a.send(pose="first", suit=2)
+            self.assertEqual(b.send(pose="second", suit=1)["pose"], "first")
+            self.assertEqual(b.peer_suit, 2)
+            a.send(pose="repeated", seq=a.seq, suit=3)
+            self.assertEqual(a.peer_suit, 1)
+            self.assertEqual(b.send()["pose"], "first")
+            self.assertEqual(b.peer_suit, 2)
+            a.send()
+            self.assertEqual(a.peer_suit, 0)
+            for bad in ("4", "-1", "3 0", "03", "1.5"):
+                request(a.port, f"S1 P {a.code} {a.token} 400 1 P 0 0 - {bad}", 400)
+            a.leave()
 
     def test_countdown_and_leave(self):
         a, b = self.pair()

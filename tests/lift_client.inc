@@ -9,7 +9,7 @@ if (task == "state") {
               << int(g.allyHits[3]) << ' ' << g.run.rotary << ' ' << g.run.belt
               << ' ' << int(g.team.seat.fuel * 1000) << ' ' << g.run.scrap
               << ' ' << g.unhook << ' ' << g.velocity.y << ' ' << g.peerLive
-              << ' ' << g.style.points << ' ' << g.dead << ' ' << g.team.launched << ' ' << g.team.otherShots << std::endl;
+              << ' ' << g.style.points << ' ' << g.dead << ' ' << g.team.launched << ' ' << g.team.otherShots << ' ' << m.peerSuit << ' ' << app.world.suitDesign << std::endl;
     continue;
 }
 assert(g.linked && v.stage == 4 && m.phase == 'G');

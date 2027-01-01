@@ -52,6 +52,16 @@ int main(int argc, char **argv) {
                 app.keydown(SDLK_F9);
                 app.hud.pad.enabled = true;
             }
+        } else if (command == "suit") {
+            int id;
+            std::cin >> id;
+            assert(id>=0 && id<Wardrobe::count);
+            app.log.bestStage=stages;
+            app.act(SuitOpen);
+            app.act(SuitFirst+id);
+            app.act(SuitEquip);
+            app.act(SuitBack);
+            assert(app.world.suitDesign==id);
         } else if (command == "snap") {
             std::string name;
             std::cin >> name;

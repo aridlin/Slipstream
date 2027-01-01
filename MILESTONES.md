@@ -143,3 +143,26 @@ Private Linux preview following 94b684d. Two scripted Flight 12 drills teach tak
 - Build with make outputs/Slipstream-playtest test-ghost test-room-lan and run python3 tooling/linux_preview.py with an empty destination directory on a secondary drive. In the extracted build run Pilot.sh or Gunner.sh. Use headphones to check the gunner’s side. Hold R to try again.
 
 Next priorities include earned cosmetics, radio reactions, more human playtesting, input parity and platform performance. No public channel changed.
+
+## 0.9 · Earned suits, controller and radio
+
+### What to try
+
+- In the private preview, clear Flight 5 and open Flight Suits with I at the title. Rotate with up and down, switch pose with Tab and equip with Enter. Static unlocks on 15 and Afterimage on 30. Old profile progress counts. Each pattern reaches the gloves, sleeves, pack, wings, helmet and prologue. A compatible private LAN relay also carries your choice to the other pilot.
+- The controller layout and flight drills are in the [preview guide](tooling/preview.md). View opens button swaps, stick settings and inversion. Use right stick click to revive a downed partner. Hold left stick click and press D-pad up to leave an echo in a solo campaign. Space and distance matter when you try jumping from its shoulder.
+- On Standard Flight 6 with seed 1, use the echo as a step or trigger the EMP near it. Sova answers the second voice differently. Near misses, linked landings, weather, the convoy, a missile ride and co-op rescues can also prompt a short exchange. Written dialogue carries the words. The audio uses the existing recorded Kenney vowels. A warning can cut the sound without hiding the caption.
+
+### Evidence
+
+- Run `make test-pilots` on Linux with offscreen OpenGL and SDL virtual controller support. The test covered analog input, rebinding, trigger thresholds, loss of focus, controller removal and reconnect, outfit selection, lobby input, vertical play, wiring, ATM, shops, crew, replay and charging exactly five scrap for a revive. No physical pad, Steam Deck or human usability test yet.
+- An isolated suit test stepped through 30 settlements, reloaded three earned designs and replayed the first five deliveries. A locked design, bad preference, failed write and retry all preserved the run. All 80 rotating views fit the viewport. In a separate draw-order comparison of 400 frame pairs, removing the overlapping chin and vane faces reduced changed pixels from 1,017 to 398 overall and 53 to six in the worst frame. The final 1280 × 720 offscreen glide preview took 3.23 ms median and 4.94 ms at p95 across 120 fenced frames on an RTX 4060 Ti. This measures the preview only.
+- Run `make listen-radio` and compare the two files ending in `-AB.flac` in work/listen/radio/compare. The first five seconds are effects only. The repeat adds the radio over identical pilot inputs. The pulses initially covered part of the EMP tail. Spacing the words and delaying the answer for at least 560 ms after activation made the rise easier to hear. The final takes measured −21.00 to −20.98 LUFS with true peaks at or below −6.09 dBTP. Both rendered comparisons matched a second capture byte for byte. The score was muted for these tests.
+- During development `make test` cleared 30 flights on each of three scripted routes. The final cargo shortcut run boarded the broken section at 7.736 s and reached Flight 30. Checkpoint rollback, 30 flight ghosts and the stunt card passed. All seven custom Endless cases plus 12 Standard and Peaceful cases across two seeds and three routes passed.
+- Two Linux clients on one computer completed a full three-heat Sprint with a rematch. The private relay received distinct suit choices. Delayed requests and lost replies covered a throw, five-scrap rescue, single finish point, crew transfer and safe pilot release. This is loopback evidence. There is no physical WAN test here.
+- The Windows private build passed static resource, profile and import checks after excluding the WinHTTP transport from the offline build. Test with `python3 tooling/verify_preview.py outputs/Slipstream-playtest.exe`. No Windows execution. Local Emscripten snapshots passed headless Chromium title, portrait touch, clean HUD, progress rollback and a simulated gamepad path to flight and pause. The web development version string still reads 0.7.1 and Chromium warned about legacy audio callbacks. No deployment.
+
+### Saves and next checks
+
+The private profile remains separate. Only the optional PAD1 settings tail and suit-v1.txt are new. No campaign schema change. Close the preview and return to the previous install to roll back. Earlier builds ignore the sidecar and can discard new control settings on save.
+
+Next priorities are a visible Flight School, a demo with a separate asset set, controller tests with new players and physical devices, web audio compatibility and save slots. See the [preflight inventory](tooling/demo_assets.md) before assembling public material.

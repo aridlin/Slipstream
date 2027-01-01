@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Bundle an existing Linux playtest after make test-ghost and make test-room-lan."""
 import hashlib
+import re
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tarfile
+
+from verify_preview import verify
 
 
 def digest(path):
@@ -14,6 +17,7 @@ def digest(path):
 
 
 def bundle(parent):
+    verify(Path("outputs/Slipstream-playtest"))
     rev = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     out = parent / ("Slipstream-0.9-" + rev[:7])
     out.mkdir()
@@ -30,7 +34,10 @@ def bundle(parent):
     copy("tooling/rooms/lan.py", "Lan.py", True)
     copy("tooling/rooms/index.php", "Relay/index.php")
     copy("tooling/preview.md", "START-HERE.md")
-    for item in ["README.md", "MILESTONES.md", "tooling/preview.md", "assets/Slipstream.png", *Path("docs").glob("*.png")]:
+    for item in ["README.md", "MILESTONES.md", "tooling/preview.md",
+                 "STORY-BUILD.md", "tooling/demo_assets.md", "tooling/rooms/README.md",
+                 "tooling/telemetry/README.md",
+                 "assets/Slipstream.png", *Path("docs").glob("*.png")]:
         copy(item)
     for pattern in ["*-LICENSE", "*.txt", "audio/*.txt", "band/*.txt"]:
         for item in Path("assets").glob(pattern):
@@ -53,6 +60,10 @@ export SLIPSTREAM_DISABLE_UPDATES=1
 export SLIPSTREAM_CLIP_DIR="${SLIPSTREAM_CLIP_DIR:-$here/Clips}"
 exec """ + command + ' "$@"\n')
         path.chmod(0o755)
+    for doc in ("README.md", "START-HERE.md", "MILESTONES.md"):
+        for link in re.findall(r'\]\(([\w./-]+)\)', (out / doc).read_text()):
+            if not (out / link).is_file():
+                raise FileNotFoundError(f"{doc} links to missing file {link}")
     sums = "".join(f"{digest(p)}  {p.relative_to(out)}\n" for p in sorted(out.rglob("*")) if p.is_file())
     (out / "SHA256SUMS").write_text(sums)
     archive = parent / (out.name + "-Linux-x64.tar.gz")

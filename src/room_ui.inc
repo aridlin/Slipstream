@@ -24,6 +24,7 @@ void HUD::roomFlight(const Game &g, const Theme &t) {
         const std::string prompt = room.pending ? "REVIVING..."
                                    : !canPay ? "REVIVE   /   " + std::to_string(g.run.scrap) + " OF 5 SCRAP"
                                    : pad.enabled ? "REVIVE   /   5 SCRAP"
+                                                 : controller.active ? key(Settings::Camera)+" REVIVE   /   5 SCRAP"
                                                  : "[V] REVIVE   /   5 SCRAP";
         const bool stop = room.stage < stages && !room.pending;
         const float cx = b.x + b.w * .5f;
@@ -67,7 +68,7 @@ void HUD::roomUI(const Renderer &r, Mode mode) {
     using R = RoomView;
     const auto &[name, ink, shadow, accent, paper, disabled] = r.theme();
     const auto mark = legibleAccent(r.theme()), reverse = accentText(r.theme());
-    const bool touch = pad.enabled;
+    const bool touch = pad.enabled || controller.active;
     const auto state = room.state;
     const float cx = width / 2;
     const int me = room.seat, peer = 1 - me;

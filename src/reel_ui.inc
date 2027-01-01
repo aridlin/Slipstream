@@ -55,7 +55,8 @@ void HUD::drawReel(const Theme &p) {
     buttonAt(ReelKey,left+step*5,base,step-6,key ? "- KEY" : "+ KEY",key);
     if (!pad.enabled && span > 760) {
         rect(left,base+60,span,30,p.ink,.94f);
-        center(width*.5f,base+81,v.camera < 2 ?
+        center(width*.5f,base+81,controller.active ?
+            "A  PLAY    D-PAD  SEEK    Y  CAMERA    X  KEY    LB  SPEED    RB  SAVE    B  BACK" : v.camera < 2 ?
             "SPACE  PLAY    ARROWS  SEEK    V  CAMERA    H  HIDE    ESC  BACK" :
             "DRAG  LOOK    WASD + QE  MOVE    WHEEL  ZOOM    K  KEYFRAME    H  HIDE",15,p.paper);
     }

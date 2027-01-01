@@ -110,7 +110,8 @@ void HUD::planMenu(const Renderer &r) {
     }
     const float foot=146+h*6;
     rect(x,y+foot,600,2,paper,.4f);
-    center(x+300,y+foot+31,pad.enabled ? "TAP A VALUE TO CHANGE IT" :
+    center(x+300,y+foot+31,pad.enabled ? "TAP A VALUE TO CHANGE IT" : controller.active ?
+           "D-PAD  CHANGE    LB / RB  PAGE    START  FLY" :
            "ARROWS  CHANGE    TAB  PAGE    ENTER  FLY",17,paper);
     tab(PlanBack,0,foot+51,122,64,"BACK",false,19);
     tab(PlanReset,132,foot+51,126,64,"RESET",false,19);
