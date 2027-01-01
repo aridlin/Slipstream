@@ -31,6 +31,8 @@ Game::Hold Game::findHold(int id, vec3 b, vec3 f, bool anticipate) const {
     auto probe = [&](vec3 dir) -> Hold {
         for (float t = .025f; t <= radius + .15f; t += .15f) {
             vec3 e = b + dir * min(radius, t);
+            if (d.finned() && touchesFin(e))
+                break;
             float top = footSurface(hull, e);
             if (top < -20)
                 continue;

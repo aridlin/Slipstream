@@ -100,6 +100,30 @@ void checkOutside(const Game &g) {
         assert(q.y >= c.parts[k].hi - .004f || q.y + 1.79f <= c.parts[k].lo + .004f);
 }
 
+void slopingVault() {
+    // A long diagonal catch at the pointed end of a wing. The landing
+    // spot is a few centimetres below the edge, enough to snag the toes.
+    for (float side : {-1.f, 1.f}) {
+        vec3 start(side * 15.47f, -2.02f, 3.90f);
+        auto g = approach(0, start);
+        vec3 lip(side * 13.388f, 0, 3.484f), top(side * 12.385f, 0, 3.285f);
+        lip.y = roof(0, lip.x, lip.z);
+        top.y = roof(0, top.x, top.z);
+        assert(lip.y > top.y);
+        g.speed = 21;
+        g.attach(0, start, top, lip);
+        Input input;
+        input.grab = input.jump = true;
+        for (int j = 0; j < 60 && g.mantle >= 0; ++j) {
+            g.tick(input);
+            checkOutside(g);
+            input.jump = false;
+        }
+        assert(g.floor == 0 && g.mantle < 0);
+        assert(glm::distance(g.fleet.front().pose.local(g.p), top) < .003f);
+    }
+}
+
 void traverseCorner() {
     for (float side : {-1.f, 1.f}) {
         auto g = approach(-1, {0, -1.45f, 4.f});
@@ -157,6 +181,22 @@ void traverseTail() {
         }
         assert(g.floor == 0 && g.mantle < 0);
     }
+}
+
+void blockedHold() {
+    // Both endpoints are clear. A diagonal reach can still cross the
+    // fin on the way to the lip, or a door post on the way over it.
+    for (float side : {-1.f, 1.f})
+        for (int style : {0, 5}) {
+            vec3 dir = style == 5 ? vec3(-.64f * side, 0, -.768375f) : vec3(.577f * side, 0, -.8167f);
+            vec3 start = style == 5 ? vec3(4.46f * side, -.84f, 4.8f) - dir * 1.975f
+                                    : vec3(-.42f * side, -1.19f, 14.2f);
+            auto g = approach(style, start);
+            g.speed = 20;
+            g.velocity = dir * g.speed;
+            g.yaw = atan2f(-dir.x, -dir.z);
+            assert(!g.nextHold().ready);
+        }
 }
 
 void cargoDoor() {
@@ -328,8 +368,10 @@ int main() {
     wingReach();
     deckPrecision();
     finClearance();
+    slopingVault();
     traverseCorner();
     traverseTail();
+    blockedHold();
     cargoDoor();
     rocketContacts();
     mountedApproach();

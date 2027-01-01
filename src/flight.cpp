@@ -311,19 +311,6 @@ vec3 gripMotion(int hull, vec3 from, vec3 to) {
     return clear;
 }
 
-bool clearVault(const Craft &d, vec3 edge, vec3 top) {
-    Slab part;
-    if (intersects(d.hull(), top, part))
-        return false;
-    if (!d.finned())
-        return true;
-    // Both endpoints can be clear when a diagonal vault cuts across the fin.
-    for (int j = 0; j <= 4; ++j)
-        if (touchesFin(glm::mix(edge, top, j * .25f)))
-            return false;
-    return true;
-}
-
 bool insideHold(vec3 q) {
     return q.z <= 1.5f && q.z >= bulkhead + bodyRadius && abs(q.x) <= doorway - bodyRadius && q.y >= -.025f &&
            q.y + bodyHeight <= clearance + .01f;
@@ -344,7 +331,7 @@ vec3 clipBay(vec3 a, vec3 &b) {
         b.z = front;
         return {0, 0, 1};
     }
-    if (b.z <= bulkhead || abs(b.x) <= side)
+    if (b.z <= bulkhead)
         return {};
     if (a.z > aft && b.z < a.z) {
         float entry = sat((a.z - rear) / (a.z - b.z));
@@ -353,11 +340,28 @@ vec3 clipBay(vec3 a, vec3 &b) {
             return {0, 0, 1};
         }
     }
+    if (abs(b.x) <= side)
+        return {};
     if (abs(a.x) <= side + skin || (abs(a.x) < doorway && a.z <= aft)) {
         b.x = std::copysign(side, b.x);
         return {b.x > 0 ? -1.f : 1.f, 0, 0};
     }
     return {};
+}
+
+bool clearVault(const Craft &d, vec3 edge, vec3 top) {
+    Slab part;
+    if (intersects(d.hull(), top, part))
+        return false;
+    if (d.hull() == 5 && edge.y == 0)
+        return clipBay(edge, top) == vec3(0);
+    if (!d.finned())
+        return true;
+    // Both endpoints can be clear when a diagonal vault cuts across the fin.
+    for (int j = 0; j <= 4; ++j)
+        if (touchesFin(glm::mix(edge, top, j * .25f)))
+            return false;
+    return true;
 }
 } // namespace
 
@@ -1031,7 +1035,15 @@ void Game::moveRunner(Input i) {
         // Get the boots clear before crossing the face of a tall load.
         float delay = .53f * ease((haul.y - hook.y) / .72f);
         vec3 path = glm::mix(hook, haul, ease((u - delay) / (1 - delay)));
-        path.y = std::lerp(hook.y, haul.y, lift) + .055f * sinf(u * 3.141593f);
+        // A sloping wing or rounded fuselage can be higher than the
+        // landing point. Lift to the lip first, then follow the crown.
+        // Leave larger obstacles to the body sweep.
+        float height = max(lip.y, haul.y);
+        float deck = footSurface(d.hull(), {path.x, height, path.z});
+        if (deck >= min(lip.y, haul.y) - .02f && deck <= height + .145f)
+            height = max(haul.y, deck);
+        float clearance = lip.y > haul.y ? .11f : .055f;
+        path.y = std::lerp(hook.y, height, lift) + clearance * sinf(u * 3.141593f);
         path = gripMotion(d.hull(), d.old.local(from), path);
         p = worldContact(m, d.hull(), path, u >= 1);
         speed = std::lerp(speed, glm::length(inertia), .19f);
