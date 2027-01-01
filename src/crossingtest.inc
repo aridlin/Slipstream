@@ -216,6 +216,10 @@ void verifyCrossing() {
     cmd("aurelia");
     require(world.room == 0, "Room command failed");
     keydown(SDLK_SPACE);
+    require(hud.offer.active(), "Room skip bypassed the tutorial");
+    keydown(SDLK_ESCAPE);
+    keydown(SDLK_n);
+    keydown(SDLK_ESCAPE);
     keydown(SDLK_SPACE);
     advance(.38f);
     frame();

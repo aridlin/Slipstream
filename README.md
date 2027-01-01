@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.95.2**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.95.3**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -8,7 +8,7 @@ You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that 
 
 ## Flight School and campaign saves
 
-On a fresh standalone campaign or after the first Black Sun conversation, Aurelia offers Sova a warm-up. **Tutorial, part 1** is based on the concept and dialogue by **ErRAR_2008**. Press Enter or tap to reveal a line, then advance. Escape skips to the choice. **Yes** takes you into the simulator. **No** continues to the theft. Pause a drill and choose **Mission** to leave training early. Replay the scene from **Flight School → Briefing** with **T** or the controller's **X** button.
+Aurelia offers Sova a warm-up immediately after the Black Sun conversation, even with an existing save or Flight School medals. Skipping the conversation takes you to the offer. A normal Continue resumes your save directly. **Tutorial, part 1** is based on the concept and dialogue by **ErRAR_2008**. Press Enter or tap to reveal a line, then advance. Escape skips to the choice. **Yes** takes you into the simulator. **No** continues to the theft. Pause a drill and choose **Mission** to leave training early. Replay the scene from **Flight School → Briefing** with **T** or the controller's **X** button.
 
 Press **L** at the title to switch between three campaigns. An existing save in this profile stays in Slot 1. Each campaign keeps its own bank, upgrades, suits, times and beacon. Starting over in an occupied slot needs a separate confirmation. Press **Enter** to cancel a replacement or **Y** to confirm. Back up the profile before downgrading. Older builds see only Slot 1. In a browser, use one tab per campaign.
 

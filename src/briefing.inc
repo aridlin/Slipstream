@@ -1,7 +1,11 @@
 // The selected slot already owns its first checkpoint. Keep the actual
 // mission paused until departure. Practice borrows a separate Game.
 bool skipWarmUp=false;
-void startOffer(bool mission) {
+Mode afterOffer=Mode::Running;
+bool fromMeeting=false;
+void startOffer(bool mission, bool meeting=false) {
+    fromMeeting=meeting;
+    afterOffer=meeting ? mode : Mode::Running;
     auto &o=hud.offer;
     o={};
     o.mission=mission;
@@ -12,9 +16,10 @@ void startOffer(bool mission) {
     setMode(Mode::Running);
 }
 void departMission() {
-    world.opening=0;
-    if(!hud.console.practice) telemetry.start(game);
-    setMode(Mode::Running);
+    // Story launches already started their run and may have resumed at a shop.
+    world.opening=afterOffer==Mode::Running ? 0 : -1;
+    if(!fromMeeting && !hud.console.practice) telemetry.start(game);
+    setMode(afterOffer);
 }
 void finishOffer(bool train) {
     const bool mission=hud.offer.mission;

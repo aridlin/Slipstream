@@ -758,9 +758,7 @@ struct App {
         }
         return true;
     }
-    bool trainAfterRoom = false;
-    void blackSun(bool fresh = false) {
-        trainAfterRoom = fresh && !game.rules.peaceful && !hud.console.practice && !hud.school.cleared();
+    void blackSun() {
         // Keep a returning player's current flight or shop intact.
         // The movie borrows the camera without advancing the simulation.
         world.room = 0;
@@ -781,8 +779,19 @@ struct App {
                 frame("work/room-" + std::to_string(j) + ".png");
             advance(1.f / 30.f);
         }
-        if (world.room >= 0 || world.opening < 0 || game.time != start)
-            throw std::runtime_error("Room to departure failed");
+        if (world.room >= 0 || !hud.offer.active() || game.time != start)
+            throw std::runtime_error("Missing training offer after Aurelia");
+        keydown(SDLK_ESCAPE);
+        keydown(SDLK_y);
+        keydown(SDLK_ESCAPE);
+        for (int j = 0; j < 188; ++j)
+            advance(1.f / 60.f);
+        if (!hud.school.flying || !hud.school.mission || !beforeSchool || beforeSchool->time != start)
+            throw std::runtime_error("Training did not suspend the mission");
+        keydown(SDLK_ESCAPE);
+        keydown(SDLK_ESCAPE);
+        if (beforeSchool || world.opening != 0 || game.time != start)
+            throw std::runtime_error("Training to departure failed");
         for (int j = 0; j < 392; ++j) {
             if (j % 30 == 0)
                 frame();
@@ -792,22 +801,23 @@ struct App {
             throw std::runtime_error("Departure to flight failed");
         blackSun();
         keydown(SDLK_SPACE);
-        if (world.room >= 0 || world.opening != 0)
-            throw std::runtime_error("Room skip failed");
+        if (world.room >= 0 || !hud.offer.active())
+            throw std::runtime_error("Room skip bypassed training");
+        keydown(SDLK_ESCAPE);
+        keydown(SDLK_n);
+        keydown(SDLK_ESCAPE);
+        if (hud.offer.active() || world.opening != 0)
+            throw std::runtime_error("Refusal did not start departure");
         keydown(SDLK_ESCAPE);
         if (input.jump || world.opening >= 0)
             throw std::runtime_error("Skipped into a jump");
-        std::cout << "Aurelia, theft, first flight and independent skips passed\n";
+        std::cout << "Aurelia, training, refusal, theft and first flight passed\n";
     }
     void skipOpening() {
         if (world.room >= 0) {
             world.room = -1;
-            if (trainAfterRoom) {
-                trainAfterRoom = false;
-                startOffer(true);
-                return;
-            }
-            world.opening = 0;
+            // The meeting owns this choice, even with an existing checkpoint or medals.
+            startOffer(true, true);
             return;
         }
         world.opening = -1;
@@ -2166,13 +2176,12 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.crewDrill(drill == "pilot" ? Game::Team::Pilot : Game::Team::Gunner);
         }
         // The unlocked Rookfall title shortcut uses the same profile as the ending.
-        const bool freshReveal = reveal && !a.hud.hasSave;
         if ((story && (!menu || reveal)) || record == "story") {
             a.act(a.hud.hasSave ? ContinueRun : Play);
             a.entryWipe = .45f;
         }
         if (reveal && a.mode!=Mode::Menu)
-            a.blackSun(freshReveal);
+            a.blackSun();
         if (record == "cathedral") {
             a.setMode(Mode::Running);
             auto shot = [&](const char *id) {
@@ -2209,6 +2218,9 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                 a.blackSun();
                 a.frame();
                 a.keydown(SDLK_SPACE);
+                a.keydown(SDLK_ESCAPE);
+                a.keydown(SDLK_n);
+                a.keydown(SDLK_ESCAPE);
                 a.keydown(SDLK_SPACE);
             }
             if (host) {

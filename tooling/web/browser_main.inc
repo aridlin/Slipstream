@@ -103,13 +103,12 @@ int main(int argc, char **argv) {
                 game.preview = true;
         }
         game.init(game.seeds(), 1, false, story);
-        const bool freshReveal = reveal && !game.hud.hasSave;
         if (story && (!menu || reveal)) {
             game.act(game.hud.hasSave ? ContinueRun : Play);
             game.entryWipe = .45f;
         }
         if (reveal && game.mode!=Mode::Menu)
-            game.blackSun(freshReveal);
+            game.blackSun();
         emscripten_request_animation_frame_loop(drawFrame, &browser);
         return 0;
     } catch (const std::exception &e) {

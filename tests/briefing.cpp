@@ -95,10 +95,10 @@ int main() {
     };
 
     // The first press completes the voice line. The second advances once.
-    a.blackSun(true);
+    a.blackSun();
     a.world.room=16.95f;
     a.advance(.08f);
-    assert(a.world.room<0 && !a.trainAfterRoom);
+    assert(a.world.room<0 && o.active());
     assert(o.line==B::Greeting && !o.inRoom() && !o.visible());
     a.advance(.1f);
     assert(o.speaking() && o.visible()>0);
@@ -149,6 +149,23 @@ int main() {
     const auto record=s.encode();
     key(SDLK_ESCAPE);
     opening();
+    // A previous medal and a saved checkpoint must never bypass the meeting choice.
+    assert(a.hud.hasSave && s.cleared());
+    a.blackSun();
+    key(SDLK_SPACE);
+    assert(o.active() && o.mission);
+    key(SDLK_ESCAPE);key(SDLK_n);key(SDLK_ESCAPE);
+    opening();
+    for(auto stop : {Mode::Shop, Mode::Supplies}) {
+        a.setMode(stop);
+        a.blackSun();
+        key(SDLK_SPACE);key(SDLK_ESCAPE);key(SDLK_y);key(SDLK_ESCAPE);
+        countdown(true);
+        key(SDLK_ESCAPE);key(SDLK_ESCAPE);
+        assert(a.mode==stop && !a.beforeSchool && a.world.opening<0);
+        intact();
+    }
+    a.setMode(Mode::Running);
     a.act(Home);
     assert(a.mode==Mode::Menu && !s.open);
     std::cout<<"PASS real three-second count, pause and grade exits, gold jump and unchanged campaign.\n";

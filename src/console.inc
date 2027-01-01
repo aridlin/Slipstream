@@ -113,7 +113,7 @@ void executeCommand() {
         terminalToggle();
         blackSun();
         if (cmd == "theft")
-            skipOpening();
+            world.room = -1;
         return;
     }
     if (auto pilot = alternatePilot(cmd); pilot != Avatar::Sova || cmd == "sova") {

@@ -306,6 +306,12 @@ async function run() {
         assert.ok(previewKeys.some(k => k.endsWith('Slipstream-preview/bko-v1.save')));
         assert.ok(previewKeys.every(k => k.includes('/Slipstream-preview/')));
         const snapshot = await page.evaluate(() => Object.entries(localStorage));
+        await open('?story=1&black-sun=1&preview=1');
+        await phase('room');
+        await page.keyboard.press('Space');
+        await offer(page);
+        await phase('opening');
+        assert.deepEqual(await page.evaluate(() => Object.entries(localStorage)), snapshot);
         await open('?story=1&preview=1');
         await phase('flight');
         assert.deepEqual(await page.evaluate(() => Object.entries(localStorage)), snapshot);
