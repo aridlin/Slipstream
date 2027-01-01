@@ -651,9 +651,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             }
             if((e.kind==Cathedral || e.kind==Mortar) && e.locked){
                 float u=sat(1.f-e.volley/(e.kind==Cathedral && g.bossPhase==3?.76f:1.04f));
-                auto shell=[&](float q){return glm::mix(e.shot,e.aim,q)+vec3(0,17*q*(1-q),0);};
-                ribbon(shell(max(0.f,u-.16f)),shell(u),.14f,2);
-                ribbon(shell(max(0.f,u-.04f)),shell(u),.23f,3);
+                ribbon(e.shellAt(max(0.f,u-.16f)),e.shellAt(u),.14f,2);
+                ribbon(e.shellAt(max(0.f,u-.04f)),e.shellAt(u),.23f,3);
                 auto ring=[&](int i){float a=i*.19634954f;return e.aim+vec3(3.65f*cosf(a),-.72f,3.65f*sinf(a));};
                 for(int j=0;j<32;++j) ribbon(ring(j),ring(j+1),.115f,j/32.f<u?2.f:3.f);
             }
@@ -782,6 +781,26 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
                     ribbon(end, end - ray * (.04f + .13f * (1 - u)), sz, j % 4 == 0 ? 3 : j % 4 == 1 ? 2 : 0);
                 }
             }
+        if (g.echo.pulsed && rewindPhase < 0 && g.echoAllowed()) {
+            // Three torn hoops around the discarded pose. A little ink
+            // stays at the origin while the outer front runs out of charge.
+            const float u = sat(1 - g.echo.remaining / Game::Echo::pulseLife);
+            const float width = (.068f + .001f * g.pulseRange()) * (1 - u * u);
+            for (int j = 0; j < 3; ++j) {
+                const mat3 basis(Y(j * 2.0944f) * X(.44f + .33f * j + .47f * u));
+                const float radius = 1.4f + (g.pulseRange() - 1.4f) * ease(u * 1.35f);
+                auto point = [&](int k, float r) {
+                    const float a = k * .1308997f + u * 1.45f;
+                    return g.echo.p + basis * vec3(r * cosf(a), r * sinf(a), 0);
+                };
+                for (int k = 0; k < 48; ++k) {
+                    if (k % 8 < 6)
+                        ribbon(point(k, radius), point(k + 1, radius), width, k % 8 < 2 ? 3 : 2);
+                    if (k % 8 < 4)
+                        ribbon(point(k, 1.5f + u), point(k + 1, 1.5f + u), width * .8f, 3);
+                }
+            }
+        }
         if (g.pulseFX > 0) {
             // Tangent arcs cover the whole sphere. Leave gaps across the
             // reticle and taper each discharge as the front dissipates.

@@ -847,6 +847,9 @@ void Game::combat(Input i) {
     }
     if (linked) mergeHits();
     if (!occupied && i.pulse && pulseCD == 0 && mantle < 0) {
+        // Leave the usual local pulse, damage, loot and cooldown intact.
+        if (i.ignite && canPulseEcho())
+            pulseEcho();
         pulseFX = .40f;
         pulseCD = (run.has(Capacitor) ? 2.5f : 5.f) * (run.perk(bko::Relay) ? .8f : 1.f);
         flags |= Pulse;

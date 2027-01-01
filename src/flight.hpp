@@ -116,6 +116,7 @@ struct Input {
     bool fire = false, pulse = false, board = false;
     bool grab = false, rocket = false, altFire = false;
     bool leftPress = false, rightPress = false;
+    bool ignite = false;  // Time Slip held at the EMP press, not another trigger
 };
 enum Event {
     Foot = 1,
@@ -177,6 +178,9 @@ struct Enemy {
     }
     bool mountable() const { return kind == Kite || kind == Dart; }
     float remaining() const { return duration - age; }
+    vec3 shellAt(float u) const {
+        return glm::mix(shot, aim, u) + vec3(0, 17 * u * (1 - u), 0);
+    }
     const char *name() const { return nameOf(kind); }
     static const char *nameOf(int kind) {
         return kind == Cathedral ? "CATHEDRAL" : kind == Mortar ? "MORTAR" : kind == Relay ? "RELAY" :
@@ -215,7 +219,8 @@ struct Game {
     // input, projectiles, scores and the current echo never enter its tape.
     struct Echo {
         static constexpr float height = 1.65f, radius = 1.55f;
-        bool active = false, fired = false, stepped = false;
+        static constexpr float pulseLife = .47f, pulseTail = .18f;
+        bool active = false, fired = false, stepped = false, pulsed = false;
         int floor = -1;
         vec3 p{}, velocity{}, aim{0,0,-1}, end{};
         float yaw = 0, pitch = 0, wingPose = 0, gait = 0, speed = 0;
@@ -231,6 +236,15 @@ struct Game {
         float gap = glm::distance(p, echo.p);
         return gap > 3.f && gap < 34.f;
     }
+    bool canPulseEcho() const {
+        if (!echoAllowed() || dead || run.fixedLoadout || run.stage <= interval || !echo.active || echo.stepped ||
+            echo.age < .12f || echo.remaining < Echo::pulseTail || pulseCD > timestep || clinging ||
+            ride >= 0 || mantle >= 0)
+            return false;
+        const float gap = glm::distance(p, echo.p);
+        return gap >= 6.f && gap <= 42.f;
+    }
+    void pulseEcho();
     void echoTick(vec3 from, Input i);
     Weather weather = Weather::Clear;
     struct Convoy {

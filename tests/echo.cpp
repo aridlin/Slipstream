@@ -123,7 +123,203 @@ static void crossing() {
     printf("Flight 6, seed 1: jumped off echo at %d, deck 2 at %d, still on deck at 649. No-echo control fell.\n",spring,landing);
 }
 
+static void arm(Game &g, vec3 point) {
+    g.trigger = 99;
+    g.echo.active = true;
+    g.echo.p = point;
+    g.echo.age = .63f;
+    g.echo.remaining = 1.34f;
+}
+
+static void pulseChoice() {
+    const Input chord{.pulse = true, .ignite = true};
+    for (int kind : {Kite, Hornet, Winch, Mortar, Harrier, Dart, Gunship, Scythe, Relay, Splitter}) {
+        auto g = leg();
+        arm(g, g.p + vec3(0, 0, -29));
+        auto *e = g.spawn(kind, 1, 3.f);
+        assert(e);
+        e->start = e->pos = g.echo.p + vec3(0, 1.15f, -3);
+        e->locked = true;
+        auto &local = *g.spawn(Kite, 1, 3.f);
+        local.pos = g.p + vec3(0, 0, -13); // in both spheres
+        auto stock = g;
+        stock.combat({.pulse = true});
+        assert(stock.echo.active && stock.pulseCD > 0 && !stock.foes[0].stagger);
+        auto wallet = g.run;
+        g.echo.fired = true;
+        g.echo.end = g.echo.p + vec3(0, 1.3f, -50);
+        g.echoTick(g.p, chord);
+        g.combat(chord);
+        assert(g.pulseCD == stock.pulseCD && !g.echo.active && g.echo.pulsed && !g.echo.fired);
+        assert(local.hp == stock.foes[1].hp && local.hp == local.plating() - 4);
+        assert(e->hp == e->plating() && e->stagger > 1.f && !e->locked && !e->muzzle);
+        assert(wallet.scrap == g.run.scrap && wallet.kills == g.run.kills && wallet.cash == g.run.cash);
+        for (int t = 0; t < 80; ++t) {
+            g.step(chord);
+            assert(!(g.flags & Pulse) && !g.echo.active);
+        }
+        assert(!g.echo.pulsed && g.pulseCD > 4);
+    }
+    // Stacked gear still uses the local one-shot cooldown and lens.
+    auto g = leg();
+    g.run.upgrades |= 1 << Capacitor;
+    g.run.upgrades |= 1 << Run::rankShift(PulseLens);
+    g.run.perks |= 1 << bko::Relay;
+    g.run.kit = Run::BroadPulse;
+    arm(g, g.p + vec3(0, 0, -39));
+    for (float offset : {45.f, 47.f}) {
+        auto &e = *g.spawn(Hornet, 1, 3);
+        e.pos = e.start = g.echo.p + vec3(0, 1.15f, -offset);
+    }
+    g.combat(chord);
+    assert(g.pulseCD == 2 && g.foes[0].stagger > 1 && g.foes[1].stagger == 0);
+    puts("EMP: same local hit and cooldown, 10 nonlethal disruptions, one debit, no loot, upgraded range.");
+}
+
+static void pulseGates() {
+    auto g = leg();
+    arm(g, g.p + vec3(0, 0, -29));
+    assert(g.canPulseEcho());
+    for (int j = 0; j < 16; ++j) {
+        auto w = g;
+        switch (j) {
+        case 0: w.rules.peaceful = true; break;
+        case 1: w.racing = true; break;
+        case 2: w.linked = true; break;
+        case 3: w.convoy.active = true; break;
+        case 4: w.run.fixedLoadout = true; break;
+        case 5: w.run.stage = 5; break;
+        case 6: w.mantle = 1; break;
+        case 7: w.echo.age = .05f; break;
+        case 8: w.echo.remaining = .1f; break;
+        case 9: w.echo.p = w.p + vec3(0, 0, 5.9f); break;
+        case 10: w.echo.p = w.p + vec3(0, 0, 43); break;
+        case 11: w.echo.stepped = true; break;
+        case 12: w.pulseCD = .5f; break;
+        case 13: w.dead = true; break;
+        case 14: w.echo.active = false; break;
+        case 15: w.shop = true; break;
+        }
+        assert(!w.canPulseEcho());
+        w.combat({.pulse = true, .ignite = true});
+        assert(!w.echo.pulsed);
+        if (j == 9)
+            assert(w.echo.active && (w.flags & Pulse));
+    }
+    auto &boss = *g.spawn(Cathedral, 1, 3);
+    auto &shield = *g.spawn(Relay, 1, 3);
+    auto &wreck = *g.spawn(Gunship, 1, 3);
+    auto &hijacked = *g.spawn(Gunship, 1, 3);
+    auto &approach = *g.spawn(Dart, 1, 3);
+    boss.pos = shield.pos = wreck.pos = hijacked.pos = approach.pos = g.echo.p;
+    shield.boarded = true;
+    wreck.pilot = 0;
+    hijacked.stolen = true;
+    approach.arrival = 1;
+    g.pulseEcho();
+    for (auto *e : {&boss, &shield, &wreck, &hijacked, &approach})
+        assert(!e->stagger);
+    assert(!g.bossDown && !g.run.kills);
+    puts("EMP: no use on overlapping runners, expired or spent jumps, protected modes, cooldown or early "
+         "legs.");
+}
+
+static void counters() {
+    const Input chord{.pulse = true, .ignite = true};
+    auto g = leg(12);
+    g.rules = FlightRules::preset(FlightRules::Expert);
+    arm(g, g.p + vec3(0, 0, -28));
+    auto &ace = *g.spawn(Harrier, 1, 3.48f);
+    ace.pos = ace.start = g.echo.p + vec3(0, 1, 0);
+    ace.age = 3.46f;
+    ace.pattern = Enemy::FollowUp;
+    ace.locked = true;
+    ace.aim = g.p + vec3(0, .97f, 0);
+    auto alone = g;
+    int shots = 0, interrupted = 0;
+    for (int j = 0; j < 340; ++j) {
+        if (j < 15) {
+            alone.step({.pulse = j == 0});
+            shots += bool(alone.flags & Volley);
+        }
+        g.step(j ? Input{} : chord);
+        interrupted += bool(g.flags & Volley);
+    }
+    assert(shots == 1 && !interrupted && !g.run.kills && !g.run.scrap && !g.dead);
+    g = leg(12);
+    arm(g, g.p + vec3(0, 0, -28));
+    auto &m = *g.spawn(Mortar, 1, 5);
+    m.pos = m.shot = m.start = g.p + vec3(0, 12, -60);
+    m.aim = g.p + vec3(0, .9f, 0);
+    m.locked = true;
+    m.age = 3.f;
+    m.pattern = Enemy::Fuse;
+    m.volley = .52f;
+    alone = g;
+    for (int j = 0; j < 90; ++j) {
+        alone.step({.pulse = j == 0});
+        g.step(j ? Input{} : chord);
+    }
+    assert(g.run.hearts > alone.run.hearts && !m.stagger && !m.locked && m.hp == m.plating());
+    assert(!g.run.kills && !g.run.scrap && m.pattern == Enemy::Ordinary);
+    g = leg(12);
+    arm(g, g.p + vec3(0, 0, -28));
+    auto &wave = *g.spawn(Mortar, 1, 5);
+    wave.pos = wave.shot = wave.start = g.p + vec3(0, 12, -60);
+    wave.aim = g.echo.p;
+    wave.pattern = Enemy::Pressure;
+    g.combat(chord);
+    assert(wave.pattern == Enemy::Ordinary && !wave.stagger);
+    puts("EMP: one committed Harrier follow-up canceled, actual inbound mortar intercepted away from its "
+         "hull.");
+}
+
+static void pulseTape() {
+    auto g = leg();
+    Rewind r;
+    for (int t = 0; t < 636; ++t)
+        tick(g, r, {.f = t >= 346 ? 1.f : 0.f, .jump = t == 452, .hold = t >= 452});
+    assert(r.fork(g));
+    finish(g, r);
+    for (int t = 0; t < 289; ++t)
+        tick(g, r, {.f = t < 8 ? 1.f : 0.f});
+    assert(g.canPulseEcho() && g.echoUsed);
+    // Stock seed 1 puts an approaching Brood outside the local pulse.
+    // Replaying the same tick with the chord catches it by the old wing.
+    const auto &brood = g.foes[0];
+    assert(brood.kind == Splitter && brood.hp > 0 && !brood.stagger);
+    assert(glm::distance(brood.pos, g.p) > g.pulseRange());
+    auto stock = g;
+    auto tape = r;
+    tick(stock, tape, {.pulse = true});
+    assert(stock.echo.active && !stock.foes[0].stagger);
+    const auto path = g.echo.p;
+    const auto wallet = g.run;
+    tick(g, r, {.pulse = true, .ignite = true});
+    assert(g.echo.pulsed && !g.echo.active && !r.canFork(g));
+    assert(glm::distance(path, g.echo.p) < 2);
+    assert(brood.stagger > 1 && brood.hp == stock.foes[0].hp && g.pulseCD == stock.pulseCD);
+    for (int t = 0; t < 162; ++t) {
+        tick(g, r);
+        assert(!g.echo.active && !g.echo.fired && !(g.flags & Pulse));
+    }
+    assert(g.run.lives == wallet.lives && g.run.scrap == wallet.scrap && !g.echo.pulsed);
+    g.dead = true;
+    r.start(g);
+    finish(g, r);
+    assert(g.echoUsed && !g.echo.pulsed && !r.canFork(g));
+    for (int j = 0; j < 250; ++j) {
+        tick(g, r);
+        assert(!g.echo.pulsed && !g.echo.fired && !(g.flags & Pulse));
+    }
+    puts("EMP: real campaign rewind can spend the runner, never replay a discharge or duplicate loot.");
+}
+
 int main() {
+    pulseChoice();
+    pulseGates();
+    counters();
+    pulseTape();
     crossing();
     for (int route=0; route<3; ++route) {
         live(route, 624, true);

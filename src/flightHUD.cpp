@@ -411,7 +411,12 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
                                                           std::to_string(c.sector() * interval);
         text(lifeX + 140, topRow + 19, destination, 14, c.beacon() ? mark : paper);
         text(lifeX + 10, topRow + 55, "Yb", 27, mark, true);
-        const std::string slowHint = g.echo.active
+        const int fuse = max(1, int(ceilf((g.echo.remaining - Game::Echo::pulseTail) * 10)));
+        const std::string slowHint = g.echo.pulsed ? "ECHO SPENT"
+                                     : g.canPulseEcho()
+                                         ? "ECHO EMP   /   " + std::to_string(fuse / 10) + "." +
+                                               std::to_string(fuse % 10) + " S"
+                                     : g.echo.active
                                          ? g.echo.stepped ? "ECHO JUMP USED" : "ECHO   /   HOLD " + key(Settings::Jump)
                                      : g.slowed && g.rigActive(Deadeye) ? "DEADEYE   /   +2 DAMAGE"
                                      : echoPrimed && (!airborne || g.slowed)

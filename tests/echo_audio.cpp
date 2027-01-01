@@ -26,9 +26,21 @@ static Meter cue(int kind, float offset, float warning = 0, bool radio = false) 
     g.echo.fired = kind == 1;
     g.echo.stepped = kind == 2;
     g.echo.stepFX = kind == 2 ? .32f : 0;
+    if (kind == 3) {
+        g.echo.p.z = offset == 0 ? -6.f : -1.f; // closest valid centre
+        g.echo.active = false;
+        g.echo.pulsed = true;
+        g.echo.remaining = Game::Echo::pulseLife;
+        g.flags = Pulse;
+    }
     a.step(g);
     Meter m;
-    for (int i = 0; i < rate / 2; ++i) {
+    for (int i = 0; i < (kind == 3 ? rate : rate / 2); ++i) {
+        if (kind == 3 && i == rate / 7) {
+            double progress = a.discharge.front.pos;
+            a.step(g);
+            assert(a.discharge.front.pos == progress); // no duplicate trigger
+        }
         float l = 0, r = 0;
         a.mix(l, r, warning, radio);
         m.read(l, r);
@@ -38,7 +50,7 @@ static Meter cue(int kind, float offset, float warning = 0, bool radio = false) 
 }
 
 static void spatial() {
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < 4; ++i) {
         auto left = cue(i, -4), right = cue(i, 4), far = cue(i, 38), centre = cue(i, 0);
         auto lock = cue(i, -4, 1), speech = cue(i, -4, 0, true);
         printf("Cue %d: peak %.3f, side %.1f dB, distance %.1f dB, lock %.1f dB, voice %.1f dB\n", i,
@@ -100,6 +112,48 @@ static void gates() {
 }
 
 struct AudioTest {
+    // Compare the same live pulse at the player, then relay it via a
+    // runner to either side. Use the actual mixer at full SFX level.
+    static void ignition(FILE *out) {
+        for (int side : {0, -1, 1}) {
+            Sound sound;
+            auto &m = *(sound.mixer = new Sound::Mixer);
+            m.enabled = m.inGame = true;
+            m.master = 1.f;
+            m.scoreLevel = m.scoreTarget = 0;
+            Run run;
+            run.begin(1, {});
+            run.stage = 6;
+            Game g;
+            g.stage(run, 0);
+            g.echo.active = true;
+            g.echo.p = g.p + vec3(12 * side, 0, -6);
+            g.echo.age = .63f;
+            g.echo.remaining = .8f;
+            Meter all;
+            int played = 0;
+            for (int tick = 0; tick < 180; ++tick) {
+                g.step({.pulse = tick == 16, .ignite = side != 0});
+                sound.battle(g);
+                if (tick == 16)
+                    assert(bool(g.flags & Pulse) && m.echo.discharge.playing() == (side != 0));
+                float block[670]{};
+                const int next = (rate * (tick + 1) + 72) / 144;
+                m.render(block, next - played);
+                for (int i = 0; i < next - played; ++i)
+                    all.read(block[i * 2], block[i * 2 + 1]);
+                if (out) {
+                    auto n = std::fwrite(block, sizeof(float) * 2, next - played, out);
+                    assert(n == size_t(next - played));
+                }
+                played = next;
+            }
+            printf("EMP side %d: peak %.3f, balance %.2f dB\n", side, all.peak, 10 * log10(all.r / all.l));
+            assert(all.peak < .98f && all.peak > .08f && !m.echo.sounding);
+            if (side) assert((all.r - all.l) * side > 0);
+        }
+    }
+
     static void listen(FILE *out) {
         Sound sound;
         auto &m = *(sound.mixer = new Sound::Mixer);
@@ -180,7 +234,13 @@ struct AudioTest {
 };
 
 int main(int argc, char **argv) {
-    auto *file = argc == 2 ? std::fopen(argv[1], "wb") : nullptr;
+    // A second output adds an isolated stock / left / right EMP comparison.
+    auto *pulse = argc == 3 ? std::fopen(argv[2], "wb") : nullptr;
+    assert(pulse || argc < 3);
+    AudioTest::ignition(pulse);
+    if (pulse)
+        std::fclose(pulse);
+    auto *file = argc >= 2 ? std::fopen(argv[1], "wb") : nullptr;
     assert(file || argc == 1);
     spatial();
     gates();

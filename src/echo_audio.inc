@@ -51,7 +51,7 @@ struct EchoAudio {
     };
     // Two shot slots let a reversed report finish under the next trigger.
     // The disappearing contact must survive even a full minigun belt.
-    Cue arrival, spring;
+    Cue arrival, spring, discharge;
     std::array<Cue, 2> shots{};
     float age = -1, time = -1, lastShot = -1;
     unsigned count = 0;
@@ -69,6 +69,21 @@ struct EchoAudio {
     void step(const Game &g) {
         clock(g);
         const auto &e = g.echo;
+        if (e.pulsed && !g.dead && g.echoAllowed()) {
+            // A reversed arc answers the local pulse from the spent echo.
+            // Reuse the credited high-voltage recordings in WEAPONS.txt.
+            const bool start = (g.flags & Pulse) && e.remaining == Game::Echo::pulseLife && time != g.time;
+            if (start) {
+                discharge.front.start(w_coil, .64f, -.73f, .092f);
+                discharge.back.start(w_emp, .78f, 1.42f, .394f);
+                sounding = true;
+                fading = false;
+            }
+            if (discharge.playing()) discharge.locate(g, e.p, start);
+            time = g.time;
+            age = -1;
+            return;
+        }
         if (g.dead || !g.echoAllowed() || !e.active) {
             age = -1;
             return;
@@ -118,6 +133,7 @@ struct EchoAudio {
         float a = 0, b = 0;
         arrival.mix(a, b);
         spring.mix(a, b);
+        discharge.mix(a, b);
         for (auto &shot : shots)
             shot.mix(a, b);
         // Leave the bright edge of a shot to the real runner. A brief
@@ -129,7 +145,7 @@ struct EchoAudio {
         l += lowL * level;
         r += lowR * level;
         if ((fading && level < .00004f) ||
-            (!arrival.playing() && !spring.playing() && !shots[0].playing() && !shots[1].playing() &&
+            (!arrival.playing() && !spring.playing() && !discharge.playing() && !shots[0].playing() && !shots[1].playing() &&
              std::abs(lowL) + std::abs(lowR) < .00001f)) {
             lowL = lowR = 0;
             sounding = false;

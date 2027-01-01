@@ -107,6 +107,7 @@ void runKey(SDL_Keycode k) {
         break;
     case Settings::Pulse:
         input.pulse = true;
+        input.ignite = hud.settings.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip);
         break;
     case Settings::Rocket:
         input.rocket = true;

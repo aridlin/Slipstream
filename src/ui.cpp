@@ -1317,6 +1317,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 else if (g.echo.active && !g.echo.stepped && airborne && g.velocity.y <= 2 &&
                          glm::distance(g.p, g.echo.p) < 5.5f)
                     call = "HOLD " + jump + " TO SPRING OFF YOUR ECHO";
+                else if (g.echo.pulsed)
+                    call = "SOVA II   /   REMOTE EMP";
+                else if (g.canPulseEcho())
+                    call = (touch ? "YB + EMP" : key(Settings::TimeSlip) + " + " + key(Settings::Pulse)) +
+                           "   SPEND ECHO FOR REMOTE EMP";
                 else if (g.echo.active && g.echo.age < 1.4f && glm::distance(g.p, g.echo.p) > 3.f)
                     call = "SOVA II   /   I'll draw their fire.";
                 else if (g.last == 4 && g.hasUpdraft() && g.updraft.crest && g.fleet[7].wreck < 0)

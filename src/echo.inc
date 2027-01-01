@@ -1,9 +1,21 @@
 // Replaying a shot is a short disruption, never a second kill, explosion,
 // pickup or objective. Resolve it against this timeline's aircraft.
 void Game::echoTick(vec3 from, Input i) {
+    if (echo.pulsed) {
+        echo.p += wind * timestep;
+        echo.remaining -= timestep;
+        if (echo.remaining <= 0 || !echoAllowed() || dead)
+            echo = {};
+        return;
+    }
     if (!echo.active) return;
     if (!echoAllowed() || dead) {
         echo = {};
+        return;
+    }
+    // Resolve a deliberate sacrifice before a shot on this same tick.
+    if (i.pulse && i.ignite && canPulseEcho()) {
+        echo.fired = false;
         return;
     }
     if (echo.fired) {
@@ -46,4 +58,56 @@ void Game::echoTick(vec3 from, Input i) {
     gliding = false;
     charged = true;
     flags |= Leap;
+}
+
+// The remote wave only interrupts attacks. It cannot deal hull damage,
+// detonate missiles, spawn salvage or trigger a second copy of this effect.
+void Game::pulseEcho() {
+    const vec3 center = echo.p + vec3(0, 1.15f, 0);
+    echo = {};
+    echo.pulsed = true;
+    echo.p = center;
+    echo.remaining = Echo::pulseLife;
+    const float radius = pulseRange();
+    for (auto &e : foes) {
+        if (e.hp <= 0 || e.arrival > 0 || e.boarded || e.stolen || !e.pilot ||
+            e.kind == Cathedral || glm::distance(p, e.pos) < radius)
+            continue;  // The local EMP owns the overlap.
+        const bool inside = glm::distance(center, e.pos) < radius;
+        // A live shell can cross the sphere well away from its launcher.
+        // Match the visible ballistic arc. A distant hull stays operational.
+        if (e.kind == Mortar && (inside ||
+            (e.locked && glm::distance(center, e.shellAt(sat(1 - e.volley / 1.04f))) < radius) ||
+            (e.pattern == Enemy::Pressure && glm::distance(center, e.aim) < radius))) {
+            e.pattern = Enemy::Ordinary;
+            e.locked = false;
+            e.volley = max(e.volley, 1.44f);
+            e.muzzle = 0;
+            e.duration = e.age + e.volley;
+        }
+        if (!inside)
+            continue;
+        e.stagger = max(e.stagger, 1.15f);
+        e.locked = false;
+        e.muzzle = 0;
+        e.deck = -1;
+        // A frozen countdown must not turn into an untelegraphed hit when
+        // the stun ends. Start a new approach or make the spent pass peel off.
+        if (e.kind == Hornet || e.kind == Kite || e.kind == Splitter) {
+            e.start = e.pos;
+            e.duration = max(1.35f, e.remaining());
+            e.age = 0;
+        } else if (e.kind == Gunship) {
+            e.age -= fmodf(e.age, 2.72f);
+            e.duration = e.age + 2.72f;
+            e.volley = 0;
+        } else if (e.kind == Harrier && e.age >= 1.62f) {
+            e.pattern = Enemy::Ordinary;
+            e.age = max(e.age, 2.71f);
+        } else if (e.kind == Winch && e.age >= 1.4f && !e.pistol) {
+            e.pistol = e.age;
+            e.volley = 0;
+        } else if (e.kind == Scythe && e.age >= 1.4f)
+            e.pistol = 1;
+    }
 }

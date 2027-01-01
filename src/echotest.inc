@@ -78,5 +78,61 @@ void verifyEcho() {
         }
         check(shots == 2 && !game.echo.active && spring == !pass, "Echo action mismatch");
     }
-    puts("Two live branches, 4 repeated shots, spring, independent route and portrait passed");
+    // Keep the new runner on the launch deck and send the old one ahead.
+    game = fresh;
+    hud.pad.clear();
+    rewind.reset();
+    for (int t = 0; t < 624; ++t) {
+        input = {};
+        input.f = t >= 346;
+        input.jump = t == 452;
+        input.hold = t >= 452;
+        physics();
+    }
+    hud.pad.fingers[0].role = Settings::TimeSlip;
+    keydown(hud.settings.keys[Settings::Contracts]);
+    hud.pad.clear();
+    check(rewind.active && rewind.intentional, "No live pulse branch");
+    while (rewind.active) rewind.advance(game, .06f);
+    for (int t = 0; t < 308; ++t) {
+        input = {};
+        input.f = t < 8;
+        input.x = t < 12;
+        physics();
+    }
+    check(game.canPulseEcho(), "Runner did not move clear");
+    hud.pad.enabled = false;
+    frame("work/echo-prompt.png");
+    // A standard EMP keypress leaves the runner untouched.
+    input.ignite = true;
+    keydown(hud.settings.keys[Settings::Pulse]);
+    check(input.pulse && !input.ignite, "Plain EMP incorrectly required the echo");
+    input = {};
+    hud.pad.enabled = true;
+    keydown(SDLK_F9);
+    frame("work/echo-prompt-tall.png");
+    auto tap = [&](float x, float y, int finger) {
+        SDL_Event e{};
+        e.type = SDL_FINGERDOWN;
+        e.tfinger.fingerId = finger;
+        e.tfinger.x = x / hud.width;
+        e.tfinger.y = (y + hud.extra * 2) / (810 + hud.extra * 2);
+        check(touchEvent(e), "Finger did not reach EMP controls");
+    };
+    const float k = TouchPad::scale(hud.width);
+    tap(205*k, 357, 4);
+    tap(hud.width - 237*k, 346, 5);
+    check(input.pulse && input.ignite, "Touch did not select remote EMP");
+    physics();
+    check((game.flags & Pulse) && !game.echo.active && game.echo.pulsed && game.pulseCD > 0,
+          "Pulse did not consume the echo");
+    hud.pad.clear();
+    for (int t = 0; t < 11; ++t) physics();
+    frame("work/echo-pulse-tall.png");
+    keydown(SDLK_F9);
+    hud.pad.enabled = false;
+    frame("work/echo-pulse.png");
+    for (int t = 0; t < 153; ++t) physics();
+    check(!game.echo.active && !game.echo.pulsed, "Spent echo reappeared");
+    puts("Live branches, repeated shots, spring, touch EMP, independent route and portrait passed");
 }
