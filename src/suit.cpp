@@ -765,7 +765,7 @@ struct Suit {
         return focus ? g.yaw + focus * std::remainder(g.foes[g.ride].yaw - g.yaw, tau) : g.yaw;
     }
     void build(Renderer &r, const Game &g, float gait, float u, float vault) {
-        bool sonic = r.avatar == Avatar::Sonic && r.form > 0;
+        bool sonic = runnerSelected(r.avatar) && r.form > 0;
         float form = sonic ? 0.f : ease(r.form);
         const float focus = g.panelFocus();
         const mat3 turn = mat3(Y(bodyYaw(g))), inverse = glm::transpose(turn);
@@ -1459,8 +1459,10 @@ void drawSuit(Renderer &r, const Game &g) {
         r.draw(suit.mesh, model);
         glUniform3fv(feet, 1, glm::value_ptr(g.p));
     }
-    if (r.avatar == Avatar::Sonic && r.form > 0)
+#if SLIPSTREAM_HAS_RUNNER
+    if (runnerSelected(r.avatar) && r.form > 0)
         drawRunner(r, suit.runner, model);
+#endif
 }
 void drawFalcon(Renderer &r, float t, float fov) {
     static Suit suit;

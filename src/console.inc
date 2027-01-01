@@ -116,8 +116,8 @@ void executeCommand() {
             skipOpening();
         return;
     }
-    if (cmd == "soniic" || cmd == "falcon" || cmd == "sova") {
-        selected = cmd == "soniic" ? Avatar::Sonic : cmd == "falcon" ? Avatar::Peregrine : Avatar::Sova;
+    if (auto pilot = alternatePilot(cmd); pilot != Avatar::Sova || cmd == "sova") {
+        selected = pilot;
         world.chase = false;
         terminalToggle();
         return;

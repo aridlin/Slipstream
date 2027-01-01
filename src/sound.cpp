@@ -210,6 +210,70 @@ struct Hit {
 #include "incoming_audio.inc"
 #include "echo_audio.inc"
 
+// A mechanical punch in the Flight School logbook. One, two or three
+// strikes, then a short ratchet and the closing clasp for a new record.
+// Existing CC0 contacts from MOVEMENT.txt and WEAPONS.txt. Keep these
+// independent of gameplay hits, which fade when the result panel pauses.
+struct SchoolPress {
+    std::array<Hit, 11> layers{}; // feed, three pairs of contacts, four record layers
+    int count = 0, wait = 0, arm = 0;
+    float level = 1;
+
+    void start(int medal, bool best) {
+        if (count || medal < 0 || medal > 3) return;
+        auto add = [&](const Clip &clip, int ms, float gain, float ratio, float pan) {
+            layers[count++] = {&clip, 0, increment * ratio, gain, pan, ms * (rate / 1000)};
+        };
+        wait = rate / 4;
+        arm = rate / 100;
+        level = 1;
+        if (!medal) {
+            // Slide the card back. No alarm or heavy failure sting.
+            add(deck_foley::slide[1], 12, .43f, 1.63f, .12f);
+            add(deck_foley::leather[1], 38, .20f, 1.04f, .02f);
+            add(deck_foley::suit, 219, .38f, .88f, -.13f);
+            return;
+        }
+        // Leave the first tenth of a second for the landing itself.
+        add(w_load, 16, .23f, 1.29f, -.14f);
+        const int stamp = 138 + 109 * (medal - 1);
+        for (int i = 0; i < medal; ++i) {
+            const bool last = i == medal - 1;
+            const int at = 138 + 109 * i;
+            const float side = .13f * (i - .5f * (medal - 1));
+            add(w_impact, at, last ? .44f : .28f, .73f + .13f * i, side);
+            add(last ? w_metal : deck_foley::rails[i % 2], at + 7, last ? .40f : .31f,
+                .79f + .17f * i, side);
+        }
+        if (best) {
+            add(w_ratchet, stamp + 113, .24f, 1.41f, .19f);
+            add(deck_foley::palm, stamp + 299, .38f, 1.10f, -.04f);
+            add(w_case, stamp + 302, .35f, 1.33f, -.04f);
+            add(w_metal, stamp + 309, .23f, 1.48f, -.11f);
+        }
+    }
+
+    void mix(float &l, float &r, float priority) {
+        // Wait briefly for an existing damage/lock cue, then yield to any
+        // new warning without delaying it or stealing a gameplay voice.
+        if (wait && priority > .08f) {
+            --wait;
+            return;
+        }
+        // A damage envelope starts at zero. Watch its first 10 ms.
+        if (arm && --arm == 0) wait = 0;
+        level += ((1.f - .97f * sat(priority * 4)) - level) * .006f;
+        float a = 0, b = 0;
+        for (int i = 0; i < count;) {
+            layers[i].mix(a, b);
+            if (!layers[i].clip) layers[i] = layers[--count];
+            else ++i;
+        }
+        l += a * level;
+        r += b * level;
+    }
+};
+
 // The hit on the player needs to survive simultaneous detonations and
 // gunfire. Reserve these four voices instead of competing for effect slots.
 struct DamageCue {
@@ -323,6 +387,7 @@ struct Sound::Mixer {
     uint32_t bounceSeed = 0;
     std::array<aircraft_audio::Hit, 32> hits{};
     DamageCue damage;
+    SchoolPress school;
     std::array<WeaponAction, 2> actions{};
     Ordnance ordnance{};
     HullAudio hull{};
@@ -471,6 +536,7 @@ struct Sound::Mixer {
     void blend(float &left, float &right, float reduction = 0) {
         float l = 0, r = 0;
         music.mix(l, r);
+        if (school.count) school.mix(left, right, reduction);
         scoreLevel += (scoreTarget - scoreLevel) * .004f;
         effectLevel += (effectTarget - effectLevel) * .004f;
         // Suppress hit-driven music ducking when the player mutes effects.
@@ -531,6 +597,9 @@ struct Sound::Mixer {
         }
         auto *start = out;
         const float goal = enabled && inGame ? .83f : 0.f;
+        // A drill pauses on the exact landing tick. Preserve the heel
+        // and toe contacts while the deck falls away before the stamps.
+        const float masterRamp = enabled && !inGame && school.count ? rate * .035f : 400.f;
         if (!goal && master < .00001f) {
             std::fill_n(out, frames * 2, 0.f);
             for (auto &h : hits)
@@ -557,7 +626,7 @@ struct Sound::Mixer {
         const bool radio = radioLevel>0 && (voice.pos < voice.sound.length || voice.request.load(std::memory_order_relaxed) > 0);
         for (int i = 0; i < frames; ++i) {
             // Time constants in output samples keep changes smooth at any frame rate.
-            master += (goal - master) / 400.f;
+            master += (goal - master) / masterRamp;
             rush += (windGoal - rush) / 2800.f;
             near += (rotorGoal - near) / 3700.f;
             pitch += (pitchGoal - pitch) / 4700.f;
@@ -846,7 +915,10 @@ void Sound::preview(const ReplayTape &tape, float position, float speed, bool pl
         return;
     if (!mixer->preview) {
         auto stream = std::make_unique<ReplayAudio>();
-        mixer->edit([&] { mixer->preview = std::move(stream); });
+        mixer->edit([&] {
+            mixer->school = {};
+            mixer->preview = std::move(stream);
+        });
     }
     auto &p = *mixer->preview;
     const float gain = master * effects;
@@ -955,7 +1027,10 @@ void Sound::volumes(float master, float music, float effects, float reverse, Mix
 void Sound::mute(bool value) {
     muted = value;
     if (mixer)
-        mixer->edit([&] { mixer->enabled = !value; });
+        mixer->edit([&] {
+            mixer->enabled = !value;
+            if (value) mixer->school = {};
+        });
 }
 
 void Sound::update(float dt, float speed, bool airborne, float heliProximity01, bool active) {
@@ -1017,6 +1092,15 @@ void Sound::quietRoom() {
             voice.main.target = voice.layer.target = 0;
     });
 }
+void Sound::schoolResult(int medal, bool best) {
+    if (!mixer || muted || mixer->bouncing)
+        return;
+    mixer->edit([&] {
+        if (!mixer->preview && mixer->effectTarget > 0)
+            mixer->school.start(medal, best);
+    });
+}
+
 void Sound::step() {
     if (!mixer || muted || nextStep > 0)
         return;

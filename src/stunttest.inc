@@ -110,8 +110,20 @@ void introSmoke() {
     act(Intro);
     check(!hud.stunt.active() && mode == Mode::Menu, "peaceful hijacked");
     frame("work/intro-peaceful-menu.png");
-    padTap(hud.width * .25f, 810 + hud.extra - 331 - 45);
-    check(hud.trial.open && !hud.stunt.active(), "Peaceful full-width race button");
+    // LAN and public titles share the former intro row with Flight School.
+    // The offline preview instead places School on the multiplayer key.
+    const float row=810+hud.extra-331;
+#ifdef SLIPSTREAM_PLAYTEST
+    if(playtest::relay().empty())
+        padTap(hud.width*.81f,row+149);
+    else
+#endif
+        padTap(hud.width*.25f,row-45);
+    check(hud.school.open && !hud.stunt.active() && !hud.trial.open, "Peaceful school target");
+    keydown(SDLK_ESCAPE);
+    frame();
+    padTap(hud.width*.75f,row-45);
+    check(hud.trial.open && !hud.stunt.active() && !hud.school.open, "Peaceful race target");
     keydown(SDLK_ESCAPE);
     std::cout
         << "stunt title, keyboard, touch, landing, skip, replay, pause, untouched save and pose passed.\n";

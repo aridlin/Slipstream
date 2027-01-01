@@ -1,11 +1,20 @@
 #include "runner.hpp"
-#include "render.hpp"
+#if SLIPSTREAM_HAS_RUNNER
 #include <cstring>
 #include <glm/gtc/quaternion.hpp>
 #include <png.h>
 #include <stdexcept>
 
+// This resource is conditional. Keep the web data in this same translation
+// unit so the compiler decides inclusion exactly once on every platform.
+#ifdef __EMSCRIPTEN__
+extern "C" alignas(16) const unsigned char runnerRig[] = {
+#embed "../assets/runner.bin"
+};
+extern "C" const unsigned char *const runnerRig_end = runnerRig + sizeof runnerRig;
+#else
 INCLUDE_ASSET(runnerRig, "runner.bin");
+#endif
 
 namespace {
 // See tooling/runner.py for the bind space and material order.
@@ -308,3 +317,4 @@ void drawRunnerTitle(Renderer &r, float t, float fov) {
     mat4 m = T(centre) * Y(1.81f + .055f * sinf(t * .97f) - u * 2.7f) * Z(-.1f + .033f * swing - u * .6f);
     drawRunner(r, pose, m);
 }
+#endif // SLIPSTREAM_HAS_RUNNER

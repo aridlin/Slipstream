@@ -166,3 +166,15 @@ Next priorities include earned cosmetics, radio reactions, more human playtestin
 The private profile remains separate. Only the optional PAD1 settings tail and suit-v1.txt are new. No campaign schema change. Close the preview and return to the previous install to roll back. Earlier builds ignore the sidecar and can discard new control settings on save.
 
 Next priorities are a visible Flight School, a demo with a separate asset set, controller tests with new players and physical devices, web audio compatibility and save slots. See the [preflight inventory](tooling/demo_assets.md) before assembling public material.
+
+## 0.95 · Flight School private checkpoint · 2027-01-01
+
+Choose Flight School at the title or press K. The seven courses cover deck transfer, controlled gliding, wing recovery, rocket lift, a harpoon reel, an early cable release and a missile ride. Each starts on an input, measures a real flight and explains its result. Press R to retry or H to switch hints. A separate school-v1.txt keeps medals, times and hint preference. The preview uses the Slipstream-095-test profile, with updates and reporting off. Close it and return to the previous install to roll back. Leave the test profile in place to keep records.
+
+### Checks and limits
+
+- Run `make test-school` for repeated bronze, silver and gold paths, 11 failed moves, five alternate inputs, restart boundaries, reward cues, menu paths and save isolation. All seven touch routes reached gold. The virtual controller flew the first transfer. Five touch layouts include narrow portrait and the Deck aspect ratio.
+- Run `make listen-school` for 16 level-matched comparisons in work/listen-school. Each has three seconds with the old mix, half a second of silence and the same inputs with the new mix. Metal strikes mark rank, a clasp marks a new record and cloth marks a retry. Comparisons including misses with score and effects-only measured −23.02 to −22.99 LUFS and peaked at or below −1.41 dBTP. Physical speaker and headphone checks remain open.
+- `make test` cleared three 30-flight campaign simulations. Intro checks now exercise both title targets in the offline and network layouts. Pilot, wardrobe, ghost and replay tests passed. A two-client LAN test timed out entering Flight 3 during a parallel run. Two isolated repeats of `make test-room-lan` passed with unchanged deadlines, including three dropped replies and a simulated outage per run. Retest under load and across machines.
+- A local WebGL build passed the portrait touch path to practice, pause and retry, persisted preferences on reload and reported denied storage. The Windows cross-build passed binary checks for controller support. The private preview omits the optional third-party runner. The [asset inventory](tooling/demo_assets.md) lists outstanding rights checks.
+- No uncoached player, physical pad, Windows runtime, Deck or Steam validation yet. The session sheet in tooling/first_session.md records how to measure a first stunt. The separate demo, save slots, comfort checks and store integration remain open. No public release.

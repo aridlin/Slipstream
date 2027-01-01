@@ -41,7 +41,7 @@ void takePad() {
 }
 void padContext() {
     auto &nav=hud.controller;
-    const unsigned scope=1+int(mode)+16*(hud.reel.open ? 1 : hud.wardrobe.open ? 2 : hud.planner.numberPad || hud.trial.numberPad ? 3 :
+    const unsigned scope=1+int(mode)+16*(hud.school.open ? 31 : hud.reel.open ? 1 : hud.wardrobe.open ? 2 : hud.planner.numberPad || hud.trial.numberPad ? 3 :
         hud.planner.open ? 4 : hud.trial.open || (hud.trial.active && mode==Mode::Paused) ? 5 :
         hud.settings.open ? 6 : hud.console.open ? 7 : hud.wires.open ? 8 : hud.atm.open ? 9 :
         hud.room.overlay() ? 10+int(hud.room.state) : world.opening>=0 || world.ending>=0 ? 30 : 0);
@@ -93,7 +93,7 @@ void padNavigate(PadKey::Button b) {
         reviewKey(x?key:y<0?SDLK_LEFTBRACKET:SDLK_RIGHTBRACKET);
         return;
     }
-    if(hud.settings.open || hud.wardrobe.open || (hud.planner.open && !hud.planner.numberPad) ||
+    if(hud.school.open || hud.settings.open || hud.wardrobe.open || (hud.planner.open && !hud.planner.numberPad) ||
        (hud.trial.open && !hud.trial.numberPad && !hud.trial.active)) {
         nav.pointer=false;
         keydown(key);
@@ -232,6 +232,13 @@ bool padButton(SDL_Event &e,PadKey::Button b,bool down) {
             if(b==C::LB) keydown(SDLK_PAGEDOWN);
             if(b==C::Start) keydown(SDLK_RETURN);
         } else if(b==C::A && (hud.settings.conflict>=0 || hud.settings.resetting)) keydown(SDLK_RETURN);
+        return true;
+    }
+    if(hud.school.open) {
+        if(b==C::A || b==C::Start) schoolAction(SchoolGo);
+        if(b==C::B) schoolAction(SchoolBack);
+        if(b==C::Y) schoolAction(SchoolHints);
+        if(b==C::X) schoolAction(SchoolRetry);
         return true;
     }
     bool title=mode==Mode::Menu && !hud.wardrobe.open && !hud.planner.open && !hud.trial.open &&

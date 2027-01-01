@@ -407,7 +407,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             X(g.pitch + motion * (g.weight * .024f - reach + rise)) *
             Z(motion * (-.082f * g.slidePose + .62f * g.roll + .028f * g.lean + bank + .024f * transfer +
                         .007f * walk * sinf(phase)));
-        if (chase && !g.inCabin() && !g.aboard() && avatar != Avatar::Sonic) {
+        if (chase && !g.inCabin() && !g.aboard() && !runnerSelected(avatar)) {
             // Look over Sova's right shoulder. Keep the centre clear of his
             // helmet, move the boom in near hulls, then fall back to the
             // original eye if there is no space behind him.
@@ -426,7 +426,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
                          Z(motion * (.42f * g.roll + .023f * g.lean));
                 break;
             }
-        } else if (chase && !g.inCabin() && !g.aboard() && avatar == Avatar::Sonic && form > 0 && g.pitch > -1.11f) {
+        } else if (chase && !g.inCabin() && !g.aboard() && runnerSelected(avatar) && form > 0 && g.pitch > -1.11f) {
             const vec3 origin = g.p + vec3(0, 1.59f, 0);
             const vec3 back = -g.sight() * (3.85f + .24f * ease(g.dashFX / .35f));
             if (chaseClear(g, origin, back)) {
@@ -558,7 +558,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
                     (tall ? -36.f : -29.f) - .7f * cosf(.39f * t)}) *
                  Y(2.51f + .055f * sinf(t * .3f)) * X(-.225f + .025f * cosf(t * .8f)) *
                  Z(.425f + .075f * sinf(t * .49f));
-        float clear = avatar == Avatar::Sonic ? ease(form) : 0.f;
+        float clear = runnerSelected(avatar) ? ease(form) : 0.f;
         m = T({29.f * ease(form) + 22.f * clear, -9.f * ease(form), -15.f * ease(form)}) * m;
         jet(g.difficulty == 1   ? 0
             : g.difficulty == 0 ? 1
@@ -712,7 +712,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             const float length = g.spinning ? .616f : barrelLength(kind);
             const float kick = g.spinning ? sova::rotaryKick(g) : 0.f;
             if (following)
-                return g.p + mat3(Y(g.yaw)) * chaseWeapon(g, avatar == Avatar::Sonic, side)
+                return g.p + mat3(Y(g.yaw)) * chaseWeapon(g, runnerSelected(avatar), side)
                        + g.sight() * (length - .081f * kick) + vec3(camera[1]) * (.054f * kick);
             // Keep the tracer with the weapon as it draws back on a catch.
             const float tuck = g.mantle >= 0 ? 1.f : 0.f;
@@ -894,9 +894,11 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     }
     if (menu && form > 0) {
         glClear(GL_DEPTH_BUFFER_BIT);
-        if (avatar == Avatar::Sonic)
+#if SLIPSTREAM_HAS_RUNNER
+        if (runnerSelected(avatar))
             drawRunnerTitle(*this, t, fov);
         else
+#endif
             drawFalcon(*this, t, fov);
     }
     if (!menu && !g.shop) {

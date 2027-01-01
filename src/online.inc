@@ -33,10 +33,8 @@ void roomAction(int id) {
     if (id == OpenMultiplayer && mode == Mode::Menu && !v.active()) {
 #ifdef SLIPSTREAM_PLAYTEST
         if (playtest::relay().empty()) {
-            terminalToggle();
-            hud.console.edit = "flight ";
-            hud.console.status = "CHOOSE 1-30   /   5   10   15   20   25   30";
-            hud.hot = None;
+            if (hud.console.practice) terminalToggle();
+            else schoolAction(SchoolOpen);
             return;
         }
 #endif

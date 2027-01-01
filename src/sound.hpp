@@ -35,6 +35,8 @@ class Sound {
     void update(float dt, float speed, bool airborne, float heliProximity01, bool active);
     void turbine(float jetProximity01, float throttle01);
     void enemies(const Game &game);
+    // Emit once when grading a drill. Retry = 0, bronze through gold = 1..3.
+    void schoolResult(int medal, bool best);
     void step();
     void floorCreak();
     void quietRoom();

@@ -6,6 +6,10 @@ import re
 root = Path(os.environ["ROOT"])
 for source in sorted((root / "src").glob("*.cpp")):
     for kind, name, filename in re.findall(r'^(INCLUDE_ASSET|MESH_DATA|STREAM)\((\w+), "([^"]+)"\);', source.read_text(), re.M):
+        # runner.cpp embeds its optional web data under the C++ feature
+        # guard. The regex also sees the disabled native import.
+        if name == "runnerRig":
+            continue
         base = "assets" if kind == "INCLUDE_ASSET" else "work/banks"
         if kind == "MESH_DATA":
             name += "_compressed"

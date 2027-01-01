@@ -8,6 +8,7 @@
 #include <png.h>
 #include "ui.hpp"
 #include "gamepad.hpp"
+#include "runner.hpp"
 #include "online.hpp"
 #include "room_http.hpp"
 #include <SDL.h>
@@ -102,6 +103,11 @@ struct App {
     bool preview = false;
     bool muted = false, running = true, full = false, testing = false;
     float tm = 0, wait = 0, acc = 0, frameTime = .01f;
+    float displayedTime() const {
+        if (hud.stunt.active() || hud.school.open) return 0.f;
+        auto found=scores.find(key());
+        return found==scores.end()?0.f:found->second;
+    }
     uint64_t key() const {
         // Preserve the existing Standard time table. Compare other runs
         // only with the same route, course difficulty and tuning.
@@ -131,7 +137,7 @@ struct App {
     FlightGraphics *shared = nullptr;
     const char *profileName(bool story) const {
 #ifdef SLIPSTREAM_PLAYTEST
-        return preview ? "Slipstream-09-test-preview" : story ? "Slipstream-09-test-story" : "Slipstream-09-test";
+        return preview ? "Slipstream-095-test-preview" : story ? "Slipstream-095-test-story" : "Slipstream-095-test";
 #else
         return preview ? "Slipstream-preview" : story ? "Slipstream-story" : "Slipstream";
 #endif
@@ -244,7 +250,7 @@ struct App {
 
 #ifdef SLIPSTREAM_PLAYTEST
         if (!host)
-            SDL_SetWindowTitle(window, "Slipstream 0.9 playtest");
+            SDL_SetWindowTitle(window, "Slipstream 0.95 playtest");
 #endif
         hud.fromRookfall = storyMenu;
         hud.offerIntro = !preview && !inheritedDisplay && !storyMenu;
@@ -261,17 +267,20 @@ struct App {
                 logPath = prefs + "beacon-v1.txt";
                 themePath = prefs + "theme.txt";
                 suitFile = prefs + "suit-v1.txt";
+                schoolFile = prefs + "school-v1.txt";
 #ifdef __EMSCRIPTEN__
                 browserRestore(scorePath.c_str());
                 browserRestore(logPath.c_str());
                 browserRestore(themePath.c_str());
                 browserRestore(suitFile.c_str());
+                browserRestore(schoolFile.c_str());
                 browserRestore((prefs + "bko-v1.save").c_str());
 #endif
                 loadTheme();
                 readProfile();
                 loadCheckpoint();
                 readSuit();
+                readSchool();
             } else {
                 hud.saveFailed = true;
                 std::cerr << "Profile folder unavailable: " << SDL_GetError() << "\n";
@@ -315,6 +324,7 @@ struct App {
             game.run.restock();
     }
 #include "wardrobe.inc"
+#include "school.inc"
 #include "settings.inc"
 #include "online.inc"
 #include "distance.inc"
@@ -346,7 +356,7 @@ struct App {
 #include "stunttest.inc"
 #include "refuelflight.inc"
     void interact() {
-        if (!hud.trial.active && game.mantle == game.boxCraft && game.atBox && !game.pulling &&
+        if (!hud.school.open && !hud.trial.active && game.mantle == game.boxCraft && game.atBox && !game.pulling &&
             !(game.run.completed & Run::Power)) {
             hud.wires.begin(game.seed);
             input = {};
@@ -522,6 +532,7 @@ struct App {
             setMode(Mode::Paused);
     }
     void act(int id) {
+        if(hud.school.open || id==SchoolOpen) { schoolAction(id); return; }
         if (hud.wardrobe.open || id == SuitOpen) { suitAction(id); return; }
         if (hud.reel.open || id == ReelOpen) { reviewAction(id); return; }
         if (hud.trial.open || hud.trial.active || id == TrialOpen) {
@@ -731,8 +742,7 @@ struct App {
             line.pop_back();
         else if (k >= SDLK_a && k <= SDLK_z && line.size() < 18) {
             line += char(k);
-            if (line == "/soniic" || line == "/falcon") {
-                const auto next = line == "/soniic" ? Avatar::Sonic : Avatar::Peregrine;
+            if (auto next = alternatePilot(std::string_view(line).substr(1)); next != Avatar::Sova) {
                 selected = selected == next ? Avatar::Sova : next;
                 world.chase = false;
                 line.clear();
@@ -877,6 +887,7 @@ struct App {
 #endif
     }
     void keydown(SDL_Keycode k) {
+        if(hud.school.open) { schoolKey(k); return; }
         if (hud.wardrobe.open) { suitKey(k); return; }
         if (hud.reel.open) {reviewKey(k);return;}
         if (k == SDLK_F8 && reviewAllowed()) {reviewAction(ReelOpen);return;}
@@ -937,6 +948,7 @@ struct App {
             act(k == SDLK_1 ? BuyAirburst : k == SDLK_2 ? BuyMinigun : ToggleFlightHUD);
             return;
         }
+        if (mode == Mode::Menu && k == SDLK_k) { act(SchoolOpen); return; }
         if (mode == Mode::Menu && k == SDLK_i) {
             act(SuitOpen);
             return;
@@ -1035,7 +1047,7 @@ struct App {
                 continue;
             }
             if(e.type==SDL_DROPFILE || e.type==SDL_DROPTEXT) {
-                if(e.type==SDL_DROPFILE && e.drop.file) trialDrop(e.drop.file);
+                if(!hud.school.open && e.type==SDL_DROPFILE && e.drop.file) trialDrop(e.drop.file);
                 SDL_free(e.drop.file);
                 continue;
             }
@@ -1113,7 +1125,7 @@ struct App {
                     SDL_GetWindowSize(window, &w, &h);
                     if (w > 0 && h > 0)
                         hud.draw(game, world, mode, float(e.button.x) / w, float(e.button.y) / h, muted,
-                                 hud.stunt.active() ? 0.f : scores[key()]);
+                                 displayedTime());
                 }
                 if (mode == Mode::Running)
                     runKey(-int(e.button.button));
@@ -1121,7 +1133,7 @@ struct App {
                     resetPressed = resetPointer = true;
                 else if (e.button.button == SDL_BUTTON_LEFT && hud.hot != None)
                     act(hud.hot);
-                else if (!hud.room.active() && mode != Mode::Menu && mode != Mode::Shop &&
+                else if (!hud.school.open && !hud.room.active() && mode != Mode::Menu && mode != Mode::Shop &&
                          hud.settings.match(-int(e.button.button)) == Settings::Restart)
                     resetPressed = true;
             }
@@ -1151,7 +1163,20 @@ struct App {
                 setMode(Mode::Lost);
             return;
         }
-        if(hud.trial.active && !trialCapture()) return;
+        if (hud.school.flying) {
+            auto &lesson=hud.school.drill;
+            if (hud.school.graded() || !lesson.ready(input)) { input={}; return; }
+            game.step(input);
+            lesson.observe(game,input);
+        } else {
+            if(hud.trial.active && !trialCapture()) return;
+            stepJourney();
+        }
+        flightSounds();
+        if (hud.school.flying) { gradeSchool(); return; }
+        afterFlightStep();
+    }
+    void stepJourney() {
         if (!hud.trial.active && !hud.room.active() && (!game.convoy.active || game.rules.peaceful || game.convoy.custom))
             rewind.record(game);
         rewind.play(game);
@@ -1162,6 +1187,8 @@ struct App {
             distanceRun.tick(game, testing || hud.console.practice);
         else if (!hud.room.active() && !hud.trial.active)
             telemetry.step(game);
+    }
+    void flightSounds() {
         notes |= game.flags;
         sound.battle(game);
         input.leftPress = input.rightPress = false;
@@ -1177,6 +1204,8 @@ struct App {
             sound.dash();
         if (game.flags & Catch)
             sound.grab();
+    }
+    void afterFlightStep() {
         if(hud.trial.active) {trialProgress();return;}
         if (hud.room.active()) {
             if (game.dead || game.won) {
@@ -1299,7 +1328,9 @@ struct App {
         game.pitch =
             clamp(game.pitch + delta * (keys.held(Settings::LookUp) - keys.held(Settings::LookDown)) * 1.9f,
                   -1.47f, 1.37f);
-        if (hud.stunt.active())
+        if (hud.school.flying)
+            acc += min(delta,.095f);
+        else if (hud.stunt.active())
             acc += min(delta, .095f) * hud.stunt.rate(game);
         else
             acc += game.timeStep(min(delta, .095f),
@@ -1386,9 +1417,9 @@ struct App {
         world.chase = chase;
         hud.echoReturn = rewind.active && !rewind.take.empty();
         hud.echoBranch = hud.echoReturn && rewind.intentional;
-        hud.echoPrimed = !hud.trial.active && !hud.stunt.active() && !hud.room.active() && rewind.canFork(game);
+        hud.echoPrimed = !hud.school.open && !hud.trial.active && !hud.stunt.active() && !hud.room.active() && rewind.canFork(game);
         hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted,
-                 hud.stunt.active() ? 0.f : scores[key()]);
+                 displayedTime());
         sound.speak(hud.speech);
         if (entryWipe > 0) {
             glEnable(GL_SCISSOR_TEST);
@@ -1443,6 +1474,17 @@ struct App {
         if (game.seed != seed || game.difficulty != difficulty || mode != Mode::Menu)
             throw std::runtime_error("Theme change affected the course");
     }
+    // Keep the command, in-flight camera and campaign checks on a real
+    // selectable pilot even when the optional standalone model is absent.
+#if SLIPSTREAM_HAS_RUNNER
+    static constexpr auto testPilot = Avatar::Sonic;
+    static constexpr auto pilotCommand = "soniic";
+    static constexpr auto pilotFrames = "work/sonic-";
+#else
+    static constexpr auto testPilot = Avatar::Peregrine;
+    static constexpr auto pilotCommand = "falcon";
+    static constexpr auto pilotFrames = "work/peregrine-";
+#endif
     void verifyModels() {
         auto type = [&](const std::string &text) {
             for (char k : text)
@@ -1463,42 +1505,44 @@ struct App {
         keydown(SDLK_t);
         frame("work/falcon-blue.png");
         act(PrevTheme);
-        type("/soniic");
-        advance(.55f);
-        advance(.55f);
-        if (world.avatar != Avatar::Sonic || world.form != 1 || game.seed != seed || mode != Mode::Menu)
-            throw std::runtime_error("Runner activation failed");
-        frame("work/sonic-title.png");
+        if (testPilot != Avatar::Peregrine) {
+            type(std::string("/") + pilotCommand);
+            advance(.55f);
+            advance(.55f);
+        }
+        if (world.avatar != testPilot || world.form != 1 || game.seed != seed || mode != Mode::Menu)
+            throw std::runtime_error("Pilot activation failed");
+        frame(std::string(pilotFrames) + "title.png");
         keydown(SDLK_t);
-        frame("work/sonic-blue.png");
+        frame(std::string(pilotFrames) + "blue.png");
         act(PrevTheme);
         act(PrevTheme);
-        frame("work/sonic-mono.png");
+        frame(std::string(pilotFrames) + "mono.png");
         act(NextTheme);
         keydown(SDLK_RETURN);
-        frame("work/sonic-start.png");
+        frame(std::string(pilotFrames) + "start.png");
         keydown(SDLK_v);
-        frame("work/sonic-view.png");
+        frame(std::string(pilotFrames) + "view.png");
         if (!world.following)
             throw std::runtime_error("Chase camera failed");
         keydown(SDLK_v);
         game.pitch = -1.31f;
-        frame("work/sonic-boots.png");
+        frame(std::string(pilotFrames) + "boots.png");
         game.pitch = -.35f;
         game.gliding = game.started = true;
         game.velocity.y = -3.6f;
         game.floor = -1;
-        frame("work/sonic-glide.png");
+        frame(std::string(pilotFrames) + "glide.png");
         game.weapon = 1;
-        frame("work/sonic-weapon.png");
+        frame(std::string(pilotFrames) + "weapon.png");
         keydown(SDLK_v);
-        frame("work/sonic-armed.png");
+        frame(std::string(pilotFrames) + "armed.png");
         keydown(SDLK_SLASH);
         auto before = game.time;
         advance(.5f);
         if (game.time != before)
             throw std::runtime_error("Game moved during command entry");
-        type("soniic");
+        type(pilotCommand);
         if (selected != Avatar::Sova || world.chase || mode != Mode::Running || !hud.command.empty())
             throw std::runtime_error("In-flight command failed");
         act(Home);
@@ -1509,12 +1553,12 @@ struct App {
         begin(seed, game.difficulty); // Restore the fixed route used by the recorded pilot.
     }
     void captureRunner(const std::string &first, const std::string &third) {
-        world.avatar = Avatar::Sonic;
+        world.avatar = testPilot;
         world.form = 1;
         if (!first.empty())
-            frame("work/sonic-" + first + ".png");
+            frame(pilotFrames + first + ".png");
         world.chase = true;
-        frame("work/sonic-" + third + ".png");
+        frame(pilotFrames + third + ".png");
         world.chase = false;
         world.avatar = Avatar::Sova;
         world.form = 0;
@@ -1859,10 +1903,10 @@ struct App {
         begin(1, route);
         setMode(Mode::Menu);
         if (runner) {
-            for (char k : std::string("/soniic"))
+            for (char k : std::string("/") + pilotCommand)
                 keydown(k);
             advance(.5f);
-            require(world.avatar == Avatar::Sonic && world.form == 1, "Runner campaign setup failed");
+            require(world.avatar == testPilot && world.form == 1, "Pilot campaign setup failed");
         }
         keydown(SDLK_RETURN);
         const bool fullReplay = SDL_getenv("SLIPSTREAM_RENDER_ALL") != nullptr;
@@ -1876,7 +1920,7 @@ struct App {
             require(mode == Mode::Running && game.run.stage == s, "Stage transition failed");
             if (runner) {
                 keydown(SDLK_v);
-                require(world.avatar == Avatar::Sonic && world.chase == bool(s % 2), "Camera switch failed");
+                require(world.avatar == testPilot && world.chase == bool(s % 2), "Camera switch failed");
             }
             std::ifstream file("work/stage-" + std::to_string(s) + ".txt");
             float expected;
@@ -2023,8 +2067,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
     }
 #ifdef SLIPSTREAM_PLAYTEST
     if (!host && argc == 2 && std::string(argv[1]) == "--version") {
-        std::cout << (playtest::relay().empty() ? "Slipstream 0.9 playtest (offline)"
-                                              : "Slipstream 0.9 playtest (LAN)") << "\n";
+        std::cout << (playtest::relay().empty() ? "Slipstream 0.95 playtest (offline)"
+                                              : "Slipstream 0.95 playtest (LAN)") << "\n";
         return 0;
     }
 #elif defined(SLIPSTREAM_DESKTOP_UPDATER)
@@ -2213,7 +2257,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                     continue;
                 }
 #ifdef SLIPSTREAM_DESKTOP_UPDATER
-                if (!notices.empty() && !a.hud.wardrobe.open && !a.hud.trial.open && a.mode == Mode::Menu && current >= pollUpdates) {
+                if (!notices.empty() && !a.hud.wardrobe.open && !a.hud.school.open && !a.hud.trial.open && a.mode == Mode::Menu && current >= pollUpdates) {
                     slipUpdate::refresh(notices, a.hud.updateNotice);
                     pollUpdates = current + std::chrono::seconds(3);
                 }

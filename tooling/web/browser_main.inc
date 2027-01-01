@@ -72,6 +72,7 @@ EM_BOOL drawFrame(double now, void *data) {
             game.mode == Mode::Running, game.mode == Mode::Menu,
             !game.hud.settings.open && !game.hud.planner.open &&
             !game.hud.trial.open && !game.hud.reel.open &&
+            !game.hud.school.open && !game.hud.wardrobe.open &&
             !game.hud.console.open && !game.hud.atm.open &&
             !game.hud.wires.open && !game.hud.room.active() && game.hud.command.empty());
         return EM_TRUE;

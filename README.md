@@ -6,7 +6,9 @@ You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that 
 
 ![A jump between a running jet and a flying wing](docs/flight.png)
 
-## Private 0.9 preview
+## Private 0.95 preview
+
+Choose **Flight School** at the title or press **K**. All seven lessons are open, from the first deck jump through the missile ride. Retry instantly with **R**. Each result shows what earned the medal or why a move failed. Personal bests and optional hints stay separate from the campaign.
 
 Press **I** on the title screen to inspect your flight suit. Clear flights 5, 15 and 30 to earn Courier, Static and Afterimage. Up and down turn the pilot. Tab spreads the wings. Press Enter to equip the design. Both pilots see each other's choices on the Linux preview's LAN relay.
 
@@ -238,7 +240,7 @@ Open **Settings** from the main menu or pause screen, or press **F1**. The defau
 
 **Settings → Display → Style meter** ranks each chain from D through SSS to SLIPSTREAM. Mix tricks and takedowns at speed or in midair for up to **3×** points. A movement trick scores once per aircraft. The segmented bar fills toward the next rank. After 1.35 seconds without a trick, your score starts to fall. An impact or a 3.8-second gap ends the chain. Rewinding restores the earlier chain. Style has no effect on pay or damage.
 
-The private 0.9 preview disables telemetry. In the regular desktop release, **Settings → Data** starts with stage summaries and cross-run linking enabled for new profiles. Each profile gets a random identifier. You can turn off linking separately or disable all sharing. Saved choices stay in effect. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
+The private 0.95 preview disables telemetry. In the regular desktop release, **Settings → Data** starts with stage summaries and cross-run linking enabled for new profiles. Each profile gets a random identifier. You can turn off linking separately or disable all sharing. Saved choices stay in effect. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
 
 Choose **Theme** on the main menu or pause screen, or press **T** at any time to cycle through Orange, Blue, Mint, Violet and Mono. The change applies immediately to the aircraft, suit, weapons, shop and interface. The sky stays grayscale. The game remembers your choice between launches.
 

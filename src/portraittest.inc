@@ -52,14 +52,15 @@ void verifyPortrait() {
     applyRules();
     keydown(SDLK_F9);
 #ifdef SLIPSTREAM_PLAYTEST
-    require(std::string(profileName(false)) == "Slipstream-09-test" && !telemetry.enabled(),
+    require(std::string(profileName(false)) == "Slipstream-095-test" && !telemetry.enabled(),
             "Playtest profile is not isolated");
     keydown(SDLK_p);
     if (playtest::relay().empty()) {
-        require(hud.console.open && !hud.room.active(), "Practice did not open");
-        frame("work/playtest-practice.png");
-        keydown(SDLK_2);
-        keydown(SDLK_5);
+        require(hud.school.open && !hud.room.active(), "Flight School did not open");
+        frame("work/playtest-school.png");
+        keydown(SDLK_ESCAPE);
+        terminalToggle();
+        hud.console.edit = "flight 25";
         keydown(SDLK_RETURN);
     } else {
         require(hud.room.state == RoomView::Lobby && !hud.console.open, "LAN lobby unavailable");

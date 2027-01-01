@@ -21,7 +21,7 @@ endif
 OBJ := $(patsubst src/%.cpp,$(OBJDIR)/%.o,$(wildcard src/*.cpp))
 CXXFLAGS := -std=c++20 -O2 -ffunction-sections -fdata-sections -Wall -Wextra -Wpedantic -pthread
 LDLIBS := -L$(PREFIX)/lib -lSDL2 -lfreetype -lpng16 -lz -llzma -lopusfile -lopus -logg \
-          -lwinhttp -lbcrypt -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32
+          -lwinhttp -lbcrypt -lkernel32 -luser32 -lgdi32 -lwinmm -ldinput8 -ldxguid -limm32 -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32
 LDFLAGS := -static -pthread -mwindows -s -Wl,--stack,8388608,--gc-sections,--no-insert-timestamp
 .PHONY: all windows-package
 all: $(OUT)
@@ -42,7 +42,9 @@ $(OBJDIR)/%.o: src/%.cpp tooling/windows.mk $(WIN)/dependencies.stamp work/banks
 $(OBJDIR)/main.o: assets/Slipstream.png
 $(OBJDIR)/suit.o: assets/sova.motion
 $(OBJDIR)/room.o: assets/aurelia.xz assets/rookfall.png
+ifneq ($(PLAYTEST),1)
 $(OBJDIR)/runner.o: assets/runner.bin
+endif
 $(OBJDIR)/render.o: assets/press.png
 $(OBJDIR)/ui.o: assets/mono.ttf assets/display.ttf
 $(WIN)/Slipstream.ico: assets/Slipstream.png tooling/win_icon.py

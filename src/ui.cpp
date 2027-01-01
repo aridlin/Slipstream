@@ -230,6 +230,7 @@ bool HUD::button(Action id, Hit b) {
 #include "room_ui.inc"
 #include "planner_ui.inc"
 #include "wardrobe_ui.inc"
+#include "school_ui.inc"
 #include "trial_ui.inc"
 #include "reel_ui.inc"
 
@@ -238,7 +239,9 @@ Canvas HUD::layout(int w, int h, Mode mode) const {
     if (w < h && (room.overlay() || (room.active() && mode == Mode::Paused)))
         minimum = 720;
     if (!console.open && !room.overlay() && !(room.active() && mode == Mode::Paused)) {
-        if (wardrobe.open || planner.open || reel.open || trial.open || (trial.active && mode==Mode::Paused))
+        if (school.open)
+            minimum = w<h ? 720.f : 1080.f;
+        else if (wardrobe.open || planner.open || reel.open || trial.open || (trial.active && mode==Mode::Paused))
             minimum = 672;
         else if (settings.open)
             minimum = settings.view == Settings::Controls ? 820 : 620;
@@ -255,7 +258,7 @@ Canvas HUD::layout(int w, int h, Mode mode) const {
 void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, float best) {
     speech = {};
     const bool channel = mode == Mode::Running && !cleanFlight && !reel.open && !trial.active && !trial.open &&
-                         !stunt.active() && !console.open && !wires.open && !settings.open && command.empty() &&
+                         !school.open && !stunt.active() && !console.open && !wires.open && !settings.open && command.empty() &&
                          !room.overlay() && !room.peerDown && !room.reconnecting && !g.dead && !g.won &&
                          !g.rules.peaceful && (g.started || g.echo.active) && !g.team.drill && resetProgress <= 0 &&
                          r.rewindPhase < 0 && r.opening < 0 && r.ending < 0;
@@ -276,6 +279,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     }
     mouseX = mx * width;
     mouseY = canvas.at(mx, my).y;
+    if (school.open) {
+        schoolView(g,r,mode);
+        flushDraw();
+        return;
+    }
     if (wardrobe.open) {
         suitMenu(r);
         return;
@@ -296,8 +304,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     const auto legible = legibleAccent(r.theme()), reversed = accentText(r.theme());
     const bool touch = pad.enabled;
 #ifdef SLIPSTREAM_PLAYTEST
-    const char *roomLabel = playtest::relay().empty() ? "PRACTICE" : "LAN PLAY";
+    const bool directSchool=playtest::relay().empty() && !console.practice;
+    const char *roomLabel = directSchool ? "FLIGHT SCHOOL" : playtest::relay().empty() ? "PRACTICE" : "LAN PLAY";
 #else
+    constexpr bool directSchool=false;
     constexpr const char *roomLabel = "MULTIPLAYER";
 #endif
     // Leave the pause controls and modal interactions available while filming.
@@ -563,9 +573,13 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         const float sc = min(1.05f, (810 + 2 * extra) * .00073f);
         mark(edge + 6, top + 64 + 141 * sc, sc);
         float actionY=base-(updateNotice.empty()?75:118);
-        introButton(edge,actionY,half,61);
-        if (!console.practice)
-            tab(TrialOpen,introAvailable?edge+half+12:edge,actionY,introAvailable?half:span,61,touch?"GHOST RACE":controller.active?"[X] GHOST RACE":"[V] GHOST RACE",21);
+        if (!console.practice) {
+            const int count=1+int(introAvailable)+int(!directSchool);
+            float unit=(span+12)/count, x=edge;
+            if(introAvailable) { introButton(x,actionY,unit-12,61); x+=unit; }
+            if(!directSchool) { tab(SchoolOpen,x,actionY,unit-12,61,"FLIGHT SCHOOL",20); x+=unit; }
+            tab(TrialOpen,x,actionY,unit-12,61,touch?"GHOST RACE":controller.active?"[X] GHOST RACE":"[V] GHOST RACE",21);
+        }
         if (!updateNotice.empty()) {
             rect(edge, base - 42, span, 31, black);
             center(cx, base - 21, updateNotice, min(17.f, (span - 20) / (.61f * updateNotice.size())), white);
@@ -584,7 +598,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         tab(Endless, edge, base + 117, third - 62, 65, "ENDLESS", 24);
         setupButton(r, edge + third - 60, base + 117, 60, 65);
         tab(Daily, edge + third + 12, base + 117, third, 65, "DAILY", 24);
-        tab(OpenMultiplayer, edge + 2 * (third + 12), base + 117, third, 65, roomLabel, 21);
+        tab(directSchool?SchoolOpen:OpenMultiplayer, edge + 2 * (third + 12), base + 117, third, 65, roomLabel, 21);
         if (hasSave) {
             primary(edge, base + 194, half, ContinueRun, "CONTINUE");
             tab(Play, edge + half + 12, base + 194, half, 73, "NEW RUN", 25);
@@ -711,7 +725,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         }
         // Leave the bottom row free for Continue and New Run when a save exists.
         const Hit multi{edge + bw + 14, hasSave ? 545.f : 600.f, 219, hasSave ? 42.f : 73.f};
-        const bool multiplayer = button(OpenMultiplayer, multi);
+        const bool multiplayer = button(directSchool?SchoolOpen:OpenMultiplayer, multi);
         box(multi.x, multi.y, multi.w, multi.h, multiplayer ? accent : white);
         const auto color = multiplayer ? reversed : black;
         float mid = multi.y + multi.h * .5f;
@@ -722,7 +736,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             }
         } else
             text(multi.x + 12, mid + 6, "[P]", 17, color);
-        text(multi.x + 52, mid + 10, roomLabel, 30, color, true);
+        text(multi.x + 52, mid + 10, roomLabel, directSchool ? 26 : 30, color, true);
         if (hasSave) {
             primary(edge, 600, bw, ContinueRun, "CONTINUE");
             float left = edge + bw + 14;
@@ -755,6 +769,12 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         float space=0;
         if(!console.practice) {
             space=212;
+            if(!directSchool) {
+                bool learn=button(SchoolOpen,{222,749,222,50});
+                box(222,749,222,50,learn?accent:white);
+                center(333,780,touch || controller.active ? "FLIGHT SCHOOL" : "[K] FLIGHT SCHOOL",18,learn?reversed:black);
+                space=444;
+            }
             bool ghost=button(TrialOpen,{20,749,192,50});
             box(20,749,192,50,ghost?accent:white);
             center(116,780,touch?"GHOST RACE":controller.active?"[X] GHOST RACE":"[V] GHOST RACE",18,ghost?reversed:black);

@@ -1,6 +1,27 @@
-# Slipstream · 0.9 private Linux preview
+# Slipstream · 0.95 private Linux preview
 
-Extract the archive on a secondary drive and run **Run-Slipstream.sh**. It starts offline, uses the separate 0.9 test profile and leaves the regular installation alone. There are no automatic updates. To go back, close the preview and open your regular game.
+Extract the archive on a secondary drive and run **Run-Slipstream.sh**. It starts offline, uses the separate 0.95 test profile and leaves the regular installation alone. There are no automatic updates. To go back, close the preview and open your regular game.
+
+## Flight School
+
+Choose **Flight School** on the title screen or press **K**. The offline preview also accepts **P**. In a LAN session P opens multiplayer. You can try the missile ride first. No medal gates another lesson.
+
+- Choose a row with the arrows or D-pad. Press **Enter**, **A** or **Fly**. You can read the prompt and aim before the clock starts.
+- Use **H** or **Y** in the picker or pause screen to toggle hints. Prompts follow your bindings. On touchscreens only the buttons for the current drill appear.
+- Tap your restart binding during a flight for an instant retry. It defaults to **R** or D-pad down. After landing, **Enter** or **A** advances, and **R** or **X** flies the same drill again. If a move fails, press **Enter** or **A** to retry.
+- **Esc** or **Start** pauses a flight. From pause or the result screen, use **Esc**, **B** or **Lessons** to return to the list. Back again returns to the title.
+
+| Drill | What to try |
+| --- | --- |
+| Deck Jump | Get a running start. Aim for the centre of the next aircraft. |
+| Wings Out | Jump near the nose and hold jump as you glide. |
+| Wing Recovery | Reach up to the left wing. Keep your grip and jump again to vault. |
+| Rocket Lift | Aim at your boots, fire the RPG and run forward. Look up to steer. |
+| Reel In | Hold fire on the drone. Release the harpoon to bank the pull. |
+| Cut the Winch | Jump in place and dash as the cable starts pulling you sideways. |
+| Missile Ride | Hold use as you jump. Stay on through the first bank, then jump off. |
+
+Any clean finish earns bronze. The chevrons show your best medal. The timer keeps your fastest successful run separately. The school saves only medals, times and hint preference in `school-v1.txt`. It never spends campaign scrap or rewinds. Open the console with backtick to practise a campaign encounter with `flight 10`, then use `exit` to leave.
 
 ## Flight suits
 

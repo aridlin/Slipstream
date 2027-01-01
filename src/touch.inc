@@ -53,7 +53,7 @@ bool touchEvent(SDL_Event &e) {
             pad.pressing = false;
             c.pressed = -1;
             cancelReset();
-            if (pad.count == 4 && !hud.wardrobe.open && !hud.trial.open && !hud.trial.active && !hud.stunt.active() && !rewind.active && !hud.room.active())
+            if (pad.count == 4 && !hud.wardrobe.open && !hud.school.open && !hud.trial.open && !hud.trial.active && !hud.stunt.active() && !rewind.active && !hud.room.active())
                 terminalToggle();
             return true;
         }
@@ -78,7 +78,7 @@ bool touchEvent(SDL_Event &e) {
             return true;
         pad.cursor = {finger.x, finger.y};
         if ((down || up) && world.h > 0) {
-            hud.draw(game, world, mode, finger.x, finger.y, muted, hud.stunt.active() ? 0.f : scores[key()]);
+            hud.draw(game, world, mode, finger.x, finger.y, muted, displayedTime());
             if (down) {
                 pad.pointer = finger.fingerId;
                 pad.pressing = true;
@@ -116,7 +116,7 @@ bool touchEvent(SDL_Event &e) {
         }
         // A tap need not have been preceded by a hover frame.
         if (down && !hud.wires.open && !hud.atm.open && !hud.settings.open && world.h > 0)
-            hud.draw(game, world, mode, finger.x, finger.y, muted, hud.stunt.active() ? 0.f : scores[key()]);
+            hud.draw(game, world, mode, finger.x, finger.y, muted, displayedTime());
         return false;
     }
     if (rewind.active || game.dead)
@@ -136,6 +136,7 @@ bool touchEvent(SDL_Event &e) {
             continue;
         if (down) {
             int role = pad.roleAt(pos, w, &game);
+            if (!hud.school.uses(role)) role = TouchPad::Look;
             if (hud.stunt.active() && role != Settings::Jump && role != Settings::Board && role != TouchPad::Move)
                 role = TouchPad::Look;
             if (pad.down(role))

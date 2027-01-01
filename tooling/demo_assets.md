@@ -1,12 +1,14 @@
 # Private build asset inventory
 
-This is a technical inventory of the 0.9 working tree and Linux builds on 1 January 2027. It records local evidence. It does not certify commercial rights.
+This inventory records local evidence from 1 January 2027. Commercial rights review remains open.
 
-## Exclude the hidden avatar from the commercial demo
+## Hidden avatar
 
-Both private Linux executables contain the complete 44,412-byte runner.bin asset. Its SHA-256 is `3a0ef0d642a41c59d2afa58a48279901a03e058f01c429b04674b545d8ea68c4`. RUNNER.txt credits DayTimeShows. No separate character authorization was found in the tree.
+Both 0.9 Linux executables contained the complete 44,412-byte runner.bin asset. Its SHA-256 is `3a0ef0d642a41c59d2afa58a48279901a03e058f01c429b04674b545d8ea68c4`. RUNNER.txt credits DayTimeShows. No separate character authorization was found in the tree.
 
-For the demo use a separate build directory. Exclude the import in src/runner.cpp and both selection paths in src/console.inc and src/main.cpp. Replace the avatar-specific test paths with checks of ordinary pilot selection. The WebAssembly embed generator scans every src/*.cpp file independently of the link list. Check the generated source and final files for the packed asset as well as command strings. Preserve existing standalone builds and saves.
+0.95 disables the asset and both selection paths at compile time for SLIPSTREAM_PLAYTEST, SLIPSTREAM_DEMO and SLIPSTREAM_STEAM. The ordinary standalone branch retains its existing handling and attribution. WebAssembly now conditionally embeds the asset in its own translation unit. The global source scanner skips it.
+
+Build preview and store variants in fresh output trees. Run `python3 -B tooling/verify_assets.py` with the executable, unpacked delivery, final archive and any generated web embed source as arguments. The check rejects the known model signature, its notice, command text and related code markers. It cannot certify unrelated assets, substitutions or ownership. The private preview verifier and Linux packager call this check as well.
 
 ## Resolve source records before choosing demo material
 

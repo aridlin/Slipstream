@@ -27,6 +27,7 @@ inline bool browserStore(const char *name, const char *data, size_t size) {
         try {
             localStorage.setItem('slipstream.v1:' + file, text);
         } catch (e) {
+            if (file.endsWith('/school-v1.txt')) return 0;
             if (file.indexOf('/distance-') >= 0 || file.endsWith('/ghost-race.slip')) return 0;
             if (!Module['storageWarning']) {
                 Module['storageWarning'] = true;

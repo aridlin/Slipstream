@@ -2,6 +2,7 @@
 #include "render.hpp"
 #include "reel_panel.hpp"
 #include "wardrobe.hpp"
+#include "school.hpp"
 #include "trial.hpp"
 #include "dialogue.hpp"
 #include "flight_radio.hpp"
@@ -56,7 +57,9 @@ enum Action {
     RoomDigit0, RoomDigit1, RoomDigit2, RoomDigit3, RoomDigit4, RoomDigit5,
     RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave, HostSprint,
     SuitOpen, SuitBack, SuitPrev, SuitNext, SuitLeft, SuitRight, SuitPose, SuitEquip,
-    SuitFirst, SuitLast = SuitFirst + Wardrobe::count - 1
+    SuitFirst, SuitLast = SuitFirst + Wardrobe::count - 1,
+    SchoolOpen, SchoolBack, SchoolHints, SchoolGo, SchoolRetry,
+    SchoolFirst, SchoolLast=SchoolFirst+Lesson::Count-1
 };
 // Preserve 405 as the vertical centre of the original flight instruments.
 struct Canvas {
@@ -90,6 +93,8 @@ struct HUD {
     ReelPanel reel;
     void drawReel(const Theme &);
     void flushDraw();
+    School school;
+    void schoolView(const Game &, const Renderer &, Mode);
     Wardrobe wardrobe;
     glm::ivec4 suitViewport{};
     void suitMenu(Renderer &);

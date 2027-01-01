@@ -88,6 +88,11 @@ void saveTheme() {
         std::cerr << "Could not save settings\n";
 }
 void runKey(SDL_Keycode k) {
+    if (hud.school.flying) {
+        int bind=hud.settings.match(k);
+        if (bind==Settings::Restart) { schoolStart(); return; }
+        if (bind==Settings::Contracts || bind==Settings::Pulse) return;
+    }
     if (hud.stunt.active()) {
         const auto key = hud.settings.match(k);
         if (key == Settings::Restart) {

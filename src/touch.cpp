@@ -24,7 +24,7 @@ void TouchPad::draw(HUD &ui, const Theme &p, const Game &g) const {
     }
     disc(pad + thumb * (77.f * k), 56 * k, down(Move) ? p.accent : p.paper, .85f);
     buttons(ui.width, [&](int role, float x, float y, float r, std::string label) {
-        if (!visible(role, g))
+        if (!visible(role, g) || !ui.school.uses(role))
             return;
         const bool pressed = down(role);
         const bool extracting = role == Settings::Board && g.onMissile() && !g.run.airburst;

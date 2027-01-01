@@ -9,6 +9,7 @@ import sys
 import tarfile
 
 from verify_preview import verify
+from verify_assets import verify as scan_assets
 
 
 def digest(path):
@@ -19,7 +20,7 @@ def digest(path):
 def bundle(parent):
     verify(Path("outputs/Slipstream-playtest"))
     rev = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    out = parent / ("Slipstream-0.9-" + rev[:7])
+    out = parent / ("Slipstream-0.95-" + rev[:7])
     out.mkdir()
     (out / "BUILD.txt").write_text(rev + "\n")
     (out / "Clips").mkdir()
@@ -39,9 +40,15 @@ def bundle(parent):
                  "tooling/telemetry/README.md",
                  "assets/Slipstream.png", *Path("docs").glob("*.png")]:
         copy(item)
+    # The regular game still includes the optional avatar. Keep its notice
+    # with that build only, so the preview guide has no stale asset links.
+    guide = out / "README.md"
+    guide.write_text("".join(line for line in guide.read_text().splitlines(True)
+                             if "(assets/RUNNER.txt)" not in line))
     for pattern in ["*-LICENSE", "*.txt", "audio/*.txt", "band/*.txt"]:
         for item in Path("assets").glob(pattern):
-            copy(item)
+            if item.name != "RUNNER.txt":
+                copy(item)
     for stem in ["Flight-" + str(i) for i in range(1, 31)] + ["stunt"]:
         copy("work/cards/" + stem + ".slip", "Races/" + stem + ".slip")
 
@@ -69,6 +76,7 @@ exec """ + command + ' "$@"\n')
     archive = parent / (out.name + "-Linux-x64.tar.gz")
     with tarfile.open(archive, "x:gz") as tar:
         tar.add(out, arcname=out.name)
+    scan_assets(archive)
     (parent / "SHA256SUMS").write_text(f"{digest(archive)}  {archive.name}\n")
     print(archive)
 

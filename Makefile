@@ -23,7 +23,7 @@ work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katan
 work/obj/threats.o: src/gunship.inc src/heavymodels.inc src/coredeck.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/boss work/obj/main.o: src/siegetest.inc
-work/obj/main.o: src/gamepad.inc src/wardrobe.inc src/crewtest.inc src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
+work/obj/main.o: src/gamepad.inc src/school.inc src/wardrobe.inc src/crewtest.inc src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
 work/obj/main.o: src/trial.inc src/reel.inc src/reel_export.inc src/reeltest.inc src/plannertest.inc src/planner.inc src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
@@ -33,7 +33,7 @@ work/obj/render.o: src/blackout_render.inc
 work/obj/sound.o: src/replay.hpp src/blackout_audio.inc src/incoming_audio.inc src/echo_audio.inc
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
-work/obj/ui.o: src/gamepad_ui.inc src/wardrobe_ui.inc src/trial_ui.inc src/reel_ui.inc src/planner_ui.inc src/room_ui.inc assets/mono.ttf assets/display.ttf
+work/obj/ui.o: src/gamepad_ui.inc src/school_ui.inc src/wardrobe_ui.inc src/trial_ui.inc src/reel_ui.inc src/planner_ui.inc src/room_ui.inc assets/mono.ttf assets/display.ttf
 work/refuel work/stunt work/lift work/journey work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out %.inc,$^) -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
@@ -53,11 +53,20 @@ work/dialogue: tests/dialogue.cpp src/dialogue.hpp src/dialogue_mix.hpp src/dial
 work/obj/sound.o: src/airbattle_audio.inc src/steps_audio.inc src/air_audio.inc src/weapon_audio.inc src/stress_audio.inc
 work/sortie work/audition: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o work/obj/music.o work/obj/packed.o work/obj/sound.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
-work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/crossing work/fracture: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+work/lessons work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/crossing work/fracture: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 MIX_DEPS = work/obj/sound.o work/obj/music.o work/obj/packed.o work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
-work/audio_device work/lift_audio work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
+work/audio_device work/lift_audio work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/school_sound work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
+work/school_mix: tests/school_mix.cpp tests/lessons.cpp src/school.hpp src/lessons.hpp $(MIX_DEPS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out work/obj/sound.o,$(MIX_DEPS)) $(LDLIBS) -o $@
+
+.PHONY: listen-school
+listen-school: work/school_mix
+	mkdir -p work/listen-school
+	work/school_mix work/listen-school
+	python3 -B tooling/school_mix.py work/listen-school
+
 work/score_dynamics: tests/score_dynamics.cpp src/sound.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out work/obj/sound.o,$(MIX_DEPS)) $(LDLIBS) -o $@
 work/score_flight: tests/score_flight.cpp tests/campaign.cpp src/sound.cpp $(MIX_DEPS)
@@ -119,12 +128,20 @@ work/trial: tests/trial.cpp tests/campaign.cpp $(PLAYTEST_OBJECTS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST tests/trial.cpp $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
 work/flight_radio: tests/flight_radio.cpp $(filter-out work/obj/main.o,$(OBJECTS)) work/obj/main.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/main.o work/obj/sound.o,$^) $(LDLIBS) -o $@
-work/gamepad work/wardrobe: work/%: tests/%.cpp $(PLAYTEST_OBJECTS)
+work/school work/gamepad work/wardrobe: work/%: tests/%.cpp $(PLAYTEST_OBJECTS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST $< $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
 work/suit_mesh: tests/suit_mesh.cpp work/obj/suit.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(LDLIBS) -o $@
 
 .PHONY: test-pilots
+work/gamepad work/school: tests/virtual_pad.hpp
+work/school: tests/lessons.cpp
+.PHONY: test-school
+test-school: work/school work/school_sound work/lessons
+	work/lessons
+	work/school_sound
+	SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy work/school
+
 test-pilots: work/suit_mesh work/gamepad work/wardrobe work/flight_radio
 	work/suit_mesh
 	SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy work/wardrobe
