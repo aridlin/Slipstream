@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.6.2**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.7.0**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -45,6 +45,20 @@ Select **Settings → Difficulty → Peaceful** before starting Endless. The con
 Scrap regenerates every four seconds, even on the starting deck. Three scrap automatically reload an empty RPG. Pause with **Esc** to fit **Airburst** (**1**, three scrap) or **Minigun** (**2**, five scrap) once per run. Tap **F** again to detonate a rocket, or hold **E** to fire the minigun using one scrap per second. During a pause press **H** or select **HUD** to hide or restore the overlays. **V** switches between first-person and chase views.
 
 ## First crossing
+
+Press **G** on the title screen to try the missile ride. Jump, catch the missile with **E** and jump from it onto the next aircraft. Esc skips the lesson. In a fresh campaign the first three transfers introduce the instruments gradually. Hold the Contracts control to see the full display.
+
+For a specific encounter, open the console with the backtick key and enter `flight 10`, replacing 10 with the flight you want. Use Standard for the full fights.
+
+| Flight | What to watch for |
+| --- | --- |
+| 5 | A crossing convoy. Use a passing deck as a moving bridge. |
+| 10 | When the sling tears, the upper crate glides forward. The lower lane stays intact. |
+| 15 | Burst into the marked tanker basket and jump or dive to release early. |
+| 20 | Follow the steady lights in the blackout. Time a burst from a lit rail to get ahead. |
+| 25 | A wing breaks off during the fighter pass. Jump from it before it stalls. |
+| 30 | Break both shield relays, jump and press **E** to board Cathedral. Hold **E** at the breaker and jump to safety. You can also fight at range. |
+
 
 On Windows 10 or 11, extract the ZIP and open **Slipstream.exe**. The game needs a graphics driver with OpenGL 3.3 support. It includes the game data and runtime libraries. Saves live in `%APPDATA%\Aridlin\Slipstream`. Press Space, Enter or Esc to skip the opening scene.
 
@@ -216,7 +230,7 @@ Use `--audio-credits` on desktop to print the embedded recording sources. The co
 The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic [Folia ground from Corelli’s Op. 5, No. 12](https://imslp.org/wiki/Violin_Sonata_in_D_minor%2C_Op.5_No.12_%27La_Folia%27_%28Corelli%2C_Arcangelo%29), first published in Rome in 1700 by Gasparo Pietra Santa. The hardtekk-inspired flight arrangement runs at 176–184 BPM. Distorted acoustic kick layers and pitch-bent offbeat upright bass drive the rhythm. Strings, brass and fills react to movement and kills. The shop has its own 96 BPM swing arrangement with a quieter piano part.
 
 - [Instrument credits and sample sources](assets/band/SOURCES.txt) cover VCSL, VSCO 2 Community Edition and Virtuosity Drums. [Field recordings and foley](assets/audio/SOURCES.txt) include real footsteps on metal, turbines, rotor noise, wind, a nailer and fireworks. The [enemy recordings](assets/audio/ENEMIES.txt) include an actual quadcopter, propeller aircraft, gas torch and firework. The samples are CC0. The game loads the embedded Opus banks before opening the audio device.
-- The 0.7 recording sheets list the sources and edits for [movement](assets/audio/MOVEMENT.txt), [engines and airflow](assets/audio/AIR.txt), [weapons](assets/audio/WEAPONS.txt), [airframe damage](assets/audio/STRUCTURE.txt) and [Relay Zero thunder](assets/audio/RELAY.txt).
+- The 0.7 recording sheets list the sources and edits for [movement](assets/audio/MOVEMENT.txt), [engines and airflow](assets/audio/AIR.txt), [weapons](assets/audio/WEAPONS.txt), [airframe damage](assets/audio/STRUCTURE.txt), [aiming and close passes](assets/audio/INCOMING.txt) and [Relay Zero thunder](assets/audio/RELAY.txt).
 - The [military transport by tevy](https://tevy.dev/models/military-transport) uses [modified CC0 geometry](assets/TRANSPORT.txt) with a new cargo interior, opened ramp and moving flight surfaces.
 - [Drone by NateGazzard](https://poly.pizza/m/DNbUoMtG3H), [Predator Drone by sftwr314r8](https://poly.pizza/m/3Eio09miiAF) and [Missile by Poly by Google](https://poly.pizza/m/dPVCvXP-S58) are adapted under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [Model credits and changes](assets/THREATS.txt).
 - [Sonic (different version)](https://sketchfab.com/3d-models/sonic-different-version-85f5a208bbe14224bac21e7e54ee7aa3) by [DayTimeShows](https://sketchfab.com/DayTimeShows), credited under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) in the supplied model. [Attribution and adaptations](assets/RUNNER.txt).
