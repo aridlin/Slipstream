@@ -33,9 +33,16 @@ void introSmoke() {
     auto run = [&](std::string prefix) {
         auto shot = [&](std::string label) { frame("work/" + prefix + label + ".png"); };
         shot("menu");
-        if (hud.pad.enabled)
-            padTap(hud.width * .5f, 810 + hud.extra - 331 - 45);
-        else
+        if (hud.pad.enabled) {
+            // The portrait row is shared. Check both destinations and
+            // return from Ghost Race before playing the missile sequence.
+            padTap(hud.width * .75f, 810 + hud.extra - 331 - 45);
+            check(hud.trial.open && !hud.stunt.active(), "Ghost Race touch target");
+            keydown(SDLK_ESCAPE);
+            check(!hud.trial.open && mode==Mode::Menu, "Ghost Race exit");
+            frame();
+            padTap(hud.width * .25f, 810 + hud.extra - 331 - 45);
+        } else
             keydown(SDLK_g);
         check(hud.stunt.active(), "menu activation failed");
         waitTicks(274);
@@ -102,6 +109,10 @@ void introSmoke() {
     hud.settings.rules = FlightRules::preset(FlightRules::Peaceful);
     act(Intro);
     check(!hud.stunt.active() && mode == Mode::Menu, "peaceful hijacked");
+    frame("work/intro-peaceful-menu.png");
+    padTap(hud.width * .25f, 810 + hud.extra - 331 - 45);
+    check(hud.trial.open && !hud.stunt.active(), "Peaceful full-width race button");
+    keydown(SDLK_ESCAPE);
     std::cout
         << "stunt title, keyboard, touch, landing, skip, replay, pause, untouched save and pose passed.\n";
 }

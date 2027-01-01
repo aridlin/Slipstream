@@ -4,10 +4,15 @@
 
 // The calling mixer serializes control() and mix() with its device lock.
 // One mix call adds one stereo frame at 48 kHz, independent of video timing.
+struct ScoreFlight {
+    int style = 0;
+    bool airborne = false, danger = false;
+};
+
 class Music {
   public:
     void control(float speed, int chain, float progress, int flags, int state, bool muted,
-                 std::uint32_t seed);
+                 std::uint32_t seed, ScoreFlight flight = {});
     void mix(float &l, float &r);
 
   private:
@@ -37,6 +42,14 @@ class Music {
     float random();
     void play(int part, int note, float gain, float seconds, float pan, float delay = 0);
     void perform();
+    ScoreFlight flight;
+    bool idle = false;
+    struct Arrangement {
+        float style = 0, combat = 0, space = 0, relief = 0;
+        int air = 0, still = 0, pressure = 0, accent = 0, release = 0;
+        bool resolve = false, grouped = false, alert = false;
+    } arrangement;
+    void conduct(int n);
     void action(int bar, int n, int chord);
     void shop(int bar, int n);
     void overture(int bar, int n, int chord);

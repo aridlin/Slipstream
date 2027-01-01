@@ -112,6 +112,7 @@ def pair(legacy_seat=-1, legacy_relay=False):
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, cwd=home, env=env)
             stack.callback(stop, app)
             clients.append(Pilot(app, channel))
+            clients[-1].home = home
         try:
             yield clients
         finally:

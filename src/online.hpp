@@ -237,14 +237,22 @@ struct Match {
     uint32_t seed = 0;
     int seq = 0, round = 0, paid = 0, received = 0, reserved = 0;
     char phase = 'W', sent = 0;
-    bool ready = false, revive = false, reported = false;
+    bool ready = false, revive = false, reported = false, legacyJoin = false;
     float after = 0, outage = 0, peerAge = 0;
     int posted = 0, firstPost = 0;
     static constexpr float stale = 1.5f;
     Run entry;
     Wingman peer;
     void start(Game &g, RoomView &v, const Frame &f) {
-        if (!round) {
+        if (v.sprint) {
+            // Fixed, equal kits on stages 1, 3 and the crossing convoy.
+            // Neither inventory nor a failed heat carries into a rematch.
+            entry.begin(seed, {});
+            entry.stage = f.stage;
+            entry.setRewinds(0);
+            v.fastCount = f.round > 1;
+            if (f.stage == 1) v.outcomes[0] = v.outcomes[1] = v.outcomes[2] = -1;
+        } else if (!round) {
             entry.begin(seed, {});
             entry.setRewinds(0);
             if (v.coop) entry.scrap = 5;
@@ -272,7 +280,7 @@ struct Match {
         g.team.guest = v.seat == 1;
     }
     bool stop(Game &g, RoomView &v, const Frame &f) {
-        if (f.winner < 0) return false;
+        if (v.sprint || f.winner < 0) return false;
         // A throw immediately removes cargo. A partner can finish before
         // the next upload reaches the relay. Return only a provably missing
         // throw. A lost reply or delayed peer acknowledgement isn't proof.

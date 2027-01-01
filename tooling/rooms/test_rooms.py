@@ -272,6 +272,49 @@ class Rooms(unittest.TestCase):
         self.assertEqual(a.send()["phase"], "X")
         self.assertEqual(b.send()["phase"], "X")
 
+    def test_sprint(self):
+        a = self.host("S")
+        # A legacy join must leave the seat available for a capable client.
+        request(self.a, "S1 J " + a.code, 426)
+        b = Pilot(self.b, request(self.b, "S1 J " + a.code + " S")[1])
+        self.assertEqual((a.mode, b.mode, a.seed), ("S", "S", b.seed))
+        for index, stage in enumerate((1, 3, 5), 1):
+            self.age(a, "until", 0)
+            s = a.send("F", stage_round=index)
+            self.assertEqual((s["stage"], s["phase"], s["s0"], s["s1"]),
+                             (stage, "E" if stage == 5 else "I", index, 0))
+            self.assertEqual(b.send("F", stage_round=index)["winner"], 0)
+            self.assertEqual(a.send("A", stage_round=index)["ready"], 1)
+            duplicate = a.send("A", seq=a.seq, stage_round=index)
+            self.assertEqual((duplicate["round"], duplicate["ready"]), (index, 1))
+            next_heat = b.send("A", stage_round=index)
+            self.assertEqual((next_heat["round"], next_heat["phase"], next_heat["ready"]),
+                             (index + 1, "B", 0))
+            self.assertTrue(0 < next_heat["ms"] <= 1500)
+        self.assertEqual((next_heat["s0"], next_heat["s1"], next_heat["stage"]), (0, 0, 1))
+        self.age(a, "until", 0)
+        s = a.send("F", stage_round=3)
+        self.assertEqual((s["phase"], s["s0"]), ("G", 0))
+        a.send("D", stage_round=4)
+        self.assertEqual(b.send("D", stage_round=4)["winner"], -1)
+        self.assertEqual(a.send("A", stage_round=4)["ready"], 1)
+        s = b.send("A", stage_round=4)
+        self.assertEqual((s["round"], s["stage"], s["s0"]), (5, 1, 0))
+
+    def test_sprint_departure(self):
+        host = self.host("S")
+        guest = Pilot(self.b, request(self.b, "S1 J " + host.code + " S")[1])
+        for n in range(1, 4):
+            self.age(host, "until", 0)
+            guest.send("F", stage_round=n)
+            if n < 3:
+                host.send("A", stage_round=n)
+                guest.send("A", stage_round=n)
+        # Guest leaves immediately, even before the other seat sees E.
+        guest.leave()
+        recap = host.send("A", stage_round=3)
+        self.assertEqual((recap["phase"], recap["s1"], recap["winner"]), ("X", 3, 1))
+
     def test_request_format(self):
         request(self.a, "", 405, "GET")
         for bad in ("S2 C R", "S1 J 12", "S1 C X", "S1 C", "S1 P", "S1 C R extra"):

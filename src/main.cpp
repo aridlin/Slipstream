@@ -1079,7 +1079,7 @@ struct App {
             if (e.type == SDL_MOUSEBUTTONDOWN) {
                 // A browser can deliver pointer movement and the press in
                 // one animation frame. Resolve the new position first.
-                if (mode != Mode::Running && !hud.pad.enabled && world.h > 0) {
+                if (mode != Mode::Running && world.h > 0) {
                     int w, h;
                     SDL_GetWindowSize(window, &w, &h);
                     if (w > 0 && h > 0)

@@ -58,6 +58,10 @@ work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work
 MIX_DEPS = work/obj/sound.o work/obj/music.o work/obj/packed.o work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
+work/score_dynamics: tests/score_dynamics.cpp src/sound.cpp $(MIX_DEPS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out work/obj/sound.o,$(MIX_DEPS)) $(LDLIBS) -o $@
+work/score_flight: tests/score_flight.cpp tests/campaign.cpp src/sound.cpp $(MIX_DEPS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out work/obj/sound.o,$(MIX_DEPS)) $(LDLIBS) -o $@
 work/comfort: tests/comfort.cpp src/sound.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out work/obj/sound.o,$(MIX_DEPS)) $(LDLIBS) -o $@
 work/replay_sound: tests/replay_sound.cpp src/sound.cpp src/replay.hpp src/reel.hpp $(MIX_DEPS)
@@ -103,6 +107,12 @@ outputs/Slipstream-playtest: $(PLAYTEST_OBJECTS)
 work/replay_export: tests/replay_export.cpp src/replay_export.hpp
 	@mkdir -p work
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< -o $@
+.PHONY: test-ghost
+test-ghost: work/trial work/trial_routes
+	mkdir -p work/cards
+	work/trial_routes work/cards
+	SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy work/trial send work/cards/stunt.slip
+	SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy work/trial race work/cards/stunt.slip work/cards/Flight-7.slip
 work/trial_routes: tests/trial_routes.cpp tests/campaign.cpp src/flight.hpp src/replay.hpp src/trial.hpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/trial_routes.cpp $(filter %.o,$^) -o $@
 work/trial: tests/trial.cpp tests/campaign.cpp $(PLAYTEST_OBJECTS)
@@ -119,13 +129,15 @@ test-cargo: outputs/Slipstream work/campaign
 	outputs/Slipstream --verify cargo --difficulty 1 --portrait
 
 .PHONY: test
-test: outputs/Slipstream work/comfort work/replay work/replay_sound work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
+test: outputs/Slipstream work/score_dynamics work/score_flight work/comfort work/replay work/replay_sound work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
 	work/crossing
 	work/airbattle
 	work/airbattle_audio
 	work/replay
 	work/replay_sound
 	work/comfort
+	work/score_dynamics
+	work/score_flight
 	work/tempest
 	work/thermal
 	work/ace
@@ -196,6 +208,9 @@ install: outputs/Slipstream
 
 work/room_client: tests/room_client.cpp tests/campaign.cpp src/main.cpp src/online.inc src/online.hpp $(filter-out work/obj/main.o,$(OBJECTS))
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter %.o,$^) $(LDLIBS) -o $@
+.PHONY: test-sprint
+test-sprint: work/room_client
+	python3 -B tooling/rooms/check_sprint.py
 test-room-network: work/room_client
 	python3 -B tooling/rooms/check_network.py
 .PHONY: test-room-network

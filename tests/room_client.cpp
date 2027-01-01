@@ -30,7 +30,48 @@ int main(int argc, char **argv) {
     float debt = 0;
     for (std::string command; std::cin >> command;) {
         if (command == "quit") break;
-        if (command == "host" || command == "race") {
+        if (command == "desktop" || command == "portrait") {
+            app.portraitCheck = true;
+            auto out = std::cout.rdbuf(std::cerr.rdbuf());
+            app.init(1902, 1, true);
+            std::cout.rdbuf(out);
+            app.hud.hasSave = true;
+            app.savedRun.run.root = 8765;
+            if (command == "portrait") {
+                app.keydown(SDLK_F9);
+                app.hud.pad.enabled = true;
+            }
+        } else if (command == "snap") {
+            std::string name;
+            std::cin >> name;
+            assert(name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string::npos);
+            app.frame(name + ".png");
+            assert(glGetError() == GL_NO_ERROR);
+        } else if (command == "tap") {
+            float y;
+            std::cin >> y;
+            int w, h;
+            SDL_GetWindowSize(app.window, &w, &h);
+            auto view = app.hud.layout(w, h, app.mode);
+            SDL_Event e{};
+            e.tfinger.fingerId = 99;
+            e.tfinger.x = .5f;
+            e.tfinger.y = (view.extra + y) / (810 + 2 * view.extra);
+            for (auto t : {SDL_FINGERDOWN, SDL_FINGERUP}) {
+                e.type = t;
+                app.touchEvent(e);
+            }
+        } else if (command == "series") {
+            std::cout << v.sprint << ' ' << v.ready << ' ' << v.peerReady << ' ' << v.rematch() << ' '
+                      << v.rivalLeft << ' ' << g.seed << ' ' << g.run.stage << ' ' << g.crossingStarted
+                      << ' ' << v.outcomes[0] << ' ' << v.outcomes[1] << ' ' << v.outcomes[2] << std::endl;
+            continue;
+        } else if (command == "lobby") {
+            app.act(OpenMultiplayer);
+        } else if (command == "sprint") {
+            if (v.state != RoomView::Lobby) app.act(OpenMultiplayer);
+            app.keydown(SDLK_s);
+        } else if (command == "host" || command == "race") {
             app.act(OpenMultiplayer);
             app.act(command == "host" ? HostCoop : HostRace);
         } else if (command == "join") {
@@ -43,14 +84,23 @@ int main(int argc, char **argv) {
         } else if (command == "fly") {
             // Search only on copies. The actual pilot uses the game's
             // original physics, hit detection, fixed step and room callbacks.
-            Game plan = g;
-            assert(planStage(plan, route));
+            route = {};
+            debt = 0;
+            for (int wait : {0, 43, 108, 187, 252, 310, 385, 550, 645}) {
+                Game plan = g;
+                route.ticksIdle = wait;
+                route.tape.clear();
+                if (planStage(plan, route)) break;
+                route.tape.clear();
+            }
+            assert(!route.tape.empty());
             tick = 0;
             running = true;
         } else if (command == "poll") {
             float delta;
             std::cin >> delta;
             if (v.active()) app.pollRoom(delta);
+            if (m.phase != 'G') running = false;
             if (running) {
                 debt += delta;
                 while (debt >= timestep && tick < route.tape.size() && m.phase == 'G') {

@@ -21,10 +21,10 @@ void leaveRoom(RoomView::State next = RoomView::Off, const std::string &message 
 }
 void readyRoom() {
     auto &v = hud.room;
-    if (online.phase != 'I' || online.ready) return;
+    if ((online.phase != 'I' && !v.rematch()) || online.ready) return;
     online.ready = v.pending = true;
     online.after = 0;
-    v.state = RoomView::Result;
+    if (!v.rematch()) v.state = RoomView::Result;
     setMode(Mode::Paused);
 }
 void roomAction(int id) {
@@ -47,18 +47,20 @@ void roomAction(int id) {
     } else if (v.state == R::Lobby && id == JoinRoom) {
         v.state = R::Join;
         v.digits.clear();
-    } else if ((v.state == R::Lobby && (id == HostRace || id == HostCoop)) ||
+    } else if ((v.state == R::Lobby && (id == HostRace || id == HostCoop || id == HostSprint)) ||
                (v.state == R::Join && id == RoomConfirm && v.digits.size() == 6)) {
         http.cancel();
         online = {};
         v.state = R::Connecting;
         v.message.clear();
-        http.post(id == RoomConfirm ? "S1 J " + v.digits : id == HostRace ? "S1 C R" : "S1 C C");
+        v.sprint = id == HostSprint;
+        http.post(id == RoomConfirm ? "S1 J " + v.digits + " S" :
+                  id == HostSprint ? "S1 C S" : id == HostRace ? "S1 C R" : "S1 C C");
     } else if (v.state == R::Join) {
         if (id == RoomErase && !v.digits.empty()) v.digits.pop_back();
         if (id >= RoomDigit0 && id <= RoomDigit9 && v.digits.size() < 6)
             v.digits += char('0' + id - RoomDigit0);
-    } else if (id == RoomReady && v.state == R::Result) {
+    } else if (id == RoomReady && (v.state == R::Result || v.rematch())) {
         readyRoom();
     } else if (id == RoomRevive && mode == Mode::Running && v.state == R::Flying &&
                v.coop && v.peerDown && !v.pending && !v.reconnecting &&
@@ -103,11 +105,13 @@ bool roomKey(SDL_Keycode k) {
         }
         return false;
     }
-    if (k == SDLK_ESCAPE || k == SDLK_AC_BACK)
+    if (v.state == R::Lobby && k == SDLK_s)
+        roomAction(HostSprint);
+    else if (k == SDLK_ESCAPE || k == SDLK_AC_BACK)
         roomAction(v.state == R::Down || v.state == R::End || v.state == R::Result ||
                    v.state == R::Countdown ? RoomLeave : RoomBack);
     else if (k == SDLK_RETURN || k == SDLK_KP_ENTER)
-        roomAction(v.state == R::Result ? RoomReady : v.state == R::End ? RoomLeave : RoomConfirm);
+        roomAction(v.state == R::Result || v.rematch() ? RoomReady : v.state == R::End ? RoomLeave : RoomConfirm);
     else if (v.state == R::Join) {
         if (k >= SDLK_0 && k <= SDLK_9) roomAction(RoomDigit0 + k - SDLK_0);
         if (k >= SDLK_KP_1 && k <= SDLK_KP_9) roomAction(RoomDigit1 + k - SDLK_KP_1);
@@ -121,7 +125,11 @@ void receiveRoom(const flightroom::Frame &f) {
     using R = RoomView;
     auto &v = hud.room;
     auto &m = online;
-    if (f.phase == 'X') {
+    // A rival may leave immediately after scoring. Preserve the final
+    // tally even if this pilot missed the first results packet.
+    const bool finalExit = f.phase == 'X' && v.sprint && f.scores[0] + f.scores[1] == 3;
+    if (finalExit) v.rivalLeft = true;
+    if (f.phase == 'X' && !finalExit) {
         leaveRoom(R::Error, "Other pilot disconnected.");
         return;
     }
@@ -143,6 +151,8 @@ void receiveRoom(const flightroom::Frame &f) {
     v.peerReady = (f.ready & (1 << (1 - me))) != 0;
     v.peerScrap = f.scrap;
     v.winner = f.winner;
+    if (v.sprint && f.winner >= 0 && v.heat() >= 1 && v.heat() <= 3)
+        v.outcomes[v.heat() - 1] = f.winner;
     if (m.peer.receive(f.pose, game)) v.peerDeck = m.peer.model.floor + 1;
     else if (f.pose == "-") v.peerDeck = 0;
     if (m.reserved && (m.sent == 'V' || f.phase != 'G' || !v.peerDown || game.dead || game.won)) {
@@ -171,7 +181,7 @@ void receiveRoom(const flightroom::Frame &f) {
             setMode(Mode::Running);
         }
         if (f.down & (1 << me)) m.reported = true;
-    } else if (f.phase == 'I' || f.phase == 'E') {
+    } else if (f.phase == 'I' || f.phase == 'E' || finalExit) {
         if (changed) {
             world.partner = nullptr;
             bool visit = m.stop(game, v, f);
@@ -179,7 +189,7 @@ void receiveRoom(const flightroom::Frame &f) {
                 v.state = R::Flying;
                 setMode(f.stage % 2 ? Mode::Shop : Mode::Supplies);
             } else {
-                v.state = f.phase == 'E' ? R::End : R::Result;
+                v.state = f.phase == 'I' ? R::Result : R::End;
                 setMode(Mode::Paused);
             }
         }
@@ -192,7 +202,8 @@ void pollRoom(float delta) {
     auto &m = online;
     auto &v = hud.room;
     using R = RoomView;
-    if (v.state == R::Lobby || v.state == R::Join || v.state == R::Error || v.state == R::End) return;
+    if (v.state == R::Lobby || v.state == R::Join || v.state == R::Error ||
+        (v.state == R::End && !v.rematch())) return;
     m.after -= delta;
     m.peerAge += delta;
     v.countdown = max(0.f, v.countdown - delta);
@@ -203,6 +214,14 @@ void pollRoom(float delta) {
         if ((status == 0 || status == 429 || status >= 500) && !m.token.empty() && m.outage < 16) {
             v.reconnecting = true;
             m.after = min(2.f, .28f + m.outage * .3f);
+        } else if (status == 400 && v.state == R::Connecting && v.digits.size() == 6 && !m.legacyJoin) {
+            // Older relays reject the capability suffix before reserving a seat.
+            m.legacyJoin = true;
+            http.post("S1 J " + v.digits);
+            return;
+        } else if (status == 400 && v.state == R::Connecting && v.sprint) {
+            leaveRoom(R::Error, "Sprint unavailable. Try a full race.");
+            return;
         } else if (status != 200) {
             leaveRoom(R::Error, status == 409 ? "Room full. Try another code." :
                       status == 404 || status == 403 ? "Room closed. Check the code." :
@@ -221,12 +240,13 @@ void pollRoom(float delta) {
                 if (magic != "S1" || !(wire >> v.code >> token >> v.seat >> kind >> m.seed) ||
                     token.size() != 32 || token.find_first_not_of("0123456789abcdef") != std::string::npos ||
                     v.seat < 0 || v.seat > 1 || v.code < 100000 || v.code > 999999 ||
-                    (kind != 'C' && kind != 'R')) {
+                    (kind != 'C' && kind != 'R' && kind != 'S')) {
                     leaveRoom(R::Error, "Unable to open room. Try again.");
                     return;
                 }
                 m.token = token;
                 v.coop = kind == 'C';
+                v.sprint = kind == 'S';
                 v.state = R::Waiting;
                 m.after = 0;
             } else {
@@ -236,7 +256,7 @@ void pollRoom(float delta) {
                     return;
                 }
                 receiveRoom(reply);
-                if (v.state == R::Error || v.state == R::End) return;
+                if (v.state == R::Error || (v.state == R::End && !v.rematch())) return;
             }
         }
     }
@@ -255,7 +275,7 @@ void pollRoom(float delta) {
     if (http.busy() || m.after > 0 || m.token.empty()) return;
     if (m.packet.empty()) {
         // A retry reuses this exact sequence number, including for revives.
-        m.sent = m.phase == 'I' && m.ready ? 'A' :
+        m.sent = (m.phase == 'I' || v.rematch()) && m.ready ? 'A' :
                  m.phase != 'G' ? 'P' : game.dead && !m.reported ? 'D' :
                  game.won ? 'F' : m.revive ? 'V' : 'P';
         std::ostringstream wire;

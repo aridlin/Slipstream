@@ -52,7 +52,7 @@ enum Action {
     TrialMinus, TrialLast=TrialMinus+TrialCourse::Count*2-1,
     OpenMultiplayer, HostRace, HostCoop, JoinRoom, RoomBack, RoomConfirm, RoomErase,
     RoomDigit0, RoomDigit1, RoomDigit2, RoomDigit3, RoomDigit4, RoomDigit5,
-    RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave
+    RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave, HostSprint
 };
 // Preserve 405 as the vertical centre of the original flight instruments.
 struct Canvas {
@@ -80,6 +80,7 @@ struct FlightPlanner {
     }
 };
 struct HUD {
+    void seedPad(const Theme &,float x,float y,float h,int entered,int digits);
     TrialPanel trial;
     void trialMenu(const Game &,const Theme &);
     ReelPanel reel;

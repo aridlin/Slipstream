@@ -148,6 +148,17 @@ static void wav(const char *path, const std::vector<float> &pcm) {
 }
 
 int main(int argc, char **argv) {
+    Reader phrases;
+    const char* text="Fire there! Go?";
+    int seen=0;
+    for(size_t i=0;text[i];++i) {
+        Pulse p=phrases.read({text,i+1,i*.14f,false});
+        if(p.clip>0) {
+            check(p.shape>0 && p.shape<=6 && abs(p.cents)<512, "Bad recording contour");
+            seen|=1<<p.shape;
+        }
+    }
+    check((seen&62)==62, "Missing attack, vowel, passing consonant or punctuation");
     timing(false);
     timing(true);
     recording(1, aureliaPCM);

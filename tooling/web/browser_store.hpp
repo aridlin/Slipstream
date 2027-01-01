@@ -27,7 +27,7 @@ inline bool browserStore(const char *name, const char *data, size_t size) {
         try {
             localStorage.setItem('slipstream.v1:' + file, text);
         } catch (e) {
-            if (file.indexOf('/distance-') >= 0) return 0;
+            if (file.indexOf('/distance-') >= 0 || file.endsWith('/ghost-race.slip')) return 0;
             if (!Module['storageWarning']) {
                 Module['storageWarning'] = true;
                 console.warn('Browser storage unavailable. Progress lasts until the page closes.');

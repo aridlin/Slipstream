@@ -2,6 +2,7 @@
 #include "flight.hpp"
 
 struct Renderer;
+void drawJetTrim(Renderer &renderer, const Craft &craft, vec3 feet);
 void drawVehicle(Renderer &renderer, const Craft &craft, float time);
 
 namespace vehicles {

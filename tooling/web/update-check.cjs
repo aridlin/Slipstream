@@ -93,6 +93,16 @@ async function run() {
         await page.keyboard.press('Escape');
         await page.waitForURL(base + '/slipstream/index.html?keep=1&slipstream-build=' + version);
         console.log('Custom draft protected until close; menu update then succeeds.');
+        await open('trial');
+        await page.keyboard.press('v');
+        for (const digit of '4729')
+            await page.keyboard.press(digit);
+        await page.waitForTimeout(2700);
+        assert.equal(checks, 0, 'Unsaved Ghost Race draft triggered an update');
+        assert.equal(pages, 1);
+        await page.keyboard.press('Escape');
+        await page.waitForURL(base + '/slipstream/index.html?keep=1&slipstream-build=' + version);
+        console.log('Ghost Race draft protected until close, then title can update');
         await open('delay');
         await page.keyboard.press('Enter');
         await phase('opening');

@@ -97,7 +97,7 @@ function prune(array &$rooms, int $now): void {
 
 function startRound(array &$r, int $now): void {
     $r['phase'] = $r['keys'][1] === '' ? 'W' : 'B';
-    $r['until'] = $now + COUNTDOWN;
+    $r['until'] = $now + ($r['mode'] === 'S' && $r['round'] > 1 ? 1500 : COUNTDOWN);
     $r['winner'] = -1;
     $r['down'] = $r['ready'] = 0;
     $r['revived'] = $r['spent'] = $r['scrap'] = [0, 0];
@@ -142,10 +142,18 @@ function play(array &$r, int $seat, array $p, int $now): void {
     // A previous attempt can neither win this flight nor ready its next stop.
     if ((int)$p[5] !== $r['round']) return;
 
-    if ($r['phase'] === 'I' && $action === 'A') {
+    $sprint = $r['mode'] === 'S';
+    if (($r['phase'] === 'I' || ($sprint && $r['phase'] === 'E')) && $action === 'A') {
         $r['ready'] |= $bit;
         if ($r['ready'] === 3) {
-            if ($r['winner'] !== -1) ++$r['stage'];
+            if ($r['phase'] === 'E') {
+                // Both pilots chose a fresh contest on the very same route.
+                // Keep round/sequence monotonic to reject late votes and finishes.
+                $r['stage'] = 1;
+                $r['score'] = [0, 0];
+            } elseif ($r['winner'] !== -1) {
+                $r['stage'] += $sprint ? 2 : 1;
+            }
             ++$r['round'];
             startRound($r, $now);
         }
@@ -165,8 +173,8 @@ function play(array &$r, int $seat, array $p, int $now): void {
         if ($r['down'] === 3) $r['phase'] = 'I';
     } elseif ($action === 'F') {
         $r['winner'] = $seat;
-        if ($r['mode'] === 'R') ++$r['score'][$seat];
-        $r['phase'] = $r['stage'] === 30 ? 'E' : 'I';
+        if ($r['mode'] === 'R' || $sprint) ++$r['score'][$seat];
+        $r['phase'] = $r['stage'] === ($sprint ? 5 : 30) ? 'E' : 'I';
     } elseif ($action === 'V' && $r['mode'] === 'C' && $r['down'] === (1 << $other)
               && $r['scrap'][$seat] >= REVIVE) {
         $r['scrap'][$seat] -= REVIVE;
@@ -203,10 +211,12 @@ function relay(string $root, string $body): string {
     $p = explode(' ', rtrim($body, "\r\n"));
     if ($p[0] === 'D1') return distanceBoard($root, $p);
     $op = $p[1] ?? '';
-    if ($p[0] !== 'S1' || count($p) !== (['C' => 3, 'J' => 3, 'P' => 10, 'L' => 4][$op] ?? 0))
+    // Only a pilot who understands the short route can fill a Sprint seat.
+    $canSprint = $op === 'J' && ($p[3] ?? '') === 'S';
+    if ($p[0] !== 'S1' || count($p) !== (['C' => 3, 'J' => $canSprint ? 4 : 3, 'P' => 10, 'L' => 4][$op] ?? 0))
         reject(400);
     if ($op === 'C') {
-        if (!in_array($p[2], ['R', 'C'], true)) reject(400);
+        if (!in_array($p[2], ['R', 'C', 'S'], true)) reject(400);
         limitLobby($root);
         return create($root, $p[2]);
     }
@@ -224,13 +234,14 @@ function relay(string $root, string $body): string {
          !preg_match('/\A[0-9]{1,10}\z/', $p[8]) ||
          !preg_match('/\A[A-Za-z0-9_,.:-]{1,380}\z/', $p[9]))) reject(400);
     $code = (int)$p[2];
-    return change(roomFile($root, $code), function (array &$rooms) use ($code, $op, $p): string {
+    return change(roomFile($root, $code), function (array &$rooms) use ($code, $op, $p, $canSprint): string {
         $now = clockMs();
         prune($rooms, $now);
         if (!isset($rooms[$code])) reject(404);
         $r =& $rooms[$code];
         if ($op === 'J') {
             if ($r['phase'] !== 'W') reject(409);
+            if ($r['mode'] === 'S' && !$canSprint) reject(426);
             $token = bin2hex(random_bytes(16));
             $r['keys'][1] = hash('sha256', $token);
             $r['seen'][1] = $now;
@@ -241,7 +252,7 @@ function relay(string $root, string $body): string {
         if ($seat === false) reject(403);
         // The winner may leave immediately after scoring on flight 30.
         // Keep the result visible for the other pilot's next exchange.
-        if ($r['phase'] !== 'E' && $r['phase'] !== 'X' && ($op === 'L' ||
+        if (($r['phase'] !== 'E' || $r['mode'] === 'S') && $r['phase'] !== 'X' && ($op === 'L' ||
             ($r['phase'] !== 'W' && $now - min($r['seen']) >= TIMEOUT))) {
             $r['phase'] = 'X';
             $r['until'] = $now + TIMEOUT;

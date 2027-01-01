@@ -228,6 +228,8 @@ bool HUD::button(Action id, Hit b) {
 
 Canvas HUD::layout(int w, int h, Mode mode) const {
     float minimum = 1080;
+    if (w < h && (room.overlay() || (room.active() && mode == Mode::Paused)))
+        minimum = 720;
     if (!console.open && !room.overlay() && !(room.active() && mode == Mode::Paused)) {
         if (planner.open || reel.open || trial.open || (trial.active && mode==Mode::Paused))
             minimum = 672;
@@ -315,8 +317,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         for(float sign : {-1.f,1.f})
             quad(tip,tip+vec2(-21,17*sign),tip+vec2(-26,11*sign),tip+vec2(-12,0),paint);
     };
+    const bool introAvailable=!fromRookfall && !settings.rules.peaceful && !console.practice && offerIntro;
     auto introButton = [&](float x, float y, float w, float h) {
-        if (fromRookfall || settings.rules.peaceful || console.practice || !offerIntro)
+        if (!introAvailable)
             return;
         const bool over = button(Intro, {x, y, w, h});
         const auto ink = over ? reversed : white;
@@ -534,9 +537,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         const float sc = min(1.05f, (810 + 2 * extra) * .00073f);
         mark(edge + 6, top + 64 + 141 * sc, sc);
         float actionY=base-(updateNotice.empty()?75:118);
-        introButton(edge,actionY,console.practice?span:half,61);
+        introButton(edge,actionY,half,61);
         if (!console.practice)
-            tab(TrialOpen,edge+half+12,actionY,half,61,touch?"GHOST RACE":"[V] GHOST RACE",21);
+            tab(TrialOpen,introAvailable?edge+half+12:edge,actionY,introAvailable?half:span,61,touch?"GHOST RACE":"[V] GHOST RACE",21);
         if (!updateNotice.empty()) {
             rect(edge, base - 42, span, 31, black);
             center(cx, base - 21, updateNotice, min(17.f, (span - 20) / (.61f * updateNotice.size())), white);
@@ -1059,10 +1062,15 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             text(180, 57, g.elapsed <= target ? std::string(g.grade()) + " " + timeText(target) : "NO MEDAL",
                  14, accent);
             rect(width - 342, 26, 312, 51, black);
-            text(width - 327, 58, "STAGE " + two(c.stage) + " / " + two(stages), 17, white);
-            const auto balance = c.balance();
-            const float currencySize = min(15.f, 227.f / max(1.f, float(balance.size())));
-            text(width - 45 - .61f * currencySize * balance.size(), 58, balance, currencySize, legible);
+            if (room.sprint) {
+                text(width - 327, 58, "SPRINT " + std::to_string(room.heat()) + " / 3", 17, white);
+                text(width - 139, 58, "FLIGHT " + two(c.stage), 17, legible);
+            } else {
+                text(width - 327, 58, "STAGE " + two(c.stage) + " / " + two(stages), 17, white);
+                const auto balance = c.balance();
+                const float currencySize = min(15.f, 227.f / max(1.f, float(balance.size())));
+                text(width - 45 - .61f * currencySize * balance.size(), 58, balance, currencySize, legible);
+            }
             if (width > 1030) {
                 float a = cx - 156;
                 box(a, 49, 312, 8, white);

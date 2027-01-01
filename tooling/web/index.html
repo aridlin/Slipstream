@@ -15,11 +15,25 @@
     #wait { position: absolute; text-align: center; max-width: 90%; letter-spacing: .03em }
     #wait::before { content: ''; display: block; width: 60px; height: 5px;
                      margin: 0 auto 15px; background: #ee653c; transform: skewX(-25deg) }
+    #transfer { width: min(94vw, 35rem); background:#191815; color:#f4edda; border: 3px solid #ee653c }
+    #transfer::backdrop { background:#191815b8 }
+    #transfer textarea { display:block; width:100%; margin:14px 0; resize:none; background:#f4edda;
+        color:#191815; padding:10px; font:16px monospace; overflow-wrap:anywhere; border:none }
+    #transfer button { font:inherit; border:0; color:#191815; background:#f4edda; padding:12px 20px; min-height:46px }
+    #transfer button[type=submit] { background:#ee653c; float:right }
   </style>
 </head>
 <body>
   <canvas id="canvas" tabindex="0" aria-label="Slipstream"></canvas>
   <div id="wait" role="status">LOADING SLIPSTREAM</div>
+  <dialog id="transfer" aria-labelledby="flight-label">
+    <form>
+      <label id="flight-label" for="flight-code"></label>
+      <textarea id="flight-code" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button type="button">CLOSE</button>
+      <button type="submit">IMPORT</button>
+    </form>
+  </dialog>
   <script>
     const surface = document.getElementById('canvas');
     const statusLine = document.getElementById('wait');
@@ -107,6 +121,33 @@
         locateFile: (name, dir) => dir + name + (name.endsWith('.wasm') ? '?v=' + build : ''),
         onAbort: () => showError('WebGL 2 and WebAssembly are required.')
     };
+    // SDL2 keeps a private clipboard on WebGL. Use explicit selection and
+    // paste instead. No clipboard access or additional permissions required.
+    const transfer = document.getElementById('transfer');
+    const code = document.getElementById('flight-code');
+    Module.showFlight = text => {
+        if (transfer.open) return;
+        code.readOnly = text !== null;
+        code.value = text || '';
+        document.getElementById('flight-label').textContent =
+            code.readOnly ? 'Copy the selected flight code' : 'Paste a flight code';
+        transfer.querySelector('[type=submit]').hidden = code.readOnly;
+        transfer.showModal();
+        code.focus();
+        code.select();
+    };
+    for (const type of ['keydown', 'keypress', 'keyup']) {
+        window.addEventListener(type, event => {
+            if (transfer.open) event.stopImmediatePropagation();
+        }, true);
+    }
+    transfer.querySelector('[type=button]').onclick = () => transfer.close();
+    transfer.onsubmit = event => {
+        event.preventDefault();
+        if (!code.readOnly) Module.pendingFlight = code.value.trim();
+        transfer.close();
+    };
+    transfer.onclose = () => { code.value = ''; surface.focus(); };
     surface.addEventListener('contextmenu', event => event.preventDefault());
     surface.addEventListener('pointerdown', () => surface.focus());
     surface.addEventListener('webglcontextlost', () => showError('Graphics context lost. Reload to continue.'));

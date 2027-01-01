@@ -307,6 +307,7 @@ struct Sound::Mixer {
     std::unique_ptr<ReplayAudio> preview;
     Movement movement;
     Music music;
+    ScoreFlight scoreFlight;
     dialogue::Reader reader;
     dialogue::Voice voice;
     MixOptions options;
@@ -385,6 +386,16 @@ struct Sound::Mixer {
     float duck = 0;
     void track(const Game &g) {
         incoming.clock(g);
+        if (!bouncing) {
+            // Use the same imminent locks as the warning mixer, not every
+            // enemy in the sky. The style meter can stay hidden.
+            const bool lock = !incoming.restoring && (incoming.artillery ||
+                std::any_of(incoming.slots.begin(), incoming.slots.end(),
+                            [](const auto &s) { return s.active; }));
+            scoreFlight = {g.style.score(), g.floor < 0 && g.mantle < 0 && g.ride < 0,
+                           !g.rules.peaceful && (lock || g.inCabin() || g.spinning ||
+                               (g.rocket.active && g.rocket.target >= 0))};
+        }
         echo.clock(g);
         ordnance.track(g);
         hull.track(g);
@@ -450,6 +461,7 @@ struct Sound::Mixer {
 
     double reversePosition = 0;
     float rewindMix = 0, rewindTarget = 0;
+    bool levelsSet = false;
     float scoreLevel = 1, scoreTarget = 1, effectLevel = 1, effectTarget = 1;
     void blend(float &left, float &right, float reduction = 0) {
         float l = 0, r = 0;
@@ -789,6 +801,15 @@ void Sound::volumes(float master, float music, float effects, float reverse, Mix
             mixer->scoreTarget = master * music;
             mixer->effectTarget = master * effects;
             mixer->rewindTarget = reverse;
+            // Apply the saved levels before the first note. Later slider
+            // changes still ramp smoothly in blend().
+            if (!mixer->levelsSet) {
+                mixer->levelsSet = true;
+                mixer->airLevel = mix.air * (mix.night ? .56f : 1.f);
+                mixer->nightAmount = mix.night ? 1.f : 0.f;
+                mixer->scoreLevel = mixer->scoreTarget;
+                mixer->effectLevel = mixer->effectTarget;
+            }
         });
 }
 void Sound::mute(bool value) {
@@ -885,7 +906,11 @@ void Sound::grab() {
 
 void Sound::score(float speed, int chain, float progress, int flags, int state, bool off, uint32_t seed) {
     if (mixer && !mixer->bouncing)
-        mixer->edit([&] { mixer->music.control(speed, chain, progress, flags, state, muted || off, seed); });
+        mixer->edit([&] {
+            auto flight = mixer->scoreFlight;
+            flight.danger |= (flags & (NearMiss | Impact | Kill | Katana)) != 0;
+            mixer->music.control(speed, chain, progress, flags, state, muted || off, seed, flight);
+        });
 }
 void Sound::battle(const Game &game) {
     const int flags = game.flags;

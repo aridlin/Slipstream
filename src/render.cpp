@@ -283,14 +283,17 @@ void Renderer::rotorcraft(const mat4 &m, float t) {
     draw(planes[8], m * T({.32f, 1.22f, 8.23f}) * X(71 * t) * Z(-1.57079633f));
 }
 void Renderer::trail(Craft &d, float t) {
-    // Air left behind at the actual wingtip position. Older sections widen.
+    // Both wingtips sample the same 16 past poses. Preserve strip order.
+    std::array<Pose, 16> past;
+    for (int i = 0; i < 16; ++i)
+        past[i] = d.at(t - (i + 1) * .042f);
     for (int s : {-1, 1}) {
         if (d.sheared == s)
             continue;
         vec3 prev = d.pose.world({s * 13.97f, -.79f, d.style == 3 ? 9.18f : 3.2f});
         for (int i = 1; i <= 16; i++) {
             float age = i * .042f;
-            vec3 next = d.at(t - age).world({s * 13.97f, -.79f, d.style == 3 ? 9.18f : 3.2f});
+            vec3 next = past[i - 1].world({s * 13.97f, -.79f, d.style == 3 ? 9.18f : 3.2f});
             next.y -= age * .4f;
             vec3 u = glm::normalize(glm::cross(next - prev, eye - prev)) * float(.042f + .14f * age);
             if (i < 11 || i % 2)
@@ -637,6 +640,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
                 draw(marks[d.style == 1], m);
                 if (d.sheared)
                     glUniform1f(glGetUniformLocation(prog, "sheared"), 0);
+                drawJetTrim(*this, d, g.p);
                 if (g.canRelease(i) || (d.stress > 0 && d.mounting))
                     renderMounts(*this, d);
                 trail(d, t);

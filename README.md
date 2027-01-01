@@ -10,6 +10,8 @@ You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that 
 
 Choose **Multiplayer** on the title screen or press **P**. Host a Race or Co-op room and give the other pilot the six-digit code. They choose **Join with code**. Both players get the same Rush course and standard handling. Multiplayer starts with fresh gear and leaves solo saves and bank balances alone. Linux needs libcurl.so.4 to play online.
 
+**Sprint** in the 0.9 multiplayer test build is a three-heat race over flights 1, 3 and 5. Press **S** in the lobby to host. Fresh kits and a short countdown replace the shop. The first finish received by the room wins each point. Both players choose Next Heat to continue or Rematch at the end. A rematch repeats the seed with scores reset. This requires the updated room service.
+
 **Race** awards one point per stage to the first pilot across the finish. The most points after 30 stages wins. Both pilots get their own shop choices. If both go down, replay the stage with the original gear and score.
 
 **Co-op** advances both pilots when either finishes. You each start with 5 scrap and share damage against the main enemy waves. While your ally is down, press **V** or tap **Revive** to spend 5 of your scrap and bring them back to a safe deck. If you finish while they are still down, both pilots skip that shop or supply stop. Floormart still delivers any gun due for collection. Revive before crossing to keep the full stop.
@@ -45,9 +47,9 @@ Custom flights stay off the global boards. A completed combat run can leave a lo
 
 ### Ghost Race · 0.9 playtest
 
-Press **V** at the title screen. Pick a flight, a four-digit seed, a route, a difficulty, a weapon and a rig. Type the seed or press **N** for a new one. Press **Enter** to fly. You can aim before moving. Each attempt lasts up to three minutes of flight time, with no rewinds. These runs are unranked and leave your campaign alone.
+Press **V** at the title screen. Pick a flight, a four-digit seed, a route, a difficulty, a weapon and a rig. Type the seed, tap the number for a keypad, or press **N** for a new one. Press **Enter** to fly. You can aim before moving. Each attempt lasts up to three minutes of flight time, with no rewinds. The clock measures simulation time, so Time Slip slows both pilots and the clock. These runs are unranked and leave your campaign alone.
 
-- **C** copies a challenge before takeoff or your run after a finish. Inside setup, **V** imports a friend's code. Check the course, time and peak style, then race their ghost or press **W** to watch the full run.
+- **C** copies a challenge before takeoff or your run after a finish. Inside setup, **V** imports a friend's code. On the web, copy the selected text or paste into the flight code field and choose Import. Check the course, time and peak style, then race their ghost or press **W** to watch the full run.
 - Press **R** to retry, **G** to race your own finish or **B** to return to setup. **L** in setup loads your last local finish.
 - In the Linux playtest **S** writes a file to the configured Clips folder. Drop a `.slip` file on the title screen or launch with `--ghost path/to/flight.slip`. Use matching builds. The game checks the inputs by flying the course again. No account or leaderboard is involved.
 

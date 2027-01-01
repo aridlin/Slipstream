@@ -128,7 +128,8 @@ struct FlightCard {
     // Parse into a temporary card. Rejected imports never wipe a local best.
     static bool decode(std::string_view text,FlightCard &out) {
         if (text.size()>maxText) return false;
-        while(!text.empty() && text.back()<=' ') text.remove_suffix(1);
+        auto space=[](unsigned char c){return c==' ' || c=='\n' || c=='\r' || c=='\t';};
+        while(!text.empty() && space(text.front())) text.remove_prefix(1);
         if (!text.starts_with(version)) return false;
         text.remove_prefix(version.size());
         std::array<int,256> table;
@@ -138,6 +139,7 @@ struct FlightCard {
         int bits=0;
         std::string bytes;
         for (unsigned char c:text) {
+            if(space(c)) continue; // Wrapped chat messages preserve the original bytes.
             if(table[c]<0) return false;
             buf=buf<<6|unsigned(table[c]);bits+=6;
             if(bits>=8) {bits-=8;bytes+=char((buf>>bits)&255);}
@@ -184,6 +186,8 @@ struct FlightCard {
 
 struct TrialPanel {
     TrialCourse course;
+    bool numberPad=false;
+    int entered=0;
     int row=0, digits=0, ticks=0, peak=0, rivalTicks=0, rivalPeak=0, split=0, station=0;
     bool files=false, open=false, active=false, result=false, checking=false, imported=false, best=false;
     std::string message;

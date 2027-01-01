@@ -34,6 +34,16 @@ S1 L code token
 - The optional last two numbers let clients detect an absent peer and settle a throw at the finish. Peer age is milliseconds since their most recent poll. At 1,500 ms, the client suppresses interaction until a fresh heartbeat. The final number is the sender's last poll sequence **accepted into the current flight**, reset each round. The relay can acknowledge a repeated poll after a finish without accepting the throw. A missing sequence or −1 gives no proof of rejection and never triggers a refund for a transmitted throw. Earlier clients ignore the suffix.
 - Clients simulate movement, collisions, scrap acquisition and completion. The relay arbitrates the reports and does not independently replay a pilot's flight.
 
+### Sprint
+
+Use `S1 C S` for a three-heat race. A capable joining pilot appends ` S` to the ordinary join request for any mode. Earlier relays reject this additional field with HTTP 400 before reserving a seat. Clients retry a rejected join once using the original form for classic rooms. A classic client joining a Sprint gets HTTP 426 and leaves the seat free. Existing Race and Co-op invites and stage counts remain unchanged.
+
+Sprint flies stages 1, 3 and 5, with a fresh identical loadout each heat and one point awarded for each finish. Both pilots down repeats the same stage. Pilots vote A after each result instead of entering a shop. An opening countdown lasts three seconds. Later countdowns last 1.5 seconds.
+
+Both pilots can vote A in phase E to race the same Sprint again. The relay resets points and returns to stage 1 only when both votes arrive in that round. Round numbers and poll sequences continue across rematches, so an old finish or vote cannot be applied twice. Leaving the final screen closes the offer and preserves the scoreboard in phase X for the remaining pilot.
+
+Run `make test-sprint` for two native clients against the private local worker. After building `work/room_client`, use `python3 -B tooling/rooms/check_sprint.py --capture` for desktop and portrait captures in work/. Add `--quick` to exercise voting and menus with last-deck fixtures.
+
 ### Co-op poses
 
 A resting slide value of −1 advertises support for crew actions. Older clients clamp this to zero. Once a peer advertises support, the damage word can end in `:sent:action:item:ack:pilot:x:y:z`. The counters acknowledge each hand catch, harpoon pull or throw once per round. Pilot is the occupied jet index or −1. XYZ gives the displacement in millimetres. Race uses the existing pose for drafting.

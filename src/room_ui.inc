@@ -68,9 +68,10 @@ void HUD::roomUI(const Renderer &r, Mode mode) {
     const auto state = room.state;
     const float cx = width / 2;
     const int me = room.seat, peer = 1 - me;
-    const std::string kind = room.coop ? "CO-OP" : "RACE";
+    const std::string kind = room.sprint ? "SPRINT" : room.coop ? "CO-OP" : "RACE";
     const std::string score = "YOU  " + two(room.score[me]) + "     /     RIVAL  " + two(room.score[peer]);
-    const std::string stage = "STAGE " + two(room.stage) + " / " + two(stages);
+    const std::string stage = room.sprint ? "HEAT  " + two(room.heat()) + " / 03"
+                                          : "STAGE " + two(room.stage) + " / " + two(stages);
 
     auto caption = [&](float x, float y, float span, const std::string &line, unsigned col, float size = 18) {
         center(x, y, line, min(size, span / (.61f * max(size_t(1), line.size()))), col);
@@ -97,7 +98,7 @@ void HUD::roomUI(const Renderer &r, Mode mode) {
         rect(left, 74, 298, 173, ink);
         caption(cx, 107, 270, kind + "   /   " + stage, paper);
         title(left, 219, 298, std::to_string(std::clamp(int(ceilf(room.countdown)), 1, 3)), mark, 136);
-        rect(left, 239, 298 * sat(room.countdown / 3), 8, accent);
+        rect(left, 239, 298 * sat(room.countdown / (room.fastCount ? 1.5f : 3.f)), 8, accent);
         return;
     }
     if (state == R::Down) {
@@ -116,13 +117,14 @@ void HUD::roomUI(const Renderer &r, Mode mode) {
         return;
     }
 
-    rect(0, 0, width, 810, ink, .40f);
+    rect(0, -extra, width, 810 + 2 * extra, ink, .40f);
     const bool lobby = state == R::Lobby, join = state == R::Join, waiting = state == R::Waiting;
     const bool paused = state == R::Flying && mode == Mode::Paused;
     const bool result = state == R::Result, end = state == R::End;
     const bool playing = paused || result || end;
     const float w = min(width - 50, lobby ? 680.f : join ? 512.f : 596.f);
-    const float h = lobby ? 556 : join ? 704 : waiting ? 394 : result || paused ? 435 : 342;
+    const bool sprintResult = room.sprint && (result || end);
+    const float h = lobby ? 658 : join ? 704 : waiting ? 394 : sprintResult ? 516 : result || paused ? 435 : 342;
     const float x = cx - w / 2, y = 405 - h / 2, left = x + 24, span = w - 48;
     rect(x + 8, y + 8, w, h, ink);
     rect(x, y, w, h, ink);
@@ -171,9 +173,26 @@ void HUD::roomUI(const Renderer &r, Mode mode) {
             }
             text(a + 16, b + 131, j ? "CO-OP" : "RACE", 50, fg, true);
             text(a + 17, b + 161, j ? "Either pilot can finish." : "First across gets a point.", 16, fg);
-            text(a + 17, b + 185, j ? "Revive for 5 scrap." : "Highest score wins.", 16, fg);
+            text(a + 17, b + 185, j ? "Revive for 5 scrap." : "30 flights. High score wins.", 16, fg);
         }
-        key(JoinRoom, {left, y + 376, span, 77}, "JOIN WITH CODE", true, true, 24);
+        const float top = y + 364;
+        const bool over = button(HostSprint, {left, top, span, 96});
+        const auto label = over ? reverse : ink;
+        rect(left, top, span, 96, ink);
+        rect(left + 3, top + 3, span - 6, 90, over ? accent : paper);
+        for (int j = 0; j < 3; ++j) {
+            const float dx = left + 14 + j * 16;
+            const auto c = j == 2 && !over ? mark : label;
+            quad({dx, top + 24}, {dx + 10, top + 24}, {dx + 24, top + 48}, {dx + 14, top + 48}, c);
+            quad({dx + 14, top + 48}, {dx + 24, top + 48}, {dx + 10, top + 72}, {dx, top + 72}, c);
+        }
+        title(left + 80, top + 64, 168, "SPRINT", label, 44);
+        if (!touch)
+            caption(left + 278, top + 55, 39, "[S]", label, 17);
+        const float start = left + (touch ? 270 : 309);
+        text(start, top + 41, "3 flights. First across scores.", 16, label);
+        text(start, top + 67, "No shops. Quick rematch.", 16, label);
+        key(JoinRoom, {left, y + 478, span, 77}, "JOIN WITH CODE", true, true, 24);
     } else if (join || waiting) {
         const auto digits = join ? room.digits : std::to_string(1000000 + room.code).substr(1);
         if (waiting)
@@ -227,10 +246,30 @@ void HUD::roomUI(const Renderer &r, Mode mode) {
         title(left, y + 137, span, head, ink, 76);
         if (!detail.empty())
             caption(cx, y + 186, span, detail, ink, 21);
+        if (sprintResult) {
+            const float cell = (span - 16) / 3;
+            for (int i = 0; i < 3; ++i) {
+                const float a = left + i * (cell + 8);
+                const int winner = room.outcomes[i];
+                const bool ahead = winner == me;
+                rect(a, y + 208, cell, 58, ink);
+                if (ahead || winner < 0)
+                    rect(a + 3, y + 211, cell - 6, 52, ahead ? accent : paper);
+                caption(a + cell * .5f, y + 244, cell - 12,
+                        two(i * 2 + 1) + (winner < 0 ? "   - " : ahead ? "   YOU" : "   RIVAL"),
+                        winner < 0 ? ink : ahead ? reverse : paper);
+            }
+            const auto note = room.rivalLeft ? "Rival left the room."
+                              : end ? "Same route. Scores reset."
+                              : retry ? "Retry this flight. Scores stand."
+                              : room.heat() == 1 ? "Next up   /   Flight 03"
+                                                 : "Final   /   Flight 05   /   Crossing convoys";
+            caption(cx, y + 307, span, note, ink, 19);
+        }
         if (!room.message.empty() && !paused)
             caption(cx, y + (detail.empty() ? 200 : 224), span, room.message, ink);
-        if (paused || result) {
-            Hit ready{left, y + 254, span, 80};
+        if (paused || result || room.rematch()) {
+            Hit ready{left, y + (sprintResult ? 334 : 254), span, 80};
             if (paused)
                 key(Play, ready, touch ? "RESUME" : "[ESC] RESUME", true);
             else if (room.ready || room.pending || room.reconnecting) {
@@ -242,9 +281,9 @@ void HUD::roomUI(const Renderer &r, Mode mode) {
                         mark);
             } else {
                 std::string prompt = touch ? "" : "[ENTER] ";
-                prompt += retry ? "RETRY" : "READY";
+                prompt += end ? "REMATCH" : retry ? "RETRY" : room.sprint ? "NEXT HEAT" : "READY";
                 if (room.peerReady)
-                    prompt += "   /   OTHER PILOT READY";
+                    prompt += room.sprint ? "   /   RIVAL READY" : "   /   OTHER PILOT READY";
                 key(RoomReady, ready, prompt, true);
             }
         }

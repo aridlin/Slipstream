@@ -1,3 +1,26 @@
+void HUD::seedPad(const Theme &p,float x,float y,float h,int entered,int digits) {
+    const auto ink=p.ink, paper=p.paper, hotInk=accentText(p);
+    const auto legible=legibleAccent(p);
+    auto tab = [&](Action a, float dx, float dy, float w, float ht, const std::string &name,
+                   bool selected, int pt) {
+        const bool over = button(a, {x+dx,y+dy,w,ht});
+        const bool mark = selected || over;
+        rect(x+dx,y+dy,w,ht,mark ? p.accent : paper);
+        center(x+dx+w*.5f,y+dy+ht*.5f+pt*.34f,name,pt,mark ? hotInk : ink);
+    };
+    center(x+300,y+111,"COURSE SEED",25,paper);
+    std::string number = std::to_string(10000+entered).substr(5-digits);
+    number.append(4-digits, '-');
+    for (int i=0; i<4; ++i)
+        center(x+183+78*i,y+176,std::string(1,number[i]),53,i < digits ? legible : paper);
+    const float row = h + 18;
+    for (int i=0; i<10; ++i)
+        tab(Action(PlanDigit0+i),i ? (i-1)%3*202 : 202,212+(i ? (i-1)/3 : 3)*row,194,row-8,
+            std::to_string(i),false,34);
+    tab(PlanErase,0,212+3*row,194,row-8,"DELETE",false,20);
+    tab(PlanAccept,404,212+3*row,194,row-8,"OK",true,24);
+    tab(PlanBack,0,197+h*6,600,64,"CANCEL",false,20);
+}
 // The right edge of Endless is its own tap target. Keep the centre of
 // the original launch button as a direct path to the standard route.
 void HUD::setupButton(const Renderer &r, float x, float y, float w, float h) {
@@ -35,18 +58,7 @@ void HUD::planMenu(const Renderer &r) {
     text(x+338,y+23,"CUSTOM FLIGHT",21,legible);
     text(x+338,y+49,"UNRANKED",17,paper);
     if (ui.numberPad) {
-        center(x+300,y+111,"COURSE SEED",25,paper);
-        std::string number = std::to_string(10000+ui.entered).substr(5-ui.digits);
-        number.append(4-ui.digits, '-');
-        for (int i=0; i<4; ++i)
-            center(x+183+78*i,y+176,std::string(1,number[i]),53,i < ui.digits ? legible : paper);
-        const float row = h + 18;
-        for (int i=0; i<10; ++i)
-            tab(Action(PlanDigit0+i),i ? (i-1)%3*202 : 202,212+(i ? (i-1)/3 : 3)*row,194,row-8,
-                std::to_string(i),false,34);
-        tab(PlanErase,0,212+3*row,194,row-8,"DELETE",false,20);
-        tab(PlanAccept,404,212+3*row,194,row-8,"OK",true,24);
-        tab(PlanBack,0,197+h*6,600,64,"CANCEL",false,20);
+        seedPad(p,x,y,h,ui.entered,ui.digits);
         return;
     }
     tab(PlanCourse,0,74,295,54,"01   COURSE",ui.tab == 0,21);

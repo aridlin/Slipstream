@@ -23,6 +23,10 @@ void HUD::trialMenu(const Game &g,const Theme &p) {
     auto seed=std::to_string(10000+d[T::Seed]).substr(1);
     text(x+348,y+30,"FLIGHT "+two(d[T::Flight]+1)+"    SEED "+seed,17,light);
     rect(x,y+53,608,2,paper,.4f);
+    if(v.numberPad) {
+        seedPad(p,x+4,y,75,v.entered,v.digits);
+        return;
+    }
     if(v.active) {
         const auto title=!v.result?"PAUSED":g.won? (v.rivalTicks && v.ticks<v.rivalTicks?"GHOST BEATEN":"FINISH"):
             g.dead?"FLIGHT LOST":"TIME LIMIT";
@@ -59,7 +63,7 @@ void HUD::trialMenu(const Game &g,const Theme &p) {
     const char *names[]{"FLIGHT","SEED","ROUTE","DIFFICULTY","PRIMARY","RIG"};
     const char *gear[]{"NONE","SLIP COIL","DEADEYE","FLYWHEEL"};
     std::string values[]{two(d[T::Flight]+1)+" / 30",seed,labels[d[T::Route]],FlightRules::names[d.preset()],
-        d.quiet()?"RPG ONLY":gunName(Riveter+d[T::Weapon]),gear[d[T::Rig]]};
+        d.quiet()?"RPG ONLY":d[T::Flight]<2 && !d[T::Weapon]?"FREE HANDS":gunName(Riveter+d[T::Weapon]),gear[d[T::Rig]]};
     for(int j=0;j<T::Count;j++) {
         const float row=72.f+j*64;
         if(v.row==j) rect(x,y+row+8,6,37,p.accent);
@@ -70,7 +74,7 @@ void HUD::trialMenu(const Game &g,const Theme &p) {
             const Action change=Action(TrialMinus+2*j+1);
             tab(Action(TrialMinus+2*j),235,row,53,52,"<",26);
             tab(change,555,row,53,52,">",26);
-            if(button(change,{x+288,y+row,267,52})) rect(x+289,y+row,263,52,p.accent,.18f);
+            if(button(j==T::Seed?PlanSeedInput:change,{x+288,y+row,267,52})) rect(x+289,y+row,263,52,p.accent,.18f);
         }
         center(x+421,y+row+33,values[j],20,color);
     }

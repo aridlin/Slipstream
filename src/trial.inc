@@ -185,7 +185,7 @@ void trialSave() {
 }
 void trialDrop(const std::string &name) {
     auto &v=hud.trial;
-    if(v.checking || mode!=Mode::Menu || hud.reel.open || world.opening>=0 ||
+    if(v.checking || v.numberPad || mode!=Mode::Menu || hud.reel.open || world.opening>=0 ||
        world.room>=0 || world.ending>=0 || !name.ends_with(".slip")) return;
     if (!v.open) act(TrialOpen);
     if(!v.open) return;
@@ -207,6 +207,16 @@ void trialAction(int id) {
         return;
     }
     v.message.clear();
+    if (v.open && seedAction(v,id,v.course.option[TrialCourse::Seed])) {
+        if(id==PlanAccept) trialTarget();
+        return;
+    }
+    if (v.open && id==PlanSeedInput) {
+        v.row=TrialCourse::Seed;
+        v.digits=v.entered=0;
+        v.numberPad=true;
+        return;
+    }
     if (id==TrialOpen) {
         if (mode!=Mode::Menu || hud.room.active() || hud.settings.open || hud.planner.open ||
             hud.console.open || hud.console.practice || !hud.command.empty()) return;
@@ -229,8 +239,12 @@ void trialAction(int id) {
         FlightCard setup;
         setup.course=v.course;
         auto code=(v.result && game.won?race.run:v.rivalTicks?race.target:setup).code();
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ Module['showFlight'](UTF8ToString($0)); },code.c_str());
+#else
         v.message=SDL_SetClipboardText(code.c_str())?"CLIPBOARD UNAVAILABLE":
             v.rivalTicks || (v.result && game.won)?"RUN COPIED":"COURSE COPIED";
+#endif
     } else if(id==TrialSave && v.files && ((v.result && game.won) || v.rivalTicks)) {
         trialSave();
     } else if(id==TrialLaunch) {
@@ -241,9 +255,13 @@ void trialAction(int id) {
             trialSetUpWithRun();
         }
     } else if(id==TrialRead) {
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ Module['showFlight'](null); });
+#else
         char *data=SDL_GetClipboardText();
         if (data) {trialRead(data);SDL_free(data);}
         else v.message="CLIPBOARD UNAVAILABLE";
+#endif
     } else if(id==TrialMine) {
         trialLoad();
     } else if(id==TrialWatch && v.rivalTicks) {
@@ -284,6 +302,7 @@ bool trialKey(SDL_Keycode k) {
         else runKey(k);
         return true;
     }
+    if(v.open && seedKey(v,k)) return true;
     if(k==SDLK_ESCAPE) act(v.active && !v.result?Play:TrialBack);
     else if(k==SDLK_RETURN || k==SDLK_KP_ENTER) act(v.active && !v.result?Play:TrialLaunch);
     else if(k==SDLK_r) act(TrialLaunch);

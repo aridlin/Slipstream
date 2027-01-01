@@ -2,6 +2,13 @@
 // uses independent fingers for steering, camera and simultaneous actions.
 bool touchEvent(SDL_Event &e) {
     auto &pad = hud.pad;
+    // A real mouse can follow a touch on the same display. Never reuse
+    // the previous finger location to commit a click in another menu.
+    const bool mouse = e.type==SDL_MOUSEMOTION ? e.motion.which!=SDL_TOUCH_MOUSEID &&
+                       (e.motion.xrel || e.motion.yrel) :
+                       e.type==SDL_MOUSEBUTTONDOWN && e.button.which!=SDL_TOUCH_MOUSEID;
+    if (mouse && mode!=Mode::Running && !pad.count && !pad.pressing)
+        pad.enabled=false;
     if ((e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) ||
         e.type == SDL_APP_WILLENTERBACKGROUND) {
         pad.clear();

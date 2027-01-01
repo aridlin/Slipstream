@@ -17,6 +17,10 @@ void verifyCode() {
     a.inputs.resize(FlightCard::maxTicks,frame);
     auto code=a.code();
     assert(FlightCard::decode(code,b) && b.inputs.size()==FlightCard::maxTicks);
+    auto wrapped=code;
+    for(size_t j=72;j<wrapped.size();j+=74) wrapped.insert(j,"\r\n");
+    assert(FlightCard::decode(" \t"+wrapped+"\n",b) && b.code()==code);
+    assert(!FlightCard::decode(code+char(0),b));
     for(size_t j=0;j<code.size();j++) {
         std::string bad=code;
         bad[j]=bad[j]=='g'?'e':'g';
@@ -40,6 +44,7 @@ void verifyCode() {
                 c.launch(g);
                 assert(c.valid() && g.difficulty==route && g.run.stage==stage+1 && g.rules.mode()==c.preset());
                 assert(g.run.gun==1+c[TrialCourse::Weapon] && !g.run.lives && !g.convoy.active);
+                assert(g.weapon==(rules==3 || (g.run.gun==Riveter && stage<2)?0:g.run.gun));
             }
     std::cout<<"PASS 360 starts, three-minute repeats, invalid seed fields, nonfinite axes, count, checksum and version rejection.\n";
 }
@@ -215,6 +220,51 @@ int main(int argc,char **argv) {
         a.keydown(SDLK_ESCAPE);
         assert(a.savedRun.encode()==saved && readText(a.checkpointFile)==onDisk);
         std::cout<<"PASS full-length watch and seek, "<<v.rivalTicks<<" ticks\n";
+    }
+    if (!send) {
+        auto click=[&](int action) {
+            auto dims=a.hud.layout(a.world.w,a.world.h,a.mode);
+            for(float y=9;y<810;y+=25) for(float x=16;x<dims.width;x+=25) {
+                float u=x/dims.width,b=(y+dims.extra)/(810+2*dims.extra);
+                a.hud.draw(a.game,a.world,a.mode,u,b,a.muted,0);
+                if(a.hud.hot!=action) continue;
+                SDL_Event finger{};
+                finger.tfinger.fingerId=127;
+                finger.tfinger.x=u;
+                finger.tfinger.y=b;
+                for(auto type:{SDL_FINGERDOWN,SDL_FINGERUP}) {
+                    finger.type=type;
+                    a.touchEvent(finger);
+                }
+                return;
+            }
+            assert(false && "Unreachable touch action");
+        };
+        auto old=v.course;
+        click(PlanSeedInput);
+        click(PlanDigit0+6); click(PlanBack);
+        assert(!v.numberPad && old==v.course);
+        click(PlanSeedInput);
+        for(int j:{0,6,0,9}) click(PlanDigit0+j);
+        click(PlanErase);click(PlanDigit0+8);
+        a.frame("work/trial-seed-pad.png");
+        click(PlanAccept);
+        assert(!v.rivalTicks && !v.numberPad && v.course[TrialCourse::Seed]==608);
+        click(TrialLaunch);
+        a.input.f=1;
+        a.physics();
+        a.keydown(SDLK_ESCAPE);
+        click(Play);
+        assert(v.active && a.mode==Mode::Running);
+        a.keydown(SDLK_ESCAPE);click(TrialBack);
+        assert(v.open && !v.active && a.hud.pad.enabled);
+        SDL_Event physical{};
+        physical.type=SDL_MOUSEBUTTONDOWN;
+        physical.button.which=1;
+        a.touchEvent(physical);
+        assert(!a.hud.pad.enabled);
+        assert(a.savedRun.encode()==saved && readText(a.checkpointFile)==onDisk);
+        std::cout<<"PASS portrait touch seed, cancel, edit, launch, pause, resume, return and mouse handoff.\n";
     }
     std::cout<<"PASS watch, copy, rematch, crash, instant retry, disk restore and unchanged campaign checkpoint.\n";
 }

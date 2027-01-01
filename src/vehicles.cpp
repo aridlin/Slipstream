@@ -284,6 +284,89 @@ void turbine(Builder &fan, Builder &exhaust) {
     }
     exhaust.tube({0, 0, 0}, {0, 0, 1.1f}, .62f, .035f, ivory, 12);
 }
+// The outboard stations, dihedral and flap boundary follow tooling/jet.js.
+// Mirror the starboard assembly for port. The brakes move independently
+// of the trailing edge, so neither the panel nor its linkage crosses it.
+constexpr float dihedral = .19f / 6.f;
+constexpr vec3 hinge{8, -.94f + .062f, .72f}, sweep{1, dihedral, .12f};
+struct JetTrim {
+    Mesh fixed, brake, rods;
+    JetTrim() {
+        Builder a, b, links;
+        auto at = [](float x, float z, float y) {
+            return hinge + (x - 8) * sweep + vec3(0, y, z);
+        };
+        auto patch = [&](Builder &mesh, float l, float r, float f, float e, float y, vec3 color) {
+            mesh.quad(at(l, f, y), at(l, e, y), at(r, e, y), at(r, f, y), color);
+        };
+        // Flush hinge covers and two slotted panels per side. All paint is
+        // inset into the face itself, including the chipped trailing edge.
+        for (auto [l, r] : {std::pair{8.18f, 10.19f}, std::pair{10.36f, 12.02f}}) {
+            patch(a, l, r, -.05f, .81f, -.046f, carbon);
+            patch(a, l + .07f, r - .07f, .81f, .85f, -.046f, ink);
+            patch(b, l, r, 0, .13f, .012f, carbon);
+            patch(b, l, l + .06f, .13f, .71f, .012f, ink);
+            patch(b, r - .06f, r, .13f, .71f, .012f, ink);
+            patch(b, l + .06f, r - .06f, .13f, .71f, .012f, shell);
+            patch(b, l, r, .71f, .79f, .012f, safety);
+            patch(b, l, r, 0, .86f, -.023f, iron);
+            for (float x : {l, r})
+                b.quad(at(x, 0, .012f), at(x, .86f, .012f), at(x, .86f, -.023f), at(x, 0, -.023f), ink);
+            for (float z : {0.f, .86f})
+                b.quad(at(l, z, .012f), at(r, z, .012f), at(r, z, -.023f), at(l, z, -.023f), ink);
+            for (float x : {l + .22f, r - .22f}) {
+                a.tube(at(x - .11f, 0, 0), at(x + .11f, 0, 0), .062f, .062f, iron, 8);
+                // Folded stiffeners visible as the brake lifts.
+                b.tri(at(x, .13f, -.023f), at(x, .67f, -.023f), at(x, .56f, -.078f), ink);
+            }
+            // A pair of telescoping actuators, with their full stroke
+            // represented in normalized coordinates along the local Z axis.
+            for (float x : {l + .55f, r - .55f}) {
+                links.tube({x - 8, 0, 0}, {x - 8, 0, .54f}, .043f, .038f, safety, 6);
+                links.tube({x - 8, 0, .54f}, {x - 8, 0, 1}, .024f, .024f, ivory, 6, false);
+            }
+            float last = l;
+            int k = 0;
+            for (float x : {l + .29f, l + .33f, l + .48f, r - .58f, r - .49f, r - .47f, r}) {
+                float start = .79f + .036f * ((k + 1) % 3 == 0);
+                b.quad(at(last, .79f, .012f), at(last, .86f, .012f), at(x, .86f, .012f),
+                       at(x, start, .012f), (k & 1) ? pipes : ink);
+                if (start > .79f)
+                    b.tri(at(last, .79f, .012f), at(x, start, .012f), at(x, .79f, .012f), iron);
+                last = x;
+                ++k;
+            }
+        }
+        // Streamlined navigation lamp pod forward of the moving aileron.
+        vec3 bulb{13.93f, -.727f, 2.45f};
+        auto lens = [&](float z){ return bulb + vec3(0, 0, z); };
+        a.tube(lens(-.84f), lens(-.21f), .04f, .153f, carbon, 8, false);
+        a.tube(lens(-.21f), lens(-.14f), .153f, .16f, ivory, 8, false);
+        a.tube(lens(-.14f), lens(.12f), .16f, .137f, blaze, 8, false);
+        a.tube(lens(.12f), lens(.29f), .137f, .02f, ink, 8);
+        // Scalloped fan duct lip with alternating alloy petals and a dark
+        // inner return. The core stays open to the original exhaust cone.
+        auto duct = [](int i, float radius, float z) {
+            float theta = tau * (i % 24) / 24;
+            return vec3(5.28f + radius * sinf(theta), -2.89f + radius * cosf(theta), z);
+        };
+        auto tip = [&](int i, float w) {
+            return duct(i, (i % 2 ? .503f : .56f) - w, i % 2 ? -.79f : -.962f);
+        };
+        for (int i = 0; i < 24; ++i) {
+            int j = i + 1;
+            a.quad(duct(i, .60f, -1.47f), duct(j, .60f, -1.47f), duct(j, .655f, -1.28f),
+                   duct(i, .655f, -1.28f), ink);
+            a.quad(duct(i, .655f, -1.28f), duct(j, .655f, -1.28f), tip(j, 0), tip(i, 0), i % 2 ? iron : carbon);
+            a.quad(tip(i, 0), tip(j, 0), tip(j, .043f), tip(i, .043f), pipes);
+            a.quad(tip(i, .043f), tip(j, .043f), duct(j, .535f, -1.165f), duct(i, .535f, -1.165f), ink);
+        }
+        links.save(rods);
+        a.save(fixed);
+        b.save(brake);
+    }
+};
+
 struct FleetMeshes {
     Mesh wing, control[2], fan, exhaust, drone, nacelle, rotor;
     FleetMeshes() {
@@ -301,6 +384,38 @@ struct FleetMeshes {
     }
 };
 } // namespace
+
+void drawJetTrim(Renderer &r, const Craft &d, vec3 feet) {
+    const auto &p = d.pose;
+    vec3 delta = p.p - r.eye;
+    if (glm::dot(delta, delta) > 85.f * 85.f)
+        return;
+    static JetTrim trim;
+    const auto foot = p.local(feet);
+    for (float s : {-1.f, 1.f}) {
+        if (d.sheared == s)
+            continue;
+        auto model = glm::scale(p.model(), vec3(s, 1, 1));
+        r.draw(trim.fixed, model);
+        // Lift the spoiler on the descending side of a roll. Both open
+        // under deceleration. Fold flat before the runner steps onto one.
+        vec3 clearance = glm::max(glm::abs(vec3(foot.x * s, foot.y, foot.z) -
+                                            vec3(10, -.81f, 1.38f)) - vec3(2, .5f, .7f), vec3(0));
+        float angle = clamp(.09f - 4.8f * s * p.turn + (.5f - p.throttle) * .68f, 0.f, .54f);
+        angle *= ease(sat(glm::length(clearance) / 1.48f));
+        auto joint = glm::rotate(T(hinge), -angle, glm::normalize(sweep)) * T(-hinge);
+        r.draw(trim.brake, model * joint);
+        if (angle > .045f && glm::dot(delta, delta) < 34.f * 34.f) {
+            // All four cylinders on a wing share a stroke. Draw as a unit.
+            vec3 lower = hinge + vec3(0, -.046f, .26f);
+            vec3 upper = vec3(joint * glm::vec4(hinge + vec3(0, -.034f, .62f), 1));
+            vec3 stroke = upper - lower;
+            vec3 up = glm::normalize(glm::cross(stroke, sweep));
+            mat4 links{glm::vec4(sweep, 0), glm::vec4(up, 0), glm::vec4(stroke, 0), glm::vec4(lower, 1)};
+            r.draw(trim.rods, model * links);
+        }
+    }
+}
 
 void drawVehicle(Renderer &r, const Craft &d, float time) {
     static FleetMeshes shapes;

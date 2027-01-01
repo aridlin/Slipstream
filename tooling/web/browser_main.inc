@@ -35,6 +35,25 @@ EM_BOOL drawFrame(double now, void *data) {
             if (w != x || h != y)
                 SDL_SetWindowSize(game.window, x, y);
         }
+        // The text field is independent of the canvas. Only a submitted
+        // value is passed to the existing size-limited flight decoder.
+        if (game.hud.trial.open) {
+            int length = EM_ASM_INT({
+                const text = Module['pendingFlight'];
+                if (typeof text !== 'string') return -1;
+                if (text.length > 0 && text.length <= $0 && lengthBytesUTF8(text) == text.length) return text.length;
+                delete Module['pendingFlight'];
+                return 0;
+            }, int(FlightCard::maxText));
+            if (length >= 0) {
+                std::string code(size_t(length), ' ');
+                if (length) EM_ASM({
+                    stringToUTF8(Module['pendingFlight'], $0, $1);
+                    delete Module['pendingFlight'];
+                }, code.data(), length + 1);
+                game.trialRead(code);
+            }
+        }
         game.events();
         if (!game.running) {
             SDL_Quit();
@@ -52,6 +71,7 @@ EM_BOOL drawFrame(double now, void *data) {
         }, game.world.room >= 0, game.world.opening >= 0, game.world.ending >= 0,
             game.mode == Mode::Running, game.mode == Mode::Menu,
             !game.hud.settings.open && !game.hud.planner.open &&
+            !game.hud.trial.open && !game.hud.reel.open &&
             !game.hud.console.open && !game.hud.atm.open &&
             !game.hud.wires.open && !game.hud.room.active() && game.hud.command.empty());
         return EM_TRUE;

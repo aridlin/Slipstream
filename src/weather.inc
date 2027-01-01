@@ -54,8 +54,10 @@
             bool night = g.weather == Weather::Night;
             if (night) {
                 float span = d.compact() ? 2.45f : 13.93f;
-                float z = d.compact() ? 2.2f : d.style == 3 ? 9.18f : 3.2f;
+                float z = d.compact() ? 2.2f : d.style == 3 ? 9.18f : d.finned() ? 2.45f : 3.2f;
                 for (float s : {-1.f, 1.f}) {
+                    if (d.sheared == s)
+                        continue;
                     vec3 at = d.pose.world({span * s, d.compact() ? .16f : -.52f, z});
                     lamp(at, .22f, s < 0 ? 2 : 0);
                     if (sinf(t * 5 + d.phase) > .84f)
@@ -74,6 +76,8 @@
                 }
             } else if (d.finned() || d.style == 3) {
                 for (float x : {-5.28f, 5.28f}) {
+                    if (x * d.sheared > 0)
+                        continue;
                     for (int j = 0; j < 5; ++j) {
                         float u = fmodf(t * 1.6f + .2f * j, 1.f);
                         vec3 at(x + .52f * sinf(j * 3.71f), -2.64f + .39f * cosf(j * 4.f), 4 + 14 * u);
