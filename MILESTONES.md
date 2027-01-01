@@ -53,6 +53,14 @@ Thirty stereo campaign mixes at 48 kHz measured −15.6 to −14.0 LUFS, with a 
 
 No save reset or public deployment. Physical phones, Windows runtime, weak devices, internet play, human onboarding, rights and Steam access remain open. Chrome reports SDL's deprecated ScriptProcessorNode. Next work is 0.8, starting with Sova's second radio voice and a replay of the discarded runner after a rewind.
 
+## 0.7.1 · Flight depth
+
+0.7.0 shipped as c5baef7. Keep this patch independent of the 0.8 branch. The lens operates on camera-relative coordinates. The city, character and aircraft passes write the same depth from interpolated reciprocal W. Shop icons retain orthographic depth. Airframe stencils share the skin, and intersecting counter, weapon and muzzle parts have separate geometry.
+
+Reproduce with SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy SLIPSTREAM_DISABLE_UPDATES=1 outputs/Slipstream --verify depth in a build tree with a work directory. On Linux and an RTX 4060 Ti, the original 24-bit projection let a backing 2 mm behind a tilted plate show through on 488,016 of 746,496 samples at 120 m. The revised renderer had zero failures at 4, 30, 120 and 240 m. Translating an identical jet and camera by more than four kilometres changed 22,834 red-channel samples across 15 comparisons in the original build and zero with camera-relative projection.
+
+Two alternating runs of 240 offscreen frames per view at 1440 × 810 took 1.40–2.04 ms per frame on the original renderer and 1.43–2.09 ms with the revised projection, before the mesh edits. This is a desktop renderer comparison. It cannot predict phone performance or rule out all subpixel shimmer in the ink patterns. Keep the 0.7.0 release available for rollback.
+
 ## 0.8 · Echo line and rig counter
 
 Starting at 6545556 the previous attempt can draw fire, replay shots and act as one springboard. On Flight 6 use C and Tab (YB and JOBS on touch). The two compared pilots in tests/echo.cpp use the same second take. Only the one that steps off its own echo at tick 213 lands beyond the first jet at tick 492. Six wrap cases, nonlethal hits, score, ammo, scrap, meter, finite copies and the no-echo modes are covered. The new sound signature uses the existing credited recordings. Stereo cues tested on their own and against a lock and radio in tests/echo_audio.cpp. Offline playback and listening are separate from physical speaker validation.

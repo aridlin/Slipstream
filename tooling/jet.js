@@ -79,65 +79,90 @@ function buildJet(style,playable) {
     batches.get(m).push(...a,...b,...c);
   }
   function quad(m,a,b,c,d,n) { tri(m,a,b,c,n); tri(m,a,c,d,n); }
-  // Loft a circular shell around the aircraft's longitudinal axis.
+  // Paint is a partition of the skin, never a stack of parallel decals.
+  // Split only the occupied rectangles; coalesce neighbouring spans of the
+  // same material before sending them to the rig's flap clipper.
+  function painted(x0,x1,y0,y1,base,marks,draw) {
+    const cells=[];
+    const visible=marks.filter(q=>q.x1>x0&&q.x0<x1&&q.y1>y0&&q.y0<y1);
+    if(!visible.length){draw(base,x0,x1,y0,y1);return;}
+    function cuts(a,b,list){
+      return [a,...new Set(list.filter(v=>a<v&&v<b).sort((a,b)=>a-b)),b];
+    }
+    const xs=cuts(x0,x1,visible.flatMap(q=>[q.x0,q.x1]));
+    for(let i=1;i<xs.length;++i) {
+      const l=xs[i-1],r=xs[i],col=visible.filter(q=>q.x0<r&&q.x1>l);
+      const ys=cuts(y0,y1,col.flatMap(q=>[q.y0,q.y1]));
+      let lo=y0,tone;
+      for(let j=1;j<=ys.length;++j) {
+        const y=ys[j-1];
+        const ink=j===ys.length ? null : (col.findLast(q=>q.y0<=y&&q.y1>y)?.m ?? base);
+        if(ink===tone)continue;
+        if(tone){
+          const prev=cells.findLast(c=>c.x1===l&&c.y0===lo&&c.y1===y&&c.m===tone);
+          if(prev) prev.x1=r;
+          else cells.push({m:tone,x0:l,x1:r,y0:lo,y1:y});
+        }
+        lo=y;tone=ink;
+      }
+    }
+    for(const c of cells)draw(c.m,c.x0,c.x1,c.y0,c.y1);
+  }
   function skin(z,angle,offset=0) {
     const [,radius,cy]=section(body,z), r=radius+offset;
     return [sin(angle*rad)*r,cy+cos(angle*rad)*r,z];
   }
   const radial = a=>[sin(a*rad),cos(a*rad),0];
-  const faces = 48, step=360/faces;
-  for(let i=0; i<body.length-1; i++) {
-    const z=body[i][0], next=body[i+1][0];
-    for(let k=0;k<faces;k++) {
-      const a=(k-faces/2)*step, b=a+step, angle=Math.abs((a+b)/2);
-      let m=angle<52.5?roof:angle<60?stripe:angle<82.5?side:
-        angle<90?trim:angle<105?stripe:angle<127.5?rust:dark;
-      if(i<1 && style!==1) m=metal;
-      quad(m,skin(z,a),skin(z,b),skin(next,b),skin(next,a),radial((a+b)/2));
-    }
-  }
-
-  // Follow the same section breaks as the underlying loft, including at the
-  // tapered cockpit. Split graphics into narrow strips to hug the hull.
-  function patch(m,z0,z1,a0,a1,offset=.012) {
-    let a=a0;
-    while(a<a1-1e-6) {
-      const b=Math.min(a1,(Math.floor(a/step+1e-6)+1)*step);
-      let z=z0;
-      while(z<z1-1e-6) {
-        const next=Math.min(z1,body[interval(body,z+1e-6)+1][0]);
-        quad(m,skin(z,a,offset),skin(z,b,offset),skin(next,b,offset),skin(next,a,offset),radial((a+b)/2));
-        z=next;
-      }
-      a=b;
-    }
+  const patches=[];
+  function patch(m,z0,z1,a0,a1) {
+    patches.push({m,x0:a0,x1:a1,y0:z0,y1:z1});
   }
   // Circumferential panel joints, service panels, double spine striping.
   for(const z of [-9.4,-7.2,-4.1,-.8,2.4,5.6,8.35,10.05])
-    patch(panel,z,z+.024,-52.5,52.5,.008);
+    patch(panel,z,z+.024,-52.5,52.5);
   for(const z of [-7,3.2]) {
-    patch(black,z,z+1.05,-9,9,.013);
-    patch(roof,z+.034,z+1.016,-8,8,.019);
-    patch(trim,z+.78,z+.87,-2.5,2.5,.025);
+    patch(black,z,z+1.05,-9,9);
+    patch(roof,z+.034,z+1.016,-8,8);
+    patch(trim,z+.78,z+.87,-2.5,2.5);
   }
   for(const s of [-1,1]) {
-    const out=[s,0,0];
-    const belt=(m,z0,z1,a,b,o)=>patch(m,z0,z1,s>0?a:-b,s>0?b:-a,o);
+    const belt=(m,z0,z1,a,b)=>patch(m,z0,z1,s>0?a:-b,s>0?b:-a);
     belt(stripe,-10.60,10.0,28,34);
     belt(black,-9.50,8.60,36,37.3);
     for(let i=0;i<19;i++) {
       const z=-7.65+i*.73;
       belt(black,z,z+.37,65,77);
       belt(black,z+.046,z+.324,63.9,78.1);
-      belt(metal,z+.055,z+.277,65.3,66.65,.021);
+      belt(metal,z+.055,z+.277,65.3,66.65);
     }
     for(const z of [-8.65,6.45]) {
-      belt(black,z-.48,z+.48,53.5,111,.017);
-      belt(roof,z-.437,z+.437,55,109.5,.025);
-      belt(glass,z-.17,z+.17,64,76,.035);
-      belt(black,z-.32,z-.06,86,88,.034);
-      belt(black,z-.36,z+.36,103,105,.034);
+      belt(black,z-.48,z+.48,53.5,111);
+      belt(roof,z-.437,z+.437,55,109.5);
+      belt(glass,z-.17,z+.17,64,76);
+      belt(black,z-.32,z-.06,86,88);
+      belt(black,z-.36,z+.36,103,105);
     }
+  }
+  // Interpolate on the original chord, not the circle: cuts thus share
+  // the exact fuselage profile at station boundaries and around windows.
+  const faces=48,step=360/faces;
+  for(let i=0;i<body.length-1;i++) {
+    const z=body[i][0], next=body[i+1][0];
+    for(let k=0;k<faces;k++) {
+      const a=(k-faces/2)*step, b=a+step, angle=Math.abs((a+b)/2);
+      let m=angle<52.5?roof:angle<60?stripe:angle<82.5?side:
+        angle<90?trim:angle<105?stripe:angle<127.5?rust:dark;
+      if(i<1&&style!==1) m=metal;
+      const at=(z,t)=>{
+        const l=skin(z,a),r=skin(z,b);
+        return l.map((v,j)=>lerp(v,r[j],(t-a)/step));
+      };
+      painted(a,b,z,next,m,patches,(ink,l,r,f,g)=>
+        quad(ink,at(f,l),at(f,r),at(g,r),at(g,l),radial((a+b)/2)));
+    }
+  }
+  for(const s of [-1,1]) {
+    const out=[s,0,0];
     // Flight-deck glazing wraps down from the nose in three separated panes.
     for(const [a,b,z0,z1,Z0,Z1] of [
       [1,24,-12.47,-11.70,-12.21,-11.35],
@@ -154,6 +179,22 @@ function buildJet(style,playable) {
 
     for(const rows of [main,tail]) {
       const isMain=rows===main, end=rows[rows.length-1][0];
+      const stripes=[];
+      function decal(m,x0,x1,y0,y1) {stripes.push({m,x0,x1,y0,y1});}
+      decal(black,1,end,.742,.754);
+      decal(light,1,end,.754,.877);
+      decal(black,1,end,.143,.152);
+      if(isMain) {
+        for(const x of [2.4,4.6,7.7,10.25,12.1]) {
+          decal(panel,x,x+.024,.154,.74);
+          decal(black,x,x+.054,.70,.88);
+          for(let j=0;j<6;j++)decal(trim,x-.1,x-.055,.2+j*.09,.207+j*.09);
+        }
+        decal(stripe,2.4,7.7,.157,.207);
+        decal(stripe,2.4,7.7,.672,.727);
+      }
+      decal(stripe,end-1.6,end,.062,.878);
+      decal(trim,end-1.9,end-1.72,.062,.878);
       const p=(x,t,d=0,lift=0)=>{
         const [,front,back,y,h]=section(rows,x);
         return [s*x,y-d*h+lift,lerp(front,back,t)];
@@ -164,7 +205,10 @@ function buildJet(style,playable) {
           for(let j=0;j<profile.length-1;j++) {
             const c=profile[j],d=profile[j+1];
             const m=profile===lower?dark:j===0?black:j===1?metal:j===3?panel:roof;
-            quad(m,p(a,...c),p(b,...c),p(b,...d),p(a,...d),profile===upper?up:down);
+            if(profile===upper&&j===2)
+              painted(a,b,c[0],d[0],m,stripes,(ink,l,r,f,g)=>
+                quad(ink,p(l,f),p(r,f),p(r,g),p(l,g),up));
+            else quad(m,p(a,...c),p(b,...c),p(b,...d),p(a,...d),profile===upper?up:down);
           }
         }
         quad(black,p(a,1,.34),p(b,1,.34),p(b,1,.38),p(a,1,.38),aft);
@@ -175,27 +219,7 @@ function buildJet(style,playable) {
         const cap=(profile,f)=>p(end,f,section(profile,f)[1]);
         quad(black,cap(upper,t),cap(upper,u),cap(lower,u),cap(lower,t),out);
       }
-      // Paint follows the leading edge and the sweep of each flap.
-      function decal(m,x0,x1,t0,t1,v=.009) {
-        const start=x0<8 && x1>8?8:x1;
-        const corner=(x,t)=>p(x,t,0,v);
-        quad(m,corner(x0,t0),corner(start,t0),corner(start,t1),corner(x0,t1),up);
-        if(start!==x1) decal(m,start,x1,t0,t1,v);
-      }
-      decal(black,1,end,.742,.754);
-      decal(light,1,end,.754,.877);
-      decal(black,1,end,.143,.152);
-      decal(stripe,end-1.6,end,.062,.878,.017);
-      decal(trim,end-1.9,end-1.72,.062,.878,.017);
-      if(!isMain) continue;
-      for(const x of [2.4,4.6,7.7,10.25,12.1]) {
-        decal(panel,x,x+.024,.154,.74);
-        decal(black,x,x+.054,.70,.88,.015);
-        for(let j=0;j<6;j++) decal(trim,x-.1,x-.055,.2+j*.09,.207+j*.09);
-      }
-      decal(stripe,2.4,7.7,.157,.207);
-      decal(stripe,2.4,7.7,.672,.727);
-      if(playable) continue;
+      if(!isMain||playable) continue;
       // Paired flying chevrons. The inside and outside marks share an apex.
       for(const t of [.20,.39]) {
         for(const dir of [-1,1]) {

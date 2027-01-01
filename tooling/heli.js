@@ -88,8 +88,9 @@ function rotor(r,bladeCount){
  return finish();
 }
 function cargoDeck(){
- const {box,strut,finish}=kit();
- box(rust,0,-1.03,0,6.3,1.95,7.34);
+ const {box,add,strut,finish}=kit();
+ // Stop the sidewall just inside the cap, not 45mm up its side.
+ box(rust,0,-1.052,0,6.3,1.906,7.34);
  for(let s of [-1,1]){
     for(let i=-3;i<=3;i+=.38)box(orange,i,-1,s*3.68,.22,1.75,.075);
     for(let i=-3.48;i<=3.48;i+=.4)box(orange,s*3.15,-1,i,.075,1.75,.22);
@@ -104,7 +105,22 @@ function cargoDeck(){
  }
  box(white,0,-.05,0,6.34,.1,7.35);
  for(let i=-3;i<=3;i+=.6)box(steel,0,.007,i,4.92,.013,.028);
- for(let z of [-.88,.5])for(let s of [-1,1])box(black,s*.78,.042,z,1.98,.034,.46).rotation.y=-s*.51;
+ // One mitred chevron per mark. The two arms used to overlap at the tip.
+ const c=Math.cos(.51),s=Math.sin(.51);
+ const tip=d=>-.78*s/c+d/c;
+ const x=d=>.78+.99*c-d*s, z=d=>.99*s+d*c;
+ const shape=new T.Shape();
+ shape.moveTo(0,tip(-.23));
+ shape.lineTo(x(-.23),z(-.23));
+ shape.lineTo(x(.23),z(.23));
+ shape.lineTo(0,tip(.23));
+ shape.lineTo(-x(.23),z(.23));
+ shape.lineTo(-x(-.23),z(-.23));
+ shape.closePath();
+ for(const start of [-.88,.5]) {
+   const g=new T.ExtrudeGeometry(shape,{depth:.034,bevelEnabled:false});
+   add(g,black,0,.059,start).rotation.x=Math.PI/2;
+ }
  return finish();
 }
 let cached;

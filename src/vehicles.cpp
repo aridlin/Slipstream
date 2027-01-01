@@ -1,5 +1,6 @@
 #include "vehicles.hpp"
 #include "render.hpp"
+#include "deckpaint.hpp"
 
 namespace {
 constexpr float tau = 6.28318530718f;
@@ -25,19 +26,8 @@ struct Builder {
         dst.upload(v.data(), int(v.size()));
         v.clear();
     }
-    // Stamped graphics on horizontal surfaces. Height offsets are real layers of paint.
-    void panel(vec2 a, vec2 b, vec2 c, vec2 d, float y, vec3 paint) {
-        quad({a.x, y, a.y}, {b.x, y, b.y}, {c.x, y, c.y}, {d.x, y, d.y}, paint);
-    }
-    void stripe(float x, float z, float w, float h, float y, vec3 paint) {
-        panel({x, z}, {x + w, z}, {x + w, z + h}, {x, z + h}, y, paint);
-    }
-    void chevron(float z, float w, float d, float depth, float y, vec3 paint) {
-        for (float s : {-1.f, 1.f})
-            panel({0, z}, {s * w, z + d}, {s * w, z + d + depth}, {0, z + depth}, y, paint);
-    }
     // Clipped corners and a bevel keep the drone silhouette mechanically legible.
-    void casing(vec3 p, float w, float d, float h, float r, vec3 paint, vec3 sides) {
+    void casing(vec3 p, float w, float d, float h, float r, vec3 paint, vec3 sides, bool top = true) {
         w /= 2;
         d /= 2;
         vec3 rim[] = {{-w + r, 0, -d}, {w - r, 0, -d}, {w, 0, -d + r}, {w, 0, d - r},
@@ -46,7 +36,8 @@ struct Builder {
         for (int i = 0; i < 8; i++) {
             int j = (i + 1) % 8;
             auto a = p + rim[i], b = p + rim[j], c = floor + rim[j] * .96f, e = floor + rim[i] * .96f;
-            tri(p, a, b, paint);
+            if (top)
+                tri(p, a, b, paint);
             quad(a, b, c, e, i % 2 ? iron : sides);
             tri(floor, e, c, carbon);
         }
@@ -94,7 +85,8 @@ void flyingWing(Builder &b, Mesh *elevons) {
                 shell, j == 1 ? vec3(.12f, 3, .11f) : j == 2 ? iron : carbon, ink, iron, carbon, iron, ink};
             for (int i = 0; i < 7; i++) {
                 int next = (i + 1) % 7;
-                b.quad(a[i], c[i], c[next], a[next], paint[i]);
+                if (i != 1) // The top face is tiled below.
+                    b.quad(a[i], c[i], c[next], a[next], paint[i]);
             }
             if (flap) {
                 for (int i = 1; i < 6; i++)
@@ -104,26 +96,29 @@ void flyingWing(Builder &b, Mesh *elevons) {
                 };
                 auto base = vec3(0, -.175f, 0);
                 auto v0 = vane(left, 0), v1 = vane(right, 0), v2 = vane(right, 1), v3 = vane(left, 1);
-                control.quad(v0, v1, v2, v3, safety);
+
                 control.quad(v0 + base, v1 + base, v2 + base, v3 + base, iron);
                 control.quad(v0, v0 + base, v3 + base, v3, carbon);
                 control.quad(v1, v1 + base, v2 + base, v2, carbon);
                 control.quad(v2, v2 + base, v3 + base, v3, ink);
                 control.quad(v0, v0 + base, v1 + base, v1, iron);
-                for (float u : {.04f, .47f, .84f, .89f}) {
-                    auto l = glm::mix(v0, v1, u), r = glm::mix(v0, v1, u + .028f), up = vec3(0, .009f, 0);
-                    control.quad(l + up, r + up, glm::mix(v3, v2, u + .028f) + up, glm::mix(v3, v2, u) + up,
-                                 u > .8f ? ivory : ink);
-                }
+                DeckPaint stripes;
+                stripes.stripe(0, 0, 1, 1, safety);
+                for (float u : {.04f, .47f, .84f, .89f})
+                    stripes.stripe(u, 0, .028f, 1, u > .8f ? ivory : ink);
+                stripes.bake(control, [&](float u, float v) {
+                    return glm::mix(glm::mix(v0, v1, u), glm::mix(v3, v2, u), v);
+                });
             }
-            auto at = [&](float t, float f, float offset) {
-                auto q = sample(std::lerp(left.x, right.x, t));
-                return vec3(q.x * s, q.y + offset,
-                            std::lerp(q.leading + .21f, q.trailing - (flap ? 1.32f : .19f), f));
+            DeckPaint skin;
+            auto patch = [&](float t, float t2, float f, float f2, vec3 col) {
+                auto p = [&](float u, float v) {
+                    return vec2(std::lerp(left.x, right.x, u),
+                                std::lerp(std::lerp(a[1].z, c[1].z, u), std::lerp(a[2].z, c[2].z, u), v));
+                };
+                skin.panel({p(t, f), p(t2, f), p(t2, f2), p(t, f2)}, col);
             };
-            auto patch = [&](float t, float t2, float f, float f2, vec3 col, float height = .013f) {
-                b.quad(at(t, f, height), at(t2, f, height), at(t2, f2, height), at(t, f2, height), col);
-            };
+            patch(0, 1, 0, 1, paint[1]);
             patch(0, 1, 0, .063f, blaze);
             patch(0, 1, .086f, .10f, ivory);
             if (j > 1) {
@@ -136,10 +131,32 @@ void flyingWing(Builder &b, Mesh *elevons) {
                     patch(.685f, .889f, .21f + i * .042f, .23f + i * .042f, ink);
             }
             if (flap) {
-                patch(.49f, .95f, .11f, .99f, blaze, .025f);
-                patch(.67f, .72f, .11f, 1.f, ivory, .034f);
-                patch(.735f, .82f, .11f, 1.f, ink, .034f);
+                patch(.49f, .95f, .11f, .99f, blaze);
+                patch(.67f, .72f, .11f, 1.f, ivory);
+                patch(.735f, .82f, .11f, 1.f, ink);
             }
+            if (j == 1) {
+                // Inner walkway, including the half-chevron up to the centre seam.
+                skin.stripe(1.2f, -7, .04f, 15, ivory);
+                for (float z : {-5.3f, 1.98f, 6.32f, 9.47f})
+                    skin.stripe(0, z, 1.83f, .055f, ink);
+                for (int i = 0; i < 11; i++)
+                    skin.stripe(1.37f, -4.5f + .51f * i, .34f, .09f, ink);
+                for (int i = 0; i < 9; ++i)
+                    skin.stripe(.89f, -6.f + i * 1.65f, .14f, .21f, track);
+                skin.stripe(1.89f, -10, .13f, 20, blaze);
+                skin.stripe(2.08f, -10, .04f, 20, ivory);
+                auto chevron = [&](float z, float w, float d, float depth, vec3 tone) {
+                    skin.panel({{0, z}, {w, z + d}, {w, z + d + depth}, {0, z + depth}}, tone);
+                };
+                chevron(7.72f, 2.24f, .93f, .59f, blaze);
+                chevron(8.74f, 2.24f, .93f, .36f, ivory);
+                for (float z : {-9.76f, -8.51f, -7.26f})
+                    chevron(z, 1.16f, .63f, .44f, ivory);
+            }
+            skin.bake(b, [&](float x, float z) {
+                return vec3(s * x, std::lerp(left.y, right.y, (x - left.x) / (right.x - left.x)), z);
+            });
         }
         control.save(elevons[k]);
         // Dual convergent exhausts with an annular lip and nested flame holder.
@@ -166,25 +183,8 @@ void flyingWing(Builder &b, Mesh *elevons) {
         engine(9.20f, .966f, 9.21f, .865f, ink);
         engine(9.21f, .865f, 8.48f, .78f, rust);
         engine(8.51f, .79f, 8.55f, .81f, blaze, true);
-        // Longitudinal shoulder strakes, cooling louvers and outboard beacons.
-        for (int i = 0; i < 11; i++) {
-            float z = -4.5f + .51f * i;
-            b.stripe(1.37f * s, z, .34f * s, .09f, .016f, ink);
-        }
-        b.stripe(1.89f * s, -10.f, .13f * s, 20.f, .018f, blaze);
-        b.stripe(2.08f * s, -10.f, .04f * s, 20.f, .018f, ivory);
-        b.stripe(1.2f * s, -7.f, .04f * s, 15.f, .012f, ivory);
-        for (int j = 0; j < 9; ++j)
-            b.stripe(.89f * s, -6.f + j * 1.65f, .14f * s, .21f, .017f, track);
-        for (float z : {-5.3f, 1.98f, 6.32f, 9.47f})
-            b.stripe(.0f, z, s * 1.83f, .055f, .014f, ink);
         b.tube({13.98f * s, -.93f, 4.14f}, {13.98f * s, -.93f, 8.18f}, .046f, .108f, ivory, 8);
     }
-    // Broad rear identification bands are visible while closing from behind.
-    b.chevron(7.72f, 2.24f, .93f, .59f, .026f, blaze);
-    b.chevron(8.74f, 2.24f, .93f, .36f, .026f, ivory);
-    for (float z : {-9.76f, -8.51f, -7.26f})
-        b.chevron(z, 1.16f, .63f, .44f, .024f, ivory);
 }
 
 void freight(Builder &b) {
@@ -192,23 +192,26 @@ void freight(Builder &b) {
     b.casing({0, -1.92f, 0}, 5.48f, 6.94f, .59f, .61f, iron, carbon);
     b.casing({0, -.55f, 0}, 6.02f, 7.27f, 1.51f, .41f, carbon, safety);
     b.casing({0, -.41f, 0}, 6.60f, 7.80f, .24f, .34f, ink, iron);
-    b.casing({0, 0, 0}, 6.60f, 7.80f, .42f, .34f, ivory, blaze);
-    // Shock rails and deck warning stripes with a layered X in the middle.
-    b.stripe(-2.51f, -3.62f, 5.02f, 7.24f, .009f, ink);
-    b.stripe(-2.28f, -3.44f, 4.56f, 6.88f, .016f, track);
+    b.casing({0, 0, 0}, 6.60f, 7.80f, .42f, .34f, ivory, blaze, false);
+    DeckPaint top;
+    top.deck(3.30f, 3.90f, .34f, ivory);
+    top.stripe(-2.51f, -3.62f, 5.02f, 7.24f, ink);
+    top.stripe(-2.28f, -3.44f, 4.56f, 6.88f, track);
     for (float s : {-1.f, 1.f}) {
-        b.stripe(2.64f * s, -3.41f, .47f * s, 6.82f, .01f, blaze);
+        top.stripe(2.64f * s, -3.41f, .47f * s, 6.82f, blaze);
         for (int i = 0; i < 11; ++i) {
             float z = -3.13f + i * .593f;
-            b.panel({2.64f * s, z}, {3.11f * s, z - .23f}, {3.11f * s, z + .06f}, {2.64f * s, z + .29f},
-                    .018f, ink);
+            top.panel({{2.64f * s, z}, {3.11f * s, z - .23f}, {3.11f * s, z + .06f}, {2.64f * s, z + .29f}},
+                      ink);
         }
-        b.panel({-2.27f * s, -2.36f}, {-1.11f * s, -2.36f}, {2.27f * s, 2.36f}, {1.11f * s, 2.36f}, .028f,
-                ink);
-        b.panel({-2.15f * s, -2.21f}, {-1.36f * s, -2.21f}, {2.15f * s, 2.21f}, {1.36f * s, 2.21f}, .037f,
-                ivory);
-        b.stripe(-2.04f, 2.58f * s, 4.08f, .48f * s, .023f, blaze);
-        b.stripe(-1.36f, 2.71f * s, 2.72f, .19f * s, .035f, ivory);
+        top.stripe(-2.04f, 2.58f * s, 4.08f, .48f * s, blaze);
+        top.stripe(-1.36f, 2.71f * s, 2.72f, .19f * s, ivory);
+        top.panel({{-2.27f * s, -2.36f}, {-1.11f * s, -2.36f}, {2.27f * s, 2.36f}, {1.11f * s, 2.36f}}, ink);
+    }
+    for (float s : {-1.f, 1.f})
+        top.panel({{-2.15f * s, -2.21f}, {-1.36f * s, -2.21f}, {2.15f * s, 2.21f}, {1.36f * s, 2.21f}}, ivory);
+    top.bake(b, [](float x, float z) { return vec3(x, 0, z); });
+    for (float s : {-1.f, 1.f}) {
         float z = s * 3.65f;
         b.quad({-1.92f, -.69f, z}, {1.92f, -.69f, z}, {1.92f, -1.85f, z}, {-1.92f, -1.85f, z}, ink);
         for (float t : {-1.f, 1.f}) {
