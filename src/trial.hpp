@@ -1,6 +1,6 @@
 #pragma once
 #include "flight.hpp"
-#include <bit>
+#include <cstring>
 #include <string>
 #include <string_view>
 
@@ -50,10 +50,17 @@ struct TrialInput {
         for (bool b:{i.jump,i.hold,i.dash,i.dive,i.fire,i.pulse,i.board,i.grab,i.rocket,
                      i.altFire,i.leftPress,i.rightPress,i.ignite,g.slowed})
             buttons|=uint32_t(b)<<n++;
-        word={std::bit_cast<uint32_t>(i.x),std::bit_cast<uint32_t>(i.f),std::bit_cast<uint32_t>(g.yaw),
-              std::bit_cast<uint32_t>(g.pitch),std::bit_cast<uint32_t>(g.yb),buttons|(uint32_t(g.run.handsOut)<<14)};
+        // Preserve the exact float bits in cards, including on the GCC 9 Linux SDK.
+        static_assert(sizeof(float)==sizeof(uint32_t));
+        const float axes[]={i.x,i.f,g.yaw,g.pitch,g.yb};
+        std::memcpy(word.data(),axes,sizeof(axes));
+        word[5]=buttons|(uint32_t(g.run.handsOut)<<14);
     }
-    float value(int i) const { return std::bit_cast<float>(word[i]); }
+    float value(int i) const {
+        float v;
+        std::memcpy(&v,&word[i],sizeof(v));
+        return v;
+    }
     bool valid() const {
         return abs(value(0))<=1 && abs(value(1))<=1 && abs(value(2))<10000 &&
                abs(value(3))<=1.58f && value(4)>=0 && value(4)<=1.0001f && word[5]<=65535;
