@@ -63,9 +63,10 @@ struct Client {
         for (auto &s : g.sections) {
             if (!s.landable() || s.owner != g.eventOwner())
                 continue;
+            float x = g.hasAirBattle() ? 5.22f : 1.13f;
             g.floor = -1;
-            g.p = s.pose.world({1.13f, -.04f, -.78f});
-            g.contacts(s.old.world({1.13f, .06f, -.78f}));
+            g.p = s.pose.world({x, -.04f, -.78f});
+            g.contacts(s.old.world({x, .06f, -.78f}));
             assert(g.section >= 0);
             return;
         }
@@ -85,7 +86,17 @@ static void registered(const Client &viewer) {
     auto &g = viewer.m.peer.model;
     assert(g.section >= 0 && g.floor == viewer.g.eventOwner());
     auto &s = g.sections[g.section];
-    assert(s.landable() && glm::distance(s.pose.local(g.p), vec3(1.13f, 0, -.78f)) < .003f);
+    float x = g.hasAirBattle() ? 5.22f : 1.13f;
+    if (g.hasAirBattle())
+        assert(g.sorties == viewer.g.sorties && airbattle::ferry(s));
+    assert(s.landable() && glm::distance(s.pose.local(g.p), vec3(x, 0, -.78f)) < .003f);
+}
+
+static bool sameClocks(const Game &a, const Game &b) {
+    for (int i = 0; i < int(a.sorties.size()); ++i)
+        if (airbattle::ticks(a.sorties[i]) != airbattle::ticks(b.sorties[i]))
+            return false;
+    return a.eventTicks == b.eventTicks;
 }
 
 static void crossing(Client &lead, Client &other, bool spectate) {
@@ -100,6 +111,9 @@ static void crossing(Client &lead, Client &other, bool spectate) {
     assert(!history.count);
     int row = a.eventOwner() - 1;
     auto &deck = a.fleet[row];
+    a.started = true;
+    if (a.hasAirBattle())
+        a.run.salvage(5);
     a.floor = a.last = row;
     a.p = deck.pose.world({0, roof(deck.hull(), 0, 0), 0});
     if (spectate)
@@ -120,7 +134,7 @@ static void crossing(Client &lead, Client &other, bool spectate) {
     lead.poll();
     other.poll();
     registered(other);
-    assert(a.eventTicks == b.eventTicks);
+    assert(sameClocks(a, b));
     if (!spectate) {
         other.board();
         other.poll();
@@ -142,7 +156,24 @@ static void crossing(Client &lead, Client &other, bool spectate) {
     assert(receipt.spent[lead.v.seat] == 5);
     a.run.scrap -= 5;
     other.poll();
-    assert(!b.dead && b.floor >= 0 && b.section < 0 && b.eventTicks == a.eventTicks);
+    assert(!b.dead && b.floor >= 0 && b.section < 0 && sameClocks(a, b));
+    if (a.hasAirBattle()) {
+        for (int pass = 2; pass < int(a.sorties.size()); ++pass) {
+            a.section = -1;
+            a.floor = a.last = airbattle::station(a, pass);
+            auto &d = a.fleet[a.floor];
+            a.p = d.pose.world({0, roof(d.hull(), 0, 0), 0});
+            a.velocity = a.carry = {};
+            for (int n = 0; n < 75; ++n) {
+                a.tick({});
+                b.tick({});
+            }
+            lead.poll();
+            other.poll();
+            assert(a.sorties[pass] > 0 && sameClocks(a, b) && other.m.peer.model.sorties == b.sorties);
+            assert(a.fleet[5].wreck < 0 && b.fleet[5].wreck < 0);
+        }
+    }
     for (int n = 0; n < 180; ++n)
         b.tick({});
     assert(!b.dead && b.floor >= 0);
@@ -154,7 +185,7 @@ static void crossing(Client &lead, Client &other, bool spectate) {
 // reports an older clock or repeats a pose after reconnecting.
 static void delayed() {
     int passed = 0;
-    for (int stage : {5, 10}) {
+    for (int stage : {5, 10, 25}) {
         for (int delay : {0, 17, 64, 144, 288}) {
             for (int offset : {-24, 0, 24}) {
                 Client a, b;
@@ -175,6 +206,7 @@ static void delayed() {
                 hear(a, flightroom::pose(b.g));
                 hear(b, flightroom::pose(a.g));
                 auto arrive = [](Game &g) {
+                    g.started = true;
                     int id = g.eventOwner() - 1;
                     auto &d = g.fleet[id];
                     g.floor = g.last = id;
@@ -224,7 +256,7 @@ int main(int argc, char **argv) {
     host.join();
     guest.join(host.v.code);
     assert(host.m.seed == guest.m.seed);
-    for (int stage = 1; stage <= 10; ++stage) {
+    for (int stage = 1; stage <= 25; ++stage) {
         auto wait = host.poll();
         if (wait.phase == 'B')
             std::this_thread::sleep_for(std::chrono::milliseconds(wait.ms + 25));
@@ -234,9 +266,11 @@ int main(int argc, char **argv) {
             crossing(host, guest, false);
         if (stage == 10)
             crossing(guest, host, true);
-        if (stage == 10)
+        if (stage == 25) {
+            crossing(host, guest, false);
             break;
-        // Only exercise the two target flights. Advance this private fixture
+        }
+        // Only exercise the three target flights. Advance this private fixture
         // through the relay's regular finish, ready and countdown states.
         assert(host.poll('F').phase == 'I');
         assert(guest.poll('A').phase == 'I');

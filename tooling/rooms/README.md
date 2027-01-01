@@ -39,6 +39,8 @@ A resting slide value of −1 advertises support for crew actions. Older clients
 
 On flights 5 and 10 a resting slide of −2 advertises moving supports as well as crew actions. Only after receiving that advertisement may a client append `:ticks:part:x:z` to the eight crew fields. Ticks is the local encounter age at 144 Hz capped at 2160. Part is the unique lifetime of the courier or cargo pallet in milliseconds, or zero when off the moving deck. X and Z locate the boots in millimetres on its top. Receivers join a previously unseen event at that age. Once a local pilot has armed the event, subsequent updates cannot move a deck under their feet. Downed spectators keep following it during their pause. The relay treats the pose as opaque.
 
+On flight 25 a resting slide of −3 advertises all five air battle clocks. The suffix becomes `:pass0:pass1:pass2:pass3:pass4:part:x:z`. Each clock runs from 0 to 836 ticks at the same rate. The second pass sheds a wing with part 3480 and a lateral half-width of 5800 mm. The intact sling at that station keeps its own motion. A peer that advertises only the original crew actions receives no suffix.
+
 ## Distance records
 
 ```text
@@ -54,4 +56,4 @@ Send zero metres and milliseconds to read a record. A positive report can raise 
 
 Run `python3 -B tooling/rooms/test_rooms.py` from the repository root with `TMPDIR` set to a writable test directory. It starts two PHP workers on loopback with temporary, synthetic room state. The suite advances the local fixture clock for repeated rounds, and checks a real three-second countdown separately.
 
-Run `python3 -B tooling/rooms/check_sections.py` for two headless loopback clients, delayed updates, moving landings, spectator mode and five-scrap revives on flights 5 and 10. Only these two encounters are exercised. The private fixture advances through the other rounds using finish and ready messages.
+Run `python3 -B tooling/rooms/check_sections.py` for two headless loopback clients, delayed updates, moving landings, spectator mode and five-scrap revives on flights 5, 10 and 25. Only these three encounters are exercised. The private fixture advances through the other rounds using finish and ready messages.

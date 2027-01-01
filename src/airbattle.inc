@@ -18,10 +18,65 @@ inline void trim(Section &s, vec3 base, float sign) {
     s.pose.yaw = sign * .052f * sinf(2.f * t);
     s.pose.rot = mat3(Y(s.pose.yaw) * X(s.pose.pitch) * Z(s.pose.roll));
 }
+inline void launch(Section &s, vec3 base, float sign) {
+    s = {};
+    s.kind = Section::Wing;
+    s.owner = 5;
+    s.side = int(-sign);
+    s.half = {5.8f, .22f, 3.55f};
+    s.stall = wingLife;
+    s.spin = {.06f, .08f * sign, .09f * sign};
+    trim(s, base, sign);
+    s.old = s.pose;
+}
+
+// Each merge starts once. A late S1 sample can start a missing pass or
+// advance a paused spectator, never retime a live pilot's landing.
+void observe(Game &g, const Clocks &clocks) {
+    if (!g.linked || g.racing || g.won || !enabled(g))
+        return;
+    for (int pass = 0; pass < int(clocks.size()); ++pass) {
+        const int to = clocks[pass];
+        auto &age = g.sorties[pass];
+        if (to <= ticks(age) || to > finalTick || (age && !g.dead))
+            continue;
+        age = to * timestep;
+        if (pass != intercept || age < hit(pass))
+            continue;
+        // The wing belongs to this intercept, not to the underlying intact
+        // sling. Preserve every unrelated hull, timer and pool occupant.
+        Section *slot = nullptr;
+        for (auto &s : g.sections) {
+            if (ferry(s)) {
+                slot = &s;
+                break;
+            }
+            if (!slot && !s.live())
+                slot = &s;
+        }
+        if (!slot)
+            continue;
+        if (to == finalTick) {
+            if (ferry(*slot))
+                *slot = {};
+            continue;
+        }
+        int elapsed = to - int(ceilf(hit(pass) / timestep));
+        float sign = side(g, pass);
+        vec3 base = anchor(g, pass);
+        launch(*slot, base - wind * (elapsed * timestep), sign);
+        for (int n = elapsed - 1; n >= 0; --n) {
+            slot->advance();
+            if (slot->landable())
+                trim(*slot, base - wind * (n * timestep), sign);
+        }
+    }
+}
+
 inline void advance(Game &g) {
     if (!enabled(g))
         return;
-    float leader = g.linked && !g.racing && g.peerLive ? min(g.peerPos.z, g.p.z) : g.p.z;
+    float leader = g.linked && !g.team.sections && !g.racing && g.peerLive ? min(g.peerPos.z, g.p.z) : g.p.z;
     for (int pass = 0; pass < int(g.sorties.size()); ++pass) {
         auto &age = g.sorties[pass];
         if (age >= duration)
@@ -40,15 +95,7 @@ inline void advance(Game &g) {
             for (auto &s : g.sections) {
                 if (s.live())
                     continue;
-                s = {};
-                s.kind = Section::Wing;
-                s.owner = 5;
-                s.side = int(-sign);
-                s.half = {5.8f, .22f, 3.55f};
-                s.stall = wingLife;
-                s.spin = {.06f, .08f * sign, .09f * sign};
-                trim(s, base, sign);
-                s.old = s.pose;
+                launch(s, base, sign);
                 break;
             }
         } else {

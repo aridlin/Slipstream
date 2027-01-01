@@ -449,12 +449,15 @@ struct Game {
     // differ when another aircraft has already broken up on one client.
     static constexpr int eventLimit = 15 * 144;
     int eventTicks = 0;
+    bool hasAirBattle() const {
+        return run.stage == 25 && !convoy.active && !rules.peaceful && rules.enemiesPct > 0 && fleet.size() >= 16;
+    }
     int eventOwner() const {
         if (convoy.active || fleet.size() < 7)
             return -1;
         if (run.stage == 5 && fleet[3].climb)
             return 3;
-        return run.stage == 10 && fleet[5].breakaway ? 5 : -1;
+        return (run.stage == 10 && fleet[5].breakaway) || hasAirBattle() ? 5 : -1;
     }
     void catchUpEvent(int ticks);
     struct Reel {

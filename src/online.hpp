@@ -1,5 +1,5 @@
 #pragma once
-#include "flight.hpp"
+#include "airbattle.hpp"
 #include "room_view.hpp"
 #include <sstream>
 #include <string>
@@ -14,7 +14,8 @@ inline std::string pose(const Game &g) {
     // A resting slide advertises the supported co-op extension. Older
     // releases clamp negative values to zero. A -1 peer still gets exactly
     // the eight original crew fields, never the moving-support suffix.
-    const int slide = g.linked && !g.slidePose ? (g.eventOwner() >= 0 ? -2 : -1) : mm(g.slidePose);
+    const int support = g.hasAirBattle() ? -3 : g.eventOwner() >= 0 ? -2 : -1;
+    const int slide = g.linked && !g.slidePose ? support : mm(g.slidePose);
     wire << g.floor << ',' << g.last << ',' << mm(p.x) << ',' << mm(p.y) << ',' << mm(p.z) << ','
          << mm(std::remainder(g.yaw, 6.2831853f)) << ',' << mm(g.pitch) << ',' << mm(g.speed) << ','
          << mm(g.gait) << ',' << mm(g.wingPose) << ',' << slide
@@ -33,14 +34,21 @@ inline std::string pose(const Game &g) {
             if (a.sections && g.eventOwner() >= 0) {
                 int key = 0;
                 vec3 foot{};
-                if (g.eventTicks && g.section >= 0 && g.floor == g.eventOwner() && !g.dead) {
+                const bool battle = g.hasAirBattle();
+                if (battle) {
+                    for (float age : g.sorties)
+                        wire << ':' << airbattle::ticks(age);
+                } else
+                    wire << ':' << g.eventTicks;
+                if (g.section >= 0 && g.floor == g.eventOwner() && !g.dead &&
+                    (battle ? airbattle::ferry(g.sections[g.section]) : g.eventTicks > 0)) {
                     const auto &s = g.sections[g.section];
-                    // The three authored couriers (or pallets) have
-                    // distinct lifetimes independent of pool allocation.
+                    // Each authored support at a station has a distinct
+                    // lifetime, independent of pool allocation.
                     key = mm(s.stall);
                     foot = s.pose.local(g.p);
                 }
-                wire << ':' << g.eventTicks << ':' << key << ':' << mm(foot.x) << ':' << mm(foot.z);
+                wire << ':' << key << ':' << mm(foot.x) << ':' << mm(foot.z);
             }
         }
     } else wire << '-';
@@ -71,6 +79,8 @@ struct Wingman {
         vec3 command{};
         bool extended = false;
         int ticks = 0, key = 0, footX = 0, footZ = 0;
+        airbattle::Clocks clocks{};
+        const bool battle = local.hasAirBattle();
         if (local.linked) {
             if (auto pos = damage.find(':'); pos != std::string::npos) {
                 std::string packed = damage.substr(pos + 1);
@@ -86,10 +96,17 @@ struct Wingman {
                     x > 11000 || y < -3000 || y > 4000 || z < -4000 || z > 4000)
                     return false;
                 if (!extra.eof()) {
-                    if (!(extra >> ticks >> key >> footX >> footZ) || !extra.eof() ||
-                        local.eventOwner() < 0 || ticks < 0 || ticks > Game::eventLimit ||
+                    if (battle) {
+                        for (auto &age : clocks)
+                            if (!(extra >> age) || age < 0 || age > airbattle::finalTick)
+                                return false;
+                        ticks = clocks[airbattle::intercept];
+                    } else if (!(extra >> ticks) || ticks < 0 || ticks > Game::eventLimit)
+                        return false;
+                    int width = battle ? 5801 : 3301;
+                    if (!(extra >> key >> footX >> footZ) || !extra.eof() || local.eventOwner() < 0 ||
                         key < 0 || key > 9000 || (key && (!ticks || a[0] != local.eventOwner())) ||
-                        footX < -3301 || footX > 3301 || footZ < -3901 || footZ > 3901)
+                        footX < -width || footX > width || footZ < -3901 || footZ > 3901)
                         return false;
                 }
                 command = vec3(x, y, z) * .001f;
@@ -103,8 +120,10 @@ struct Wingman {
             }
         }
         if (local.linked) {
-            local.team.sections |= a[10] == -2 && local.eventOwner() >= 0;
-            if (ticks)
+            local.team.sections |= a[10] == (battle ? -3 : -2) && local.eventOwner() >= 0;
+            if (battle)
+                airbattle::observe(local, clocks);
+            else if (ticks)
                 local.catchUpEvent(ticks);
         }
         supportKey = key;
@@ -170,6 +189,7 @@ struct Wingman {
         // broke up. Carry the visible rider in the local moving frame. The
         // regular parent-relative pose remains the fallback for older peers.
         g.sections = local.sections;
+        g.sorties = local.sorties;
         g.section = -1;
         if (supportKey && g.floor == local.eventOwner()) {
             for (int i = 0; i < int(g.sections.size()); ++i) {

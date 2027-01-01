@@ -10,9 +10,13 @@ constexpr float duration = 5.8f;
 constexpr float fireLead = .26f;
 constexpr float wingLife = 3.48f;
 inline bool enabled(const Game &g) {
-    return g.run.stage == 25 && !g.convoy.active && !g.rules.peaceful && g.rules.enemiesPct > 0 &&
-           g.fleet.size() >= 16;
+    return g.hasAirBattle();
 }
+
+using Clocks = std::array<int, 5>;
+constexpr int finalTick = int(duration / timestep) + 1;
+inline int ticks(float age) { return clamp(int(std::round(age / timestep)), 0, finalTick); }
+void observe(Game &g, const Clocks &clocks);
 inline int station(const Game &g, int pass) {
     const int count = int(g.fleet.size());
     const int ids[]{0, 4, 8, (count + 6) / 2, count - 3};

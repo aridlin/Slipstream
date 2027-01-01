@@ -127,7 +127,7 @@ void Game::advanceSections() {
         if (!sling.stress && sling.wreck < 0 && distance < 44.f && distance > 12.f)
             stressCraft(5, fleet[6].base.x > sling.base.x ? 1 : -1, 1.42f);
     }
-    if (linked && (crossingStarted || (eventOwner() == 5 && fleet[5].stress > 0)))
+    if (linked && (crossingStarted || (run.stage == 10 && eventOwner() == 5 && fleet[5].stress > 0)))
         eventTicks = min(eventTicks + 1, eventLimit);
     for (auto &s : sections) {
         if (!s.live())
@@ -178,7 +178,7 @@ void Game::advanceSections() {
 // while their physics is paused, so reviving cannot restart a spent event.
 void Game::catchUpEvent(int ticks) {
     const int id = eventOwner();
-    if (!linked || id < 0 || ticks <= eventTicks || ticks > eventLimit || won ||
+    if (!linked || id < 0 || hasAirBattle() || ticks <= eventTicks || ticks > eventLimit || won ||
         (!dead && (eventTicks || section >= 0 || (id == 5 && (floor == id || mantle == id)))))
         return;
     if (id == 5 && fleet[id].wreck >= 0 && !eventTicks)

@@ -19,7 +19,7 @@ def main():
         port, process = server(www, root / "state")
         try:
             subprocess.run(
-                ["work/section_room", str(port)], check=True, timeout=90,
+                ["work/section_room", str(port)], check=True, timeout=140,
                 env=dict(os.environ, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1"),
             )
         finally:
