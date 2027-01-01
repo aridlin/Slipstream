@@ -1635,7 +1635,7 @@ struct App {
     }
     // The test pilot writes thirty tapes from an empty log. Re-enter each
     // transaction through the very same key handlers used by the window.
-    void campaignTest(bool runner, int route = 0) {
+    void campaignTest(bool runner, int route = 0, bool testCargo = false) {
         auto require = [](bool pass, const char *note) {
             if (!pass)
                 throw std::runtime_error(note);
@@ -1653,7 +1653,7 @@ struct App {
         }
         keydown(SDLK_RETURN);
         const bool fullReplay = SDL_getenv("SLIPSTREAM_RENDER_ALL") != nullptr;
-        bool seenPulse = false, seenShot = false, seenWave = false;
+        bool seenPulse = false, seenShot = false, seenWave = false, landedCargo = false;
         int ticks = 0;
         auto start = std::chrono::steady_clock::now();
         std::ifstream choices("work/stage-choices.txt");
@@ -1699,6 +1699,7 @@ struct App {
                     if (crossed(d.wreck,1.05f))
                         frame("work/split-4-approach.png");
                     if (game.section >= 0 && (game.flags & Touch)) {
+                        landedCargo = true;
                         frame("work/split-5-landing.png");
                         std::cout << "Cargo shortcut at " << game.time << " s, section " << game.section << "\n";
                     }
@@ -1710,6 +1711,8 @@ struct App {
                 require(!game.dead, "Campaign pilot died");
             }
             require(game.won && log.bestStage == s, "Failed to board");
+            if (testCargo && s == 10)
+                require(landedCargo, "Missed falling cargo");
             if (mode == Mode::Shop || mode == Mode::Supplies)
                 game.shopTime = .625f * s;
             frame("work/hold-" + std::to_string(s) + ".png");
@@ -1852,7 +1855,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         int originalW = 0, originalH = 0;
         if (host)
             SDL_GetWindowSize(host, &originalW, &originalH);
-        a.portraitCheck = record == "portrait";
+        a.portraitCheck = record == "portrait" || (portrait && !record.empty());
         a.init(seed, diff, !record.empty(), story, host);
         if (portrait)
             a.togglePortrait();
@@ -1916,7 +1919,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         else if (record == "checkpoint")
             a.verifyCheckpoint();
         else if (record == "cargo")
-            a.campaignTest(false, diff);
+            a.campaignTest(false, diff, true);
         else if (record == "campaign" || record == "runner")
             a.campaignTest(record == "runner");
         else if (!record.empty())

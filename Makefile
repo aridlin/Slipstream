@@ -70,6 +70,14 @@ test-rooms: outputs/Slipstream
 work/rooms: tests/rooms.cpp $(filter-out work/obj/main.o,$(OBJECTS))
 	@test -n "$(TEST_ROOM_URL)"
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) '-DSLIPSTREAM_ROOM_URL="$(TEST_ROOM_URL)"' $^ $(LDLIBS) -o $@
+.PHONY: test-cargo
+# Generate the regular medium convoy, then take the falling shortcut on Flight 10.
+# Run separately from 'test' as both use the same stage tape filenames.
+test-cargo: outputs/Slipstream work/campaign
+	work/campaign 1 1 work/stage
+	xz -dc tests/cargo-1.txt.xz > work/stage-10.txt
+	outputs/Slipstream --verify cargo --difficulty 1 --portrait
+
 .PHONY: test
 test: outputs/Slipstream work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey
 	work/fracture
