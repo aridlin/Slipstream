@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.5.0**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.5.1**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -199,7 +199,7 @@ Slipstream runs on its own. [Rookfall](https://github.com/aridlin/rookfall) also
 
 ### Windows x64 from Linux
 
-Use the UCRT version of MinGW-w64 with POSIX threads, GNU Make, CMake, Ninja, Python 3.12+, curl, GLM and FFmpeg with libopus. The cross-build fetches pinned source archives into `work/win64` and checks their digests. The packaging target also reads GLM and MinGW licence notices from the build host. From the repository root run
+Use the UCRT version of MinGW-w64 with POSIX threads, GNU Make, CMake, Ninja, Python 3.12+, curl, GLM and FFmpeg with libopus. The cross-build fetches pinned source archives into `work/win64` and checks their digests. The packaging target also reads GLM and MinGW licence notices from the build host. For a local toolchain set `WIN_TOOLCHAIN_ROOT` to the directory containing `share/licenses` and `x86_64-w64-mingw32/include` (default `/usr`). Set `GLM_DIR` and `GLM_LICENSE` to override the GLM header directory and licence file. From the repository root run
 
 ```sh
 mkdir -p work/tmp work/cache

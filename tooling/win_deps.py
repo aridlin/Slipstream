@@ -94,7 +94,7 @@ if __name__ == '__main__':
     for directory in (prefix/'include',src,build,win/'tmp',win/'cache'):
         directory.mkdir(parents=True,exist_ok=True)
     os.environ.update(TMPDIR=str(win/'tmp'),XDG_CACHE_HOME=str(win/'cache'),PKG_CONFIG_LIBDIR=str(prefix/'lib/pkgconfig'))
-    shutil.copytree('/usr/include/glm',prefix/'include/glm',dirs_exist_ok=True)
+    shutil.copytree(os.environ.get('GLM_DIR', '/usr/include/glm'),prefix/'include/glm',dirs_exist_ok=True)
     for name in archives:
         extract(name)
     jobs={'sdl':sdl_lib, 'audio':opus_libs, 'png':image_libs, 'media':media_libs}

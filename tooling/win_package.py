@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Package the stand-alone Windows game with its guide, credits and licence notices."""
 from pathlib import Path
+import os
 import re
 import sys
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -20,6 +21,8 @@ credits = (
     'assets/THREATS.txt', 'assets/TRANSPORT.txt', 'assets/RUNNER.txt',
     'assets/Barlow-LICENSE', 'assets/Plex-LICENSE', 'tooling/telemetry/README.md',
 )
+toolchain = Path(os.environ.get('WIN_TOOLCHAIN_ROOT', '/usr'))
+licenses = toolchain / 'share/licenses'
 notices = {
     'SDL2': folder('SDL2') / 'LICENSE.txt',
     'freetype': folder('freetype') / 'docs/FTL.TXT',
@@ -31,15 +34,15 @@ notices = {
     'ogg': folder('ogg') / 'COPYING',
     'opus': folder('opus') / 'COPYING',
     'opusfile': folder('opusfile') / 'COPYING',
-    'glm': Path('/usr/share/licenses/glm/copying.txt'),
-    'MinGW-runtime': Path('/usr/share/licenses/mingw-w64-crt/COPYING.MinGW-w64-runtime.txt'),
-    'MinGW-w64': Path('/usr/share/licenses/mingw-w64-crt/COPYING.MinGW-w64.txt'),
-    'GCC-runtime-exception': Path('/usr/share/licenses/libgcc/RUNTIME.LIBRARY.EXCEPTION'),
-    'GPL-3.0': Path('/usr/share/licenses/spdx/GPL-3.0-only.txt'),
+    'glm': Path(os.environ.get('GLM_LICENSE', licenses / 'glm/copying.txt')),
+    'MinGW-runtime': licenses / 'mingw-w64-crt/COPYING.MinGW-w64-runtime.txt',
+    'MinGW-w64': licenses / 'mingw-w64-crt/COPYING.MinGW-w64.txt',
+    'GCC-runtime-exception': licenses / 'libgcc/RUNTIME.LIBRARY.EXCEPTION',
+    'GPL-3.0': licenses / 'spdx/GPL-3.0-only.txt',
 }
 guide += ('\nPortions of this software are copyright © 2025 The FreeType Project '
           '(www.freetype.org). All rights reserved.\n')
-threads = (Path('/usr') / triplet.rstrip('-') / 'include/pthread.h').read_bytes()
+threads = (toolchain / triplet.rstrip('-') / 'include/pthread.h').read_bytes()
 ft_hash = (folder('freetype') / 'src/base/fthash.c').read_bytes()
 
 with ZipFile(temporary, 'w', ZIP_DEFLATED, compresslevel=9) as archive:
