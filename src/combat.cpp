@@ -456,6 +456,17 @@ void Game::missileTick(Input i) {
         const float spread = 1.f - ease((-pitch - .90f) / .46f);
         rocket.pos = eye + axes * vec3(-.205f * spread, -.15f * spread, -.69f);
         rocketHeading = sight();
+        // A thin fin or wing can fit entirely between the eye and the
+        // muzzle. Check that space before starting the first flight step.
+        float obstruction = 2.f;
+        for (const auto &d : fleet)
+            if (d.wreck < 0)
+                obstruction = min(obstruction, rocketContact(d, eye, rocket.pos, true));
+        if (obstruction <= 1.f) {
+            rocket.pos = glm::mix(eye, rocket.pos, obstruction);
+            detonate(airburstQueued, i);
+            return;
+        }
         // Keep deliberate off-target shots free for airbursts. Only guide
         // launches placed over an incoming enemy's silhouette.
         float best = 1e5f;

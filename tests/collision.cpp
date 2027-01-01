@@ -211,6 +211,19 @@ Game shot(int style, vec3 start, vec3 heading) {
 }
 
 void rocketContacts() {
+    // At arm's length the muzzle can already be through the fin before
+    // the first flight step. The blast belongs on the shooter's side.
+    for (float side : {-1.f, 1.f}) {
+        auto g = approach(0, {side * .43f, 0, 11.f});
+        g.yaw = side * 1.5707963f;
+        g.pitch = 0;
+        g.summon = timestep;
+        g.missileTick({});
+        assert(!g.rocket.active && g.blastFX > 0);
+        float x = side * g.fleet.front().pose.local(g.blastPoint).x;
+        assert(abs(x - .15f) < .002f);
+    }
+
     // Both the half-step and the endpoint miss the tip of the fin.
     // The round crosses its aft corner in the first half of the step.
     for (float side : {-1.f, 1.f}) {
