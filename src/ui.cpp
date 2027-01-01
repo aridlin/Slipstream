@@ -1041,12 +1041,15 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                         line(vec2(cx, 405) + d * a, vec2(cx, 405) + d * (a + 5), 3,
                              g.hitFX > 0 ? accent : white);
                     }
+            const bool portrait = r.h > r.w;
+            float badgeScale = 1;
             auto badge = [&](float x, float y, const std::string &str, unsigned col) {
-                float half = 11 + str.size() * 5.28f;
+                float half = (11 + str.size() * 5.28f) * badgeScale;
                 if (touch)
                     half = min(half, max(120.f, cx - 370.f * TouchPad::scale(width)));
-                box(x - half, y, half * 2, 35, col);
-                center(x, y + 24, str, min(17.f, (2 * half - 18) / (.61f * str.size())), reversed);
+                box(x - half, y, half * 2, 35 * badgeScale, col);
+                center(x, y + 24 * badgeScale, str,
+                       min(17 * badgeScale, (2 * half - 18) / (.61f * str.size())), reversed);
             };
             auto projection = [&](vec3 at) {
                 auto q = r.vp * glm::vec4(at, 1);
@@ -1058,13 +1061,30 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 for (auto &panel : g.sections) {
                     if (!airbattle::ferry(panel) || !panel.landable())
                         continue;
-                    auto p = projection(panel.pose.world({0, 1.28f, 0}));
-                    if (p.y < 115 - extra || p.y > 690 + extra || p.x < 30 || p.x > width - 30)
-                        continue;
+                    const vec3 target = panel.pose.world({0, 1.28f, 0});
+                    vec2 p = projection(target), tip(0, 1);
+                    const float scale = portrait ? 1.65f : 1.f;
+                    if (p.y < 115 - extra || p.y > 690 + extra || p.x < 30 * scale || p.x > width - 30 * scale) {
+                        if (!portrait || g.section >= 0)
+                            continue;
+                        // Use the camera ray before perspective division so turning past the wing also reverses
+                        // the edge cue. Keep it between the upper HUD and the thumb controls.
+                        const auto q = r.vp * glm::vec4(target, 1);
+                        vec2 ray(cx * q.x, -(405 + extra) * q.y);
+                        if (glm::dot(ray, ray) < .01f)
+                            continue;
+                        vec2 bounds(cx - 54, clamp(extra - 270.f, 105.f, 290.f));
+                        p = vec2(cx, 405) + ray / max(abs(ray.x) / bounds.x, abs(ray.y) / bounds.y);
+                        tip = glm::normalize(ray);
+                    }
+                    tip *= scale;
+                    const vec2 bar(tip.y, -tip.x);
                     for (float border : {6.f, 3.f})
-                        for (float k : {-1.f, 1.f})
-                            quad(p + vec2(0, border), p + vec2(k * 19, -10 + border),
-                                 p + vec2(k * 19, -10 - border), p - vec2(0, border), border > 3 ? black : white);
+                        for (float k : {-1.f, 1.f}) {
+                            const vec2 end = p + bar * (k * 19) - tip * 10.f;
+                            quad(p + tip * border, end + tip * border, end - tip * border,
+                                 p - tip * border, border > 3 ? black : white);
+                        }
                 }
             }
             bool grab = false, lock = false, snag = false;
@@ -1163,10 +1183,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 call = "RESCUE LINE";
             else if (airbattle::enabled(g) && g.section >= 0 && airbattle::ferry(g.sections[g.section]))
                 call = g.sections[g.section].age < 2.67f ? "RIDING THE WING" : jump + "   /   BACK TO THE CONVOY";
-            else if (airbattle::enabled(g) && g.floor == 4 && g.sorties[1] > .76f && g.sorties[1] < 2.98f)
-                call = airbattle::side(g, 1) < 0 ? "SHORTCUT   /   WING ON THE LEFT"
-                                                  : "SHORTCUT   /   WING ON THE RIGHT";
-            else if (g.pitch < -1.02f && g.floor >= 0 && (c.loaded || g.summon > 0))
+            else if (airbattle::enabled(g) && g.floor == 4 && g.sorties[1] > .76f && g.sorties[1] < 2.98f) {
+                if (portrait) {
+                    badgeScale = 1.8f;
+                    call = "WING SHORTCUT";
+                } else
+                    call = airbattle::side(g, 1) < 0 ? "SHORTCUT   /   WING ON THE LEFT"
+                                                      : "SHORTCUT   /   WING ON THE RIGHT";
+            } else if (g.pitch < -1.02f && g.floor >= 0 && (c.loaded || g.summon > 0))
                 call = g.summon > 0 && g.summon < .18f ? jump + " NOW    /    ROCKET JUMP"
                                                        : "ROCKET JUMP    /    " + key(Settings::Rocket) +
                                                              " THEN " + jump + " AT THE SNAP";
@@ -1234,9 +1258,45 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             if (!g.started) {
                 float w = min(748.f, touch ? max(width - 744.f * TouchPad::scale(width), 225.f) : width - 68);
                 float top = r.following ? 648.f : 591.f;
-                rect(cx - w / 2, top, w, 98, black);
+                // Tall phones have room above the flight path. Leave the touch targets
+                // where they are and wrap the briefing there instead of shrinking the type.
+                const bool tall = extra >= 315;
+                std::vector<std::pair<std::string, unsigned>> lines;
+                if (!tall)
+                    rect(cx - w / 2, top, w, 98, black);
                 auto brief = [&](float y, const std::string &line, unsigned color) {
-                    center(cx, top + y, line, min(16.f, (w - 30) / (.61f * line.size())), color);
+                    if (!tall) {
+                        center(cx, top + y, line, min(16.f, (w - 30) / (.61f * line.size())), color);
+                        return;
+                    }
+                    // Balance the two lines, preferring a separator over a word break.
+                    // Never split the name of a remapped key.
+                    const int len = int(line.size());
+                    int cut = 0, cost = len;
+                    bool keycap = false;
+                    if (len > 47) {
+                        for (int i = 0; i + 1 < len; ++i) {
+                            if (line[i] == '\x1e')
+                                keycap = true;
+                            if (line[i] == '\x1f')
+                                keycap = false;
+                            if (keycap || !i || (line[i] != ' ' && line.compare(i - 1, 3, " / ")))
+                                continue;
+                            const bool phrase = line[i] == '/' || line[i - 1] == '.' || line[i - 1] == '?' ||
+                                                line.compare(i, 4, " OR ") == 0;
+                            const int score = abs(2 * i - len) - (phrase ? 29 : 0);
+                            if (score < cost) {
+                                cost = score;
+                                cut = i;
+                            }
+                        }
+                    }
+                    const auto next = line.find_first_not_of(' ', cut + 1);
+                    if (cut && next != std::string::npos) {
+                        lines.emplace_back(line.substr(0, line.find_last_not_of(' ', cut - 1) + 1), color);
+                        lines.emplace_back(line.substr(next), color);
+                    } else
+                        lines.emplace_back(line, color);
                 };
                 if (c.peaceful) {
                     brief(28, cv.active ? (cv.day ? "DAILY   /   PEACEFUL" : "ENDLESS   /   PEACEFUL")
@@ -1297,6 +1357,20 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     else if (c.stage > 6 && c.leg() == 1)
                         lesson = "HOLD " + slow + " TO SLOW TIME   /   " + dash + " ECHO BURST COSTS 25% Yb";
                     brief(84, lesson, white);
+                }
+                if (tall) {
+                    const float size = min(32.f, (extra - 160) / 9.6f);
+                    const float step = size * 1.32f;
+                    float y = min(348.f, 228.f + (extra - 315.f) * .21f) - extra;
+                    float panel = 0;
+                    for (const auto &line : lines)
+                        panel = max(panel, line.first.size() * size * .61f + 48);
+                    panel = min(panel, width - 2 * edge);
+                    rect(cx - panel / 2, y, panel, size + step * lines.size(), black);
+                    for (const auto &[line, color] : lines) {
+                        y += step;
+                        center(cx, y, line, min(size, (panel - 48) / (.61f * line.size())), color);
+                    }
                 }
             }
         }
