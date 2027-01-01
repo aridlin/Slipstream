@@ -11,9 +11,13 @@ inline std::string pose(const Game &g) {
     auto p = g.floor < 0 ? g.p - wind * g.time : g.fleet[g.floor].pose.local(g.p);
     std::ostringstream wire;
     auto mm = [](float x) { return int(std::round(clamp(x, -50000.f, 50000.f) * 1000)); };
+    // A resting slide advertises the supported co-op extension. Older
+    // releases clamp negative values to zero. A -1 peer still gets exactly
+    // the eight original crew fields, never the moving-support suffix.
+    const int slide = g.linked && !g.slidePose ? (g.eventOwner() >= 0 ? -2 : -1) : mm(g.slidePose);
     wire << g.floor << ',' << g.last << ',' << mm(p.x) << ',' << mm(p.y) << ',' << mm(p.z) << ','
          << mm(std::remainder(g.yaw, 6.2831853f)) << ',' << mm(g.pitch) << ',' << mm(g.speed) << ','
-         << mm(g.gait) << ',' << mm(g.wingPose) << ',' << (g.linked && !g.slidePose ? -1 : mm(g.slidePose))
+         << mm(g.gait) << ',' << mm(g.wingPose) << ',' << slide
          << ',' << g.run.gun << ',' << g.run.second << ',' << g.run.handsOut << ',' << mm(g.elapsed) << ','
          << mm(g.shotFX) << ',';
     if (g.linked) {
@@ -26,6 +30,18 @@ inline std::string pose(const Game &g) {
             vec3 helm = pilot < 0 ? vec3(0) : g.fleet[pilot].helm;
             wire << ':' << a.sent << ':' << a.kind << ':' << a.item << ':' << a.received << ':' << pilot
                  << ':' << mm(helm.x) << ':' << mm(helm.y) << ':' << mm(helm.z);
+            if (a.sections && g.eventOwner() >= 0) {
+                int key = 0;
+                vec3 foot{};
+                if (g.eventTicks && g.section >= 0 && g.floor == g.eventOwner() && !g.dead) {
+                    const auto &s = g.sections[g.section];
+                    // The three authored couriers (or pallets) have
+                    // distinct lifetimes independent of pool allocation.
+                    key = mm(s.stall);
+                    foot = s.pose.local(g.p);
+                }
+                wire << ':' << g.eventTicks << ':' << key << ':' << mm(foot.x) << ':' << mm(foot.z);
+            }
         }
     } else wire << '-';
     return wire.str();
@@ -36,6 +52,8 @@ struct Wingman {
     bool seen = false;
     vec3 destination{}, current{};
     float yaw = 0;
+    int supportKey = 0;
+    vec3 supportFoot{};
     bool receive(const std::string &word, Game &local) {
         if (word == "-") { seen = false; return false; }
         std::istringstream wire(word);
@@ -52,6 +70,7 @@ struct Wingman {
         int sent = 0, kind = 0, item = 0, ack = 0, pilot = -1;
         vec3 command{};
         bool extended = false;
+        int ticks = 0, key = 0, footX = 0, footZ = 0;
         if (local.linked) {
             if (auto pos = damage.find(':'); pos != std::string::npos) {
                 std::string packed = damage.substr(pos + 1);
@@ -59,13 +78,20 @@ struct Wingman {
                 std::replace(packed.begin(), packed.end(), ':', ' ');
                 std::istringstream extra(packed);
                 int x, y, z;
-                if (!(extra >> sent >> kind >> item >> ack >> pilot >> x >> y >> z) || !extra.eof() ||
+                if (!(extra >> sent >> kind >> item >> ack >> pilot >> x >> y >> z) ||
                     sent < 0 || sent > 10000000 || ack < 0 || ack > local.team.sent || kind < 0 ||
                     kind > Game::Team::Gun || item < 0 || item > Flak ||
                     (kind == Game::Team::Gun && item <= Riveter) || pilot < -1 ||
                     (pilot >= 0 && (pilot != a[0] || !local.fleet[pilot].finned())) || x < -11000 ||
                     x > 11000 || y < -3000 || y > 4000 || z < -4000 || z > 4000)
                     return false;
+                if (!extra.eof()) {
+                    if (!(extra >> ticks >> key >> footX >> footZ) || !extra.eof() ||
+                        local.eventOwner() < 0 || ticks < 0 || ticks > Game::eventLimit ||
+                        key < 0 || key > 9000 || (key && (!ticks || a[0] != local.eventOwner())) ||
+                        footX < -3301 || footX > 3301 || footZ < -3901 || footZ > 3901)
+                        return false;
+                }
                 command = vec3(x, y, z) * .001f;
                 extended = true;
             }
@@ -76,6 +102,13 @@ struct Wingman {
                 local.allyHits[j] = max(int(local.allyHits[j]), n);
             }
         }
+        if (local.linked) {
+            local.team.sections |= a[10] == -2 && local.eventOwner() >= 0;
+            if (ticks)
+                local.catchUpEvent(ticks);
+        }
+        supportKey = key;
+        supportFoot = vec3(footX, 0, footZ) * .001f;
         auto &g = model;
         if (!seen) g = local;
         g.ride = g.mantle = -1;
@@ -98,7 +131,7 @@ struct Wingman {
         seen = true;
         if (local.linked) {
             auto &state = local.team;
-            state.capable |= extended || a[10] == -1;
+            state.capable |= extended || a[10] == -1 || state.sections;
             state.remote = pilot;
             state.command = command;
             state.ack = max(state.ack, ack);
@@ -133,6 +166,22 @@ struct Wingman {
         vec3 goal = g.floor < 0 ? destination : g.fleet[g.floor].pose.world(destination) - wind * local.time;
         float t = !seen || glm::distance(current, goal) > 10.f ? 1.f : 1 - expf(-dt * 16);
         current += (goal-current)*t;
+        // A spectating pilot may have stopped simulating before the cargo
+        // broke up. Carry the visible rider in the local moving frame. The
+        // regular parent-relative pose remains the fallback for older peers.
+        g.sections = local.sections;
+        g.section = -1;
+        if (supportKey && g.floor == local.eventOwner()) {
+            for (int i = 0; i < int(g.sections.size()); ++i) {
+                const auto &s = g.sections[i];
+                if (s.owner == g.floor && s.landable() && int(std::round(s.stall * 1000)) == supportKey &&
+                    s.contains(supportFoot, .002f)) {
+                    g.section = i;
+                    current = s.pose.world(supportFoot) - wind * local.time;
+                    break;
+                }
+            }
+        }
         g.p = current + wind * local.time;
         g.yaw += std::remainder(yaw - g.yaw, 6.2831853f)*t;
         g.airborne = g.floor < 0 ? 1.f : 0.f;

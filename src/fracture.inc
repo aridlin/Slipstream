@@ -122,11 +122,13 @@ void Game::advanceSections() {
     // at spawn. In co-op the first arrival triggers the shared crossing.
     if (!convoy.active && run.stage == 10 && fleet.size() > 6 && fleet[5].breakaway) {
         const auto &sling = fleet[5];
-        const float leader = linked && peerLive ? min(peerPos.z, p.z) : p.z;
+        const float leader = linked && !team.sections && peerLive ? min(peerPos.z, p.z) : p.z;
         const float distance = leader - sling.pose.p.z;
         if (!sling.stress && sling.wreck < 0 && distance < 44.f && distance > 12.f)
             stressCraft(5, fleet[6].base.x > sling.base.x ? 1 : -1, 1.42f);
     }
+    if (linked && (crossingStarted || (eventOwner() == 5 && fleet[5].stress > 0)))
+        eventTicks = min(eventTicks + 1, eventLimit);
     for (auto &s : sections) {
         if (!s.live())
             continue;
@@ -167,6 +169,55 @@ void Game::advanceSections() {
             if (d.stress >= 1)
                 wreckCraft(id);
         }
+    }
+}
+
+// Co-op has separate clocks and the first pose may arrive after an outage.
+// Join the event at the sender's phase once. Never move a live surface under
+// the local runner after arming. Downed pilots instead follow every update
+// while their physics is paused, so reviving cannot restart a spent event.
+void Game::catchUpEvent(int ticks) {
+    const int id = eventOwner();
+    if (!linked || id < 0 || ticks <= eventTicks || ticks > eventLimit || won ||
+        (!dead && (eventTicks || section >= 0 || (id == 5 && (floor == id || mantle == id)))))
+        return;
+    if (id == 5 && fleet[id].wreck >= 0 && !eventTicks)
+        return;
+
+    // Replay only this encounter, in our formation frame. No runner, enemies,
+    // inventory, particle or damage state from the other client is imported.
+    Game scene;
+    scene.run.stage = run.stage;
+    scene.seed = seed;
+    scene.floor = -1;
+    scene.fleet.resize(7);
+    auto &source = scene.fleet[id];
+    source = fleet[id];
+    source.stress = source.stressRate = 0;
+    source.wreck = -1;
+    scene.fleet[id + 1] = fleet[id + 1];
+    for (int n = ticks - 1; n >= 0; --n) {
+        scene.time = time - n * timestep;
+        source.update(scene.time);
+        scene.p = source.pose.p + vec3(0, 0, 30);
+        scene.advanceSections();
+    }
+    if (id == 3)
+        crossingStarted = scene.crossingStarted;
+    else
+        fleet[id] = source;
+    eventTicks = ticks;
+    for (auto &s : sections)
+        if (s.owner == id)
+            s = {};
+    for (const auto &incoming : scene.sections) {
+        if (!incoming.live() || incoming.owner != id)
+            continue;
+        for (auto &s : sections)
+            if (!s.live()) {
+                s = incoming;
+                break;
+            }
     }
 }
 

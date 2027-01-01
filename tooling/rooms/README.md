@@ -37,6 +37,8 @@ S1 L code token
 
 A resting slide value of −1 advertises support for crew actions. Older clients clamp this to zero. Once a peer advertises support, the damage word can end in `:sent:action:item:ack:pilot:x:y:z`. The counters acknowledge each hand catch, harpoon pull or throw once per round. Pilot is the occupied jet index or −1. XYZ gives the displacement in millimetres. Race uses the existing pose for drafting.
 
+On flights 5 and 10 a resting slide of −2 advertises moving supports as well as crew actions. Only after receiving that advertisement may a client append `:ticks:part:x:z` to the eight crew fields. Ticks is the local encounter age at 144 Hz capped at 2160. Part is the unique lifetime of the courier or cargo pallet in milliseconds, or zero when off the moving deck. X and Z locate the boots in millimetres on its top. Receivers join a previously unseen event at that age. Once a local pilot has armed the event, subsequent updates cannot move a deck under their feet. Downed spectators keep following it during their pause. The relay treats the pose as opaque.
+
 ## Distance records
 
 ```text
@@ -51,3 +53,5 @@ Send zero metres and milliseconds to read a record. A positive report can raise 
 ## Local verification
 
 Run `python3 -B tooling/rooms/test_rooms.py` from the repository root with `TMPDIR` set to a writable test directory. It starts two PHP workers on loopback with temporary, synthetic room state. The suite advances the local fixture clock for repeated rounds, and checks a real three-second countdown separately.
+
+Run `python3 -B tooling/rooms/check_sections.py` for two headless loopback clients, delayed updates, moving landings, spectator mode and five-scrap revives on flights 5 and 10. Only these two encounters are exercised. The private fixture advances through the other rounds using finish and ready messages.

@@ -35,7 +35,7 @@ void approach(Game &g) {
     if (g.crossingStarted || g.convoy.active || g.run.stage != 5 || g.fleet.size() <= 4 || !g.fleet[3].climb)
         return;
     const auto &sling = g.fleet[3];
-    float leader = g.linked && g.peerLive ? min(g.peerPos.z, g.p.z) : g.p.z;
+    float leader = g.linked && !g.team.sections && g.peerLive ? min(g.peerPos.z, g.p.z) : g.p.z;
     if (leader - sling.pose.p.z > 54.f)
         return;
     g.crossingStarted = true;

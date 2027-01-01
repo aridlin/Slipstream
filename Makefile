@@ -74,6 +74,9 @@ test-endless: work/campaign
 test-rooms: outputs/Slipstream
 	python3 -B tooling/rooms/test_rooms.py
 	python3 -B tooling/rooms/check_game.py
+	python3 -B tooling/rooms/check_sections.py
+work/section_room: tests/section_room.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -ldl -o $@
 work/rooms: tests/rooms.cpp $(filter-out work/obj/main.o,$(OBJECTS))
 	@test -n "$(TEST_ROOM_URL)"
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) '-DSLIPSTREAM_ROOM_URL="$(TEST_ROOM_URL)"' $^ $(LDLIBS) -o $@

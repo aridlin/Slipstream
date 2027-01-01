@@ -224,7 +224,7 @@ struct Game {
         enum Action { None, Hand, Hook, Scrap, Gun };
         int sent = 0, received = 0, ack = 0, kind = None, item = 0;
         int incoming = None, gift = 0, pilot = -1, remote = -1;
-        bool capable = false, guest = false;
+        bool capable = false, guest = false, sections = false;
         vec3 command{};
         float sendFX = 0, receiveFX = 0, pull = 0, gripCD = 0;
         bool busy() const { return sent > ack || sendFX > 0; }
@@ -445,6 +445,18 @@ struct Game {
     std::array<Section, 12> sections{};
     int section = -1;
     bool crossingStarted = false;
+    // One authored moving event per round. Never send pool indices, which
+    // differ when another aircraft has already broken up on one client.
+    static constexpr int eventLimit = 15 * 144;
+    int eventTicks = 0;
+    int eventOwner() const {
+        if (convoy.active || fleet.size() < 7)
+            return -1;
+        if (run.stage == 5 && fleet[3].climb)
+            return 3;
+        return run.stage == 10 && fleet[5].breakaway ? 5 : -1;
+    }
+    void catchUpEvent(int ticks);
     struct Reel {
         vec3 offset{};
         float u = 0, age = 0, rest = 0, releasedAt = 0;
