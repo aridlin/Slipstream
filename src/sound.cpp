@@ -405,6 +405,29 @@ struct Sound::Mixer {
         left = left * effectLevel + l * musicGain;
         right = right * effectLevel + r * musicGain;
     }
+    float outputGain = 1.f;
+    void finishOutput(float *out, int frames) {
+        voice.mix(out, frames, rate, enabled ? effectTarget : 0.f);
+        // Keep panning intact when a loud hit lands on top of the score or radio.
+        // Leave quiet passages untouched. No lookahead delay on weapon transients.
+        constexpr float knee = .63f, range = .8f - knee;
+        constexpr float release = 1.f / (.04f * rate);
+        for (int i = 0; i < frames; ++i, out += 2) {
+            const float peak = std::max(std::abs(out[0]), std::abs(out[1]));
+            if (outputGain < 1.f) {
+                outputGain += (1.f - outputGain) * release;
+                if (outputGain > .99994f)
+                    outputGain = 1.f;
+            }
+            if (peak > knee) {
+                const float x = (peak - knee) / range;
+                const float limit = knee + range * x / std::sqrt(1.f + x * x);
+                outputGain = std::min(outputGain, limit / peak);
+            }
+            out[0] *= outputGain;
+            out[1] *= outputGain;
+        }
+    }
     void render(float *out, int frames) {
         auto *start = out;
         const float goal = enabled && inGame ? .83f : 0.f;
@@ -425,7 +448,7 @@ struct Sound::Mixer {
                 blend(out[2 * i], out[2 * i + 1]);
             // A story can sit over a resumed shop. Keep the two voices
             // independent of engine ambience, and drain requests on mute.
-            voice.mix(start, frames, rate, enabled ? effectTarget : 0.f);
+            finishOutput(start, frames);
             return;
         }
         for (int i = 0; i < frames; ++i) {
@@ -484,10 +507,10 @@ struct Sound::Mixer {
             left *= master;
             right *= master;
             blend(left, right, reduction);
-            *out++ = std::clamp(left, -1.f, 1.f);
-            *out++ = std::clamp(right, -1.f, 1.f);
+            *out++ = left;
+            *out++ = right;
         }
-        voice.mix(start, frames, rate, enabled ? effectTarget : 0.f);
+        finishOutput(start, frames);
     }
 };
 

@@ -44,7 +44,7 @@ struct Voice {
             previous=v+edge;
             edge=std::abs(edge)<.0001f?0:edge*.94f;
             for(int ch=2*i;ch<=2*i+1;++ch)
-                out[ch]=std::clamp(out[ch]+previous*volume,-1.f,1.f);
+                out[ch]+=previous*volume;
         }
     }
 };

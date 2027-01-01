@@ -7,10 +7,14 @@
 #include <string>
 
 struct AudioTest {
+    inline static int overloads = 0;
     static void take(const std::string &name, const std::string &destination, bool music,
-                     int primary = 0, std::istream *tape = nullptr) {
+                     int primary = 0, std::istream *tape = nullptr, Run *campaign = nullptr, int slot = -1) {
         Run r;
-        r.begin(1, {});
+        if (campaign)
+            r = *campaign;
+        else
+            r.begin(1, {});
         if (!tape) {
             r.stage = 3;
             r.gun = primary ? primary : Riveter;
@@ -27,6 +31,8 @@ struct AudioTest {
         out.exceptions(std::ofstream::failbit | std::ofstream::badbit);
         int tick = 0, feet = 0, shots = 0, pulses = 0, volleys = 0, blasts = 0, catches = 0;
         float peak = 0;
+        int clipped = 0;
+        double mono = 0, stereo = 0;
         while (tape || tick < 144 * 5) {
             Input i{};
             if (tape) {
@@ -80,18 +86,60 @@ struct AudioTest {
                 if (!std::isfinite(buffer[n]))
                     throw std::runtime_error("Non-finite mix");
                 peak = std::max(peak, std::abs(buffer[n]));
+                clipped += std::abs(buffer[n]) >= 1;
+                stereo += double(buffer[n]) * buffer[n];
+                if (n % 2) {
+                    const double centre = (buffer[n] + buffer[n-1]) * .5;
+                    mono += 2 * centre * centre;
+                }
             }
             out.write(reinterpret_cast<const char *>(buffer), 2 * count * sizeof(float));
             ++tick;
         }
         std::printf("%s%s ticks %d steps %d catches %d shots %d EMP %d minigun %d blasts %d won %d peak %.5f\n",
                     name.c_str(), music ? "-mix" : "", tick, feet, catches, shots, pulses, volleys, blasts, g.won, peak);
-        if (peak < .01f || peak >= 1.f || (tape && (!g.won || !feet)) || (primary && !shots) ||
+        if (campaign) {
+            std::printf("  mono / stereo %.4f, full scale samples %d\n", sqrt(mono/stereo), clipped);
+            std::fflush(stdout);
+            if (!g.won || !tape->eof() || !feet || !(mono > .1 * stereo))
+                throw std::runtime_error("Campaign audio replay failed " + name);
+            auto &state = g.run;
+            state.deliver(g.elapsed, g.goal(), g.perfects);
+            if (state.stage < stages) {
+                if (state.stage % 2 == 0) {
+                    if (!state.takeSupply(state.suggestSupply()))
+                        throw std::runtime_error("Missing supply after " + name);
+                } else if (slot != -1 && (slot < 0 || slot > 2 || !state.buy(slot)))
+                    throw std::runtime_error("Missing purchase after " + name);
+                ++state.stage;
+            }
+            *campaign = state;
+            if (clipped)
+                ++overloads;
+        }
+        if (peak < .01f || (!campaign && peak >= 1.f) || (tape && (!g.won || !feet)) || (primary && !shots) ||
             (name == "rotary" && !volleys) || (name == "emp" && !pulses) || (name == "launcher" && !shots))
             throw std::runtime_error("Failed " + name);
     }
 };
 int main(int argc, char **argv) {
+    // work/campaign 1 0 PREFIX writes all thirty tapes plus the actual shop choices.
+    // Always visit every flight so a single loud impact cannot hide another.
+    if (argc == 4 && std::string(argv[1]) == "--campaign") {
+        Run run;
+        run.begin(1, {});
+        const std::string prefix = argv[2];
+        std::ifstream choices(prefix + "-choices.txt");
+        for (int i = 1; i <= stages; ++i) {
+            int slot;
+            std::ifstream input(prefix + "-" + std::to_string(i) + ".txt");
+            if (!input || !(choices >> slot) || run.stage != i)
+                throw std::runtime_error("Missing flight or choices " + std::to_string(i));
+            AudioTest::take("stage-" + std::to_string(i), argv[3], true, 0, &input, &run, slot);
+        }
+        std::printf("%d stages replayed, %d with full scale samples\n", stages, AudioTest::overloads);
+        return AudioTest::overloads || run.book.convoys != 1;
+    }
     if (argc != 3)
         return 2;
     for (bool music : {false,true}) {

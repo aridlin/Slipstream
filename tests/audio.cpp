@@ -5,6 +5,28 @@
 #include <cstdio>
 
 struct AudioTest {
+    static void headroom() {
+        // Deliberately overload alternating sides, including a callback boundary.
+        std::vector<float> signal(rate, .25f);
+        signal[2] = 2.f;
+        signal[3] = -.5f;
+        signal[20] = .25f;
+        signal[21] = -4.f;
+        auto split = signal;
+        Sound::Mixer a, b;
+        a.finishOutput(signal.data(), rate / 2);
+        b.finishOutput(split.data(), 2);
+        b.finishOutput(split.data() + 4, 8);
+        b.finishOutput(split.data() + 20, rate / 2 - 10);
+        assert(signal == split);
+        assert(signal[0] == .25f && signal[1] == .25f);
+        assert(signal[2] > .79f && signal[2] == -4.f * signal[3]);
+        assert(signal[21] < -.79f && signal[21] == -16.f * signal[20]);
+        assert(signal[4] < .11f && signal.back() == .25f);
+        for (float v : signal)
+            assert(std::abs(v) <= .8f);
+    }
+
     static void weapons() {
         for (int kind = Riveter; kind <= Flak; ++kind) {
             for (bool quick : {false, true}) {
@@ -248,6 +270,7 @@ struct AudioTest {
     }
 
     static void run(std::FILE *out) {
+        headroom();
         weapons();
         impacts();
         std::vector<std::vector<float>> clips;
