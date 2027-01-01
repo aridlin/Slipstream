@@ -1,0 +1,23 @@
+Slipstream · Sight locks and close passes
+
+Creative Commons 0 on the three Freesound source pages
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Bullet Fly By by GO_s0unds123
+https://freesound.org/people/GO_s0unds123/sounds/730351/
+t_zip1     1370–1640 ms   640–9400 Hz
+t_zip2     5140–5510 ms   490–8100 Hz
+t_zip3     6700–7000 ms   660–8900 Hz
+t_pass    13060–14480 ms  180–7250 Hz
+
+MOTRSrvo_Robotic Servo Short Arm Movement by harrisonlace
+https://freesound.org/people/harrisonlace/sounds/875419/
+t_slew        0–828 ms    300–6200 Hz
+
+Iphone Camera Focus Glitch 1 by deadrobotmusic
+https://freesound.org/people/deadrobotmusic/sounds/663993/
+t_focus     414–714 ms    790–6900 Hz
+
+From the public HQ MP3 previews. High and low pass filters at the
+frequencies shown. Five millisecond fade in and 45 millisecond fade
+out with fixed gain per recording. Mono 32 kHz signed 16-bit PCM.

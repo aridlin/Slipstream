@@ -31,7 +31,7 @@ struct AudioTest {
         out.exceptions(std::ofstream::failbit | std::ofstream::badbit);
         int tick = 0, feet = 0, shots = 0, pulses = 0, volleys = 0, blasts = 0, catches = 0;
         float peak = 0;
-        int clipped = 0;
+        int clipped = 0, near = 0;
         double mono = 0, stereo = 0;
         while (tape || tick < 144 * 5) {
             Input i{};
@@ -55,6 +55,7 @@ struct AudioTest {
             }
             g.step(i);
             s.battle(g);
+            near += (g.flags & NearMiss) != 0;
             if (g.flags & Foot) { ++feet; s.step(); }
             if (g.flags & Touch) s.land(g.slam);
             if (g.flags & Bump) s.land(.9f);
@@ -99,6 +100,8 @@ struct AudioTest {
         std::printf("%s%s ticks %d steps %d catches %d shots %d EMP %d minigun %d blasts %d won %d peak %.5f\n",
                     name.c_str(), music ? "-mix" : "", tick, feet, catches, shots, pulses, volleys, blasts, g.won, peak);
         if (campaign) {
+            std::printf("  locks %u, passing rounds %u/%d\n", s.mixer->incoming.count,
+                        s.mixer->incoming.grazes, near);
             std::printf("  mono / stereo %.4f, full scale samples %d\n", sqrt(mono/stereo), clipped);
             std::fflush(stdout);
             if (!g.won || !tape->eof() || !feet || !(mono > .1 * stereo))

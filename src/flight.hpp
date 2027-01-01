@@ -132,7 +132,8 @@ enum Event {
     Katana = 8388608,
     Stress = 16777216,
     Couple = 33554432,
-    Uncouple = 67108864
+    Uncouple = 67108864,
+    NearMiss = 134217728
 };
 enum Threat { Hornet, Kite, Dart, Splitter, Gunship, Harrier, Winch, Scythe, Relay, Mortar, Cathedral };
 struct Enemy {
@@ -353,6 +354,14 @@ struct Game {
     void extractModule(Input i);
     void strike(Enemy &e);
     HurtCue hitCue;
+    vec3 closestPass{};
+    void bulletPast(vec3 point, vec3 centre) {
+        const float gap = glm::distance(point, centre);
+        if (gap > 2.85f || ride >= 0 || ((flags & NearMiss) && gap >= glm::distance(closestPass, centre)))
+            return;
+        closestPass = point;
+        flags |= NearMiss;
+    }
     void hitRunner(const Enemy &attacker);
     void gunshipTick(Enemy &e);
     void specialistTick(Enemy &e);

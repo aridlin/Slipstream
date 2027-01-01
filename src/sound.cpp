@@ -200,6 +200,7 @@ struct Hit {
 #include "stress_audio.inc"
 #include "airbattle_audio.inc"
 #include "blackout_audio.inc"
+#include "incoming_audio.inc"
 
 // The hit on the player needs to survive simultaneous detonations and
 // gunfire. Reserve these four voices instead of competing for effect slots.
@@ -270,6 +271,7 @@ struct Sound::Mixer {
     Ordnance ordnance{};
     HullAudio hull{};
     BattleAudio battleSky{};
+    Incoming incoming;
     void fire(const Game &game) {
         // Called once per physics tick with Fire set. A fresh shot starts
         // at .16 exactly. Older flashes are already decaying by this point.
@@ -330,6 +332,7 @@ struct Sound::Mixer {
     std::array<ThreatVoice, std::tuple_size_v<decltype(Game::foes)>> threats{};
     float duck = 0;
     void track(const Game &g) {
+        incoming.clock(g);
         ordnance.track(g);
         hull.track(g);
         battleSky.track(g);
@@ -440,6 +443,7 @@ struct Sound::Mixer {
             ordnance = {};
             hull = {};
             battleSky = {};
+            incoming = {};
             damage = {};
             burst = targetBurst = duck = 0;
             for (auto &t : threats)
@@ -495,15 +499,17 @@ struct Sound::Mixer {
             if (rotorPos >= heli.frames)
                 rotorPos -= heli.frames;
 
+            hull.mix(left, right);
+            battleSky.mix(left, right);
+            incoming.shelter(left, right);
             for (auto &h : hits)
                 h.mix(left, right);
             movement.mix(left, right);
             ordnance.mix(left, right);
-            hull.mix(left, right);
-            battleSky.mix(left, right);
             for (auto &action : actions)
                 action.mix(left, right);
-            const float reduction = damage.mix(left, right);
+            const float warning = incoming.mix(left, right);
+            const float reduction = max(warning, damage.mix(left, right));
             left *= master;
             right *= master;
             blend(left, right, reduction);
@@ -613,6 +619,7 @@ void Sound::quietRoom() {
         mixer->ordnance = {};
         mixer->hull = {};
         mixer->battleSky = {};
+        mixer->incoming = {};
         mixer->inGame = true;
         mixer->windGoal = mixer->rotorGoal = mixer->jetGoal = 0;
         mixer->airflow = {};
@@ -653,6 +660,8 @@ void Sound::score(float speed, int chain, float progress, int flags, int state, 
 }
 void Sound::battle(const Game &game) {
     const int flags = game.flags;
+    if (mixer && !muted)
+        mixer->edit([&] { mixer->incoming.step(game); });
     if (mixer && !muted && game.weather == Weather::Blackout && !game.dead && !game.won &&
         (game.relayStrike() || (flags & Boost)))
         mixer->edit([&] { relaySounds(*mixer, game); });

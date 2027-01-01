@@ -33,8 +33,13 @@ void Game::specialistTick(Enemy &e) {
         if (u < .92f && u + step >= .92f) {
             vec3 dir = glm::normalize(e.aim - e.pos);
             float along = glm::dot(dir, centre - e.pos);
-            if (along > 0 && along < 52 && glm::distance(centre, e.pos + dir * along) < 1.17f)
-                hitRunner(e);
+            if (along > 0 && along < 52) {
+                const vec3 pass = e.pos + dir * along;
+                if (glm::distance(centre, pass) < 1.17f)
+                    hitRunner(e);
+                else
+                    bulletPast(pass, centre);
+            }
             e.muzzle = .15f;
             flags |= Volley;
         }

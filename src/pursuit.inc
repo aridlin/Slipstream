@@ -112,4 +112,6 @@ void Game::gunshipTick(Enemy &e) {
     vec3 miss = e.shot - centre;
     if (glm::length(vec2(miss.x, miss.z)) < .61f && abs(miss.y) < .96f - .36f * slidePose)
         hitRunner(e);
+    else
+        bulletPast(e.shot, centre);
 }
