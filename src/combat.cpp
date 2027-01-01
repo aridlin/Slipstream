@@ -231,7 +231,7 @@ void Game::wreckCraft(int id) {
     d.wreck = 0;
     shed(id);
     explode(d.pose.p, 2.4f);
-    if (floor != id && mantle != id)
+    if ((floor != id || section >= 0) && mantle != id)
         return;
     resetClimb();
     floor = mantle = -1;
@@ -683,7 +683,7 @@ void Game::rideTick(Input i) {
 void Game::strike(Enemy &e) {
     int id = e.deck;
     bool shield = run.has(Insulator) && dashLeft > 0;
-    bool onDeck = id >= 0 && (floor == id || mantle == id);
+    bool onDeck = id >= 0 && ((floor == id && section < 0) || mantle == id);
     bool direct = glm::distance(p + vec3(0, .84f, 0), e.pos) < (e.kind == Dart ? 3.9f : 2.55f);
     if (!shield && onDeck && canWreck(e, id))
         wreckCraft(id);

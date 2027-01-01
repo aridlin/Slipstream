@@ -83,7 +83,7 @@ struct Craft {
 // The top of each detached section is its local XZ plane. Its owner
 // remains the route station even when its motion departs from the hull.
 struct Section {
-    enum Kind { Wing, Cargo };
+    enum Kind { Wing, Cargo, Courier };
     Kind kind = Cargo;
     int owner = -1, side = 0;
     Pose pose, old;
@@ -92,7 +92,8 @@ struct Section {
     bool live() const { return owner >= 0; }
     bool landable() const { return live() && age < stall; }
     bool contains(vec3 foot, float extra = 0) const {
-        return abs(foot.x) <= half.x + extra && abs(foot.z) <= half.z + extra;
+        return abs(foot.x) <= half.x + extra && abs(foot.z) <= half.z + extra &&
+               (kind != Courier || abs(foot.x) + abs(foot.z) <= 6.86f + extra);
     }
     void advance();
 };
@@ -415,6 +416,7 @@ struct Game {
     void wreckCraft(int id);
     std::array<Section, 12> sections{};
     int section = -1;
+    bool crossingStarted = false;
     struct Reel {
         vec3 offset{};
         float u = 0, age = 0, rest = 0, releasedAt = 0;

@@ -89,7 +89,7 @@ struct HullAudio {
             }
         }
         for (const auto &s : g.sections) {
-            if (!s.live())
+            if (!s.live() || s.kind == Section::Courier)
                 continue;
             // A runner on the section gets an early hiss as the lift goes.
             float t = s.age - s.stall;

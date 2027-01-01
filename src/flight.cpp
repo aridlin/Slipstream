@@ -693,7 +693,7 @@ void Game::attach(int id, vec3 a, vec3 b, vec3 edge) {
 }
 void Game::contacts(vec3 from, Input input, const Hold *shown) {
     // Sweep the feet, shoulders and reach ahead in deck space.
-    int oldFloor = floor;
+    int oldFloor = section >= 0 ? -1 : floor;
     int oldSection = floor >= 0 ? section : -1;
     section = -1;
     const float margin = grabHands(input) ? rules.reach(holdRadius()) : bodyRadius;
@@ -1099,7 +1099,7 @@ void Game::moveRunner(Input i) {
         velocity.y = 10.4f + spring * .7f + carry.y;
         flags |= Leap;
         takeoffFX = .24f;
-        if (grounded && (section >= 0 ? sections[section].kind == Section::Wing
+        if (grounded && (section >= 0 ? sections[section].kind != Section::Cargo
                                       : fleet[floor].style == 4 || fleet[floor].style == 6)) {
             velocity.y += 1.55f;
             padFX = .60f;

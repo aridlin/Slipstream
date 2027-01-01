@@ -50,6 +50,7 @@ struct AirAudio {
         }
     };
     Engine buffeting, cloth, slap, roar, vanes, turbine;
+    Engine couriers[3];
     float jetPan = 0, jetPanGoal = 0, rotorPan = 0, rotorPanGoal = 0;
     float jetRate = 1, jetRateGoal = 1, rotorRate = 1, rotorRateGoal = 1;
     float jetMix = 1, jetMixGoal = 1, rotorMix = 1, rotorMixGoal = 1;
@@ -62,6 +63,24 @@ struct AirAudio {
         }
         vec3 right(cosf(g.yaw), 0, -sinf(g.yaw)), forward(right.z, 0, -right.x);
         vec3 ear = g.p + vec3(0, g.eyeHeight(), 0), motion = g.carry + g.velocity;
+        // Keep the crossing rotors separate. A single shared emitter would
+        // collapse the train to centre just as one overtakes the other.
+        int n = 0;
+        if (g.crossingStarted) {
+            for (const Section &s : g.sections) {
+                if (!s.live() || s.kind != Section::Courier)
+                    continue;
+                Group pass;
+                pass.add(s.pose.world({0, -.86f, 0}) - ear, s.pose.v - wind - motion, right, forward,
+                         s.pose.throttle);
+                float rate = (1.33f + .38f * pass.load()) * pass.pitch();
+                couriers[n].play(a_blade, .29f * pass.presence(), pass.side(), rate, n + 4);
+                if (++n == 3)
+                    break;
+            }
+        }
+        for (; n < 3; ++n)
+            couriers[n].target = 0;
         Group jets, rotors, fans;
         for (const auto &d : g.fleet) {
             if (d.wreck >= 0 || abs(d.pose.p.z - ear.z) > 54)
@@ -137,5 +156,7 @@ struct AirAudio {
         roar.mix(l, r);
         vanes.mix(l, r);
         turbine.mix(l, r);
+        for (auto &pass : couriers)
+            pass.mix(l, r);
     }
 };

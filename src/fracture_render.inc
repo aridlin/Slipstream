@@ -1,6 +1,7 @@
 // The local top of every detached panel is the collision plane (y = 0).
 // One cached mesh per kind. Section state belongs to Game, never the renderer.
 #include "itemgeometry.hpp"
+#include "vehicles.hpp"
 
 namespace {
 struct Fragments : market::Sculpture {
@@ -13,6 +14,23 @@ struct Fragments : market::Sculpture {
             vec3 a{0, .023f, z}, b{s * w, .023f, z + .22f}, v{0, 0, depth};
             panel(a, b, b + v, a + v, paint);
         }
+    }
+
+    // Three broad chevrons count down as the courier banks away. Paint
+    // both the roof and the aft bumper so the lane reads from a low run.
+    void courier(Mesh &mesh, int count) {
+        box({0, .051f, 0}, {4.92f, .021f, 6.72f}, ink);
+        box({0, -1.32f, 3.91f}, {4.76f, 1.65f, .065f}, ink);
+        for (int n = 0; n < 3; ++n) {
+            float z = -2.94f + 2.06f * n;
+            Ink active = n < count ? white : seam;
+            for (float side : {-1.f, 1.f}) {
+                vec3 a{0, .073f, z}, b{side * 2.25f, .073f, z + .91f}, v{0, 0, .75f};
+                panel(a, b, b + v, a + v, active);
+            }
+            box({1.47f * (n - 1), -1.32f, 3.96f}, {1.19f, .94f, .026f}, active);
+        }
+        flush(mesh);
     }
 
     void freight(Mesh &mesh) {
@@ -103,6 +121,20 @@ void renderSections(Renderer &r, const Game &g) {
     for (const Section &s : g.sections) {
         if (!s.live() || abs(s.pose.p.z - r.eye.z) > 168 || s.pose.p.y < r.eye.y - 115)
             continue;
+        if (s.kind == Section::Courier) {
+            Craft courier;
+            courier.style = 4;
+            courier.phase = s.stall;
+            courier.pose = s.pose;
+            drawVehicle(r, courier, g.time);
+            static Mesh markings[4];
+            int count = clamp(int(ceilf((s.stall - s.age) * 3.f)), 0, 3);
+            auto &m = markings[count];
+            if (!m.n)
+                Fragments{}.courier(m, count);
+            r.draw(m, s.pose.model());
+            continue;
+        }
         bool wing = s.kind == Section::Wing;
         Mesh &m = panels[wing ? 1 : 0];
         if (!m.n) {

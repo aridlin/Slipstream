@@ -114,7 +114,10 @@ vec3 Game::deckMotion(int id, vec3 point, bool previous) const {
     return delta(fleet[id].old, fleet[id].pose);
 }
 
+#include "crossing.inc"
+
 void Game::advanceSections() {
+    crossing::approach(*this);
     // Arm on approach, never on a wall clock or while the player waits
     // at spawn. In co-op the first arrival triggers the shared crossing.
     if (!convoy.active && run.stage == 10 && fleet.size() > 6 && fleet[5].breakaway) {
@@ -124,9 +127,14 @@ void Game::advanceSections() {
         if (!sling.stress && sling.wreck < 0 && distance < 44.f && distance > 12.f)
             stressCraft(5, fleet[6].base.x > sling.base.x ? 1 : -1, 1.42f);
     }
-    for (auto &s : sections)
-        if (s.live())
+    for (auto &s : sections) {
+        if (!s.live())
+            continue;
+        if (s.kind == Section::Courier)
+            crossing::advance(*this, s);
+        else
             s.advance();
+    }
     if (section >= 0) {
         const auto &s = sections[section];
         if (floor < 0 || floor != s.owner)
@@ -137,7 +145,7 @@ void Game::advanceSections() {
             // the dash. Never pin a grounded runner to a piece in free fall.
             carry = deckMotion(floor, p, false) / timestep - wind;
             carry.y = 0;
-            velocity.y = 9.6f;
+            velocity.y = s.kind == Section::Courier ? 12.65f : 9.6f;
             charged = true;
             hang = max(.18f, rules.coyoteMs / 1000.f);
             floor = section = -1;
