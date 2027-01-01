@@ -6,6 +6,12 @@ void verifyJourney() {
             throw std::runtime_error(reason);
     };
     require(testing, "Journey test requires offscreen mode");
+#ifdef SLIPSTREAM_PLAYTEST
+    // The local preview deliberately disables every public board.
+    constexpr bool stockRanked = false;
+#else
+    constexpr bool stockRanked = true;
+#endif
     auto dir = savefile::path("work/flight-test-" + std::to_string(savefile::processId()));
     require(std::filesystem::create_directories(dir), "Could not isolate test records");
     logPath = savefile::utf8(dir / "beacon.txt");
@@ -64,7 +70,7 @@ void verifyJourney() {
     act(Home);
     frame("work/journey-continue.png");
     keydown(SDLK_e);
-    require(mode == Mode::Running && game.convoy.active && !game.convoy.day && game.convoy.ranked,
+    require(mode == Mode::Running && game.convoy.active && !game.convoy.day && game.convoy.ranked == stockRanked && !game.convoy.custom,
             "Endless launch failed");
     frame("work/journey-endless.png");
     for (int j = 0; j < 135; ++j) {
@@ -203,7 +209,7 @@ void verifyJourney() {
     hud.settings.selectPreset(FlightRules::Standard);
     applyRules();
     keydown(SDLK_e);
-    require(game.convoy.ranked && game.convoy.personal == metres && !distanceRun.best.empty(),
+    require(game.convoy.ranked == stockRanked && game.convoy.personal == metres && !distanceRun.best.empty(),
             "Peaceful changed the player's distance record");
     act(Home);
     loadCheckpoint();
