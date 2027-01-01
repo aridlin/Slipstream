@@ -192,6 +192,52 @@ void cargoDoor() {
                 assert(g.won);
             }
 }
+
+Game shot(int style, vec3 start, vec3 heading) {
+    auto g = approach(style, {15, 5, 0});
+    const auto &d = g.fleet.front();
+    g.rocket.active = true;
+    g.rocket.pos = d.pose.world(start);
+    g.rocketHeading = d.pose.rot * glm::normalize(heading);
+    return g;
+}
+
+void rocketContacts() {
+    // Both the half-step and the endpoint miss the tip of the fin.
+    // The round crosses its aft corner in the first half of the step.
+    for (float side : {-1.f, 1.f}) {
+        auto g = shot(0, {side * .19f, 2, 13.45f}, {-side, 0, 1});
+        g.missileTick({});
+        auto q = g.fleet.front().pose.local(g.blastPoint);
+        assert(!g.rocket.active && (g.flags & Detonation));
+        assert(abs(q.x - side * .15f) < .002f && q.z < 13.55f);
+        auto miss = shot(0, {side * .31f, 2, 13.45f}, {-side, 0, 1});
+        miss.missileTick({});
+        assert(miss.rocket.active && !(miss.flags & Detonation));
+    }
+
+    // The transport nose extends far beyond the other craft. No damage
+    // to the extraction vehicle, but a round must still stop at the skin.
+    auto nose = shot(5, {0, 7.9f, -23}, {0, -1, 0});
+    nose.missileTick({});
+    assert(!nose.rocket.active && nose.fleet.front().wreck < 0);
+    assert(abs(nose.fleet.front().pose.local(nose.blastPoint).y - 7.69f) < .002f);
+
+    // The same rocket should detonate at the same place whichever enemy
+    // happened to be allocated the first slot.
+    for (bool reverse : {false, true}) {
+        auto g = shot(0, {0, 10, 0}, {0, 0, -1});
+        for (int i = 0; i < 2; ++i) {
+            auto &enemy = g.foes[i];
+            enemy.hp = 1;
+            enemy.pos = g.rocket.pos + g.rocketHeading * ((i == reverse) ? .45f : .07f);
+        }
+        vec3 start = g.rocket.pos;
+        g.missileTick({});
+        assert(!g.rocket.active && g.run.kills == 2);
+        assert(abs(glm::distance(start, g.blastPoint) - .07f) < .002f);
+    }
+}
 } // namespace
 
 int main() {
@@ -201,5 +247,6 @@ int main() {
     traverseCorner();
     traverseTail();
     cargoDoor();
+    rocketContacts();
     puts("Moving hull collision checks passed");
 }

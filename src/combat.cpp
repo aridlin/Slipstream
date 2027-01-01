@@ -235,6 +235,40 @@ void Game::wreckCraft(int id) {
 }
 
 namespace {
+// A rocket travels just over half a metre per tick. Test the segment in
+// the moving aircraft's frame and refine the first hit on a thin surface.
+// The muzzle of a newly fired round is already in this tick's pose.
+float rocketContact(const Craft &d, vec3 from, vec3 to, bool launched) {
+    vec3 a = (launched ? d.pose : d.old).local(from);
+    vec3 b = d.pose.local(to);
+    if (min(a.z, b.z) > 14 || max(a.z, b.z) < (d.style == 5 ? -34.f : -14.f) ||
+        min(a.x, b.x) > 14 || max(a.x, b.x) < -14)
+        return 2;
+    auto inside = [&](float t) {
+        auto q = glm::mix(a, b, t);
+        auto c = profile(d.hull(), q.x, q.z);
+        for (int j = 0; j < c.n; ++j)
+            if (q.y >= c.parts[j].lo - .14f && q.y <= c.parts[j].hi + .14f)
+                return true;
+        return false;
+    };
+    int steps = clamp(int(ceilf(glm::distance(a, b) / .04f)), 1, 64);
+    float lo = 0;
+    for (int j = 0; j <= steps; ++j) {
+        float hi = float(j) / steps;
+        if (inside(hi)) {
+            for (int k = 0; k < 7; ++k) {
+                float mid = (lo + hi) * .5f;
+                if (inside(mid)) hi = mid;
+                else lo = mid;
+            }
+            return hi;
+        }
+        lo = hi;
+    }
+    return 2;
+}
+
 // Test the deck, wing, rail and fuselage in the banking hull's local frame.
 // A burst beside a wingtip can still break the spar.
 bool blastTouches(const Craft &d, vec3 at) {
@@ -467,7 +501,9 @@ void Game::missileTick(Input i) {
         detonate(true, i);
         return;
     }
-    bool impact = rocket.age >= 1.37f;
+    // Compare every candidate against the original segment. Shortening it
+    // in the loop can shift the next hull test behind the previous tick.
+    float impact = rocket.age >= 1.37f ? 1.f : 2.f;
     for (int k = 0; k < int(foes.size()); ++k) {
         auto &e = foes[k];
         if (e.hp <= 0 || e.mounted() || k == ride)
@@ -477,30 +513,17 @@ void Game::missileTick(Input i) {
         const float radius = run.airburst ? blastRadius : (e.kind == Gunship ? 3.2f : 1.64f);
         const float back = clamp(glm::dot(rocket.pos - e.pos, rocketHeading), 0.f, dt * 76.f);
         const vec3 nearest = rocket.pos - rocketHeading * back;
-        if (glm::distance(e.pos, nearest) < radius) {
-            rocket.pos = nearest;
-            impact = true;
-            break;
-        }
+        if (glm::distance(e.pos, nearest) < radius)
+            impact = min(impact, 1.f - back / (dt * 76.f));
     }
-    for (const auto &d : fleet) {
-        if (d.wreck >= 0 || abs(d.pose.p.z - rocket.pos.z) > 18.f)
-            continue;
-        // Test a half-step as well so that thin wing skins stop a dive shot.
-        for (float sub : {.5f, 0.f}) {
-            vec3 point = rocket.pos - sub * motion;
-            vec3 q = d.pose.local(point);
-            auto hull = profile(d.hull(), q.x, q.z);
-            for (int j = 0; j < hull.n; ++j)
-                if (q.y >= hull.parts[j].lo - .14f && q.y <= hull.parts[j].hi + .14f) {
-                    rocket.pos = point;
-                    detonate();
-                    return;
-                }
-        }
-    }
-    if (impact)
+    for (const auto &d : fleet)
+        if (d.wreck < 0)
+            impact = min(impact, rocketContact(d, at, rocket.pos, launched));
+    if (impact <= 1.f) {
+        rocket.pos -= (1.f - impact) * motion;
+        rocket.path[0] = rocket.pos;
         detonate();
+    }
 }
 #include "missile.inc"
 
