@@ -462,6 +462,8 @@ float roof(int heli, float x, float z) {
     return hi;
 }
 #include "fracture.inc"
+#include "airbattle.hpp"
+#include "airbattle.inc"
 #include "refuel.inc"
 
 void Game::land(int id, float y) {
@@ -963,6 +965,7 @@ void Game::moveRunner(Input i) {
     for (Craft &d : fleet)
         d.update(time);
     advanceSections();
+    airbattle::advance(*this);
     slideCooldown = max(0.f, slideCooldown - dt);
     slideTime = (floor >= 0 && i.dive) ? max(0.f, slideTime - dt) : 0.f;
     if (!i.dive)

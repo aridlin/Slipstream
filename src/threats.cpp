@@ -1,5 +1,6 @@
 #include "packed.hpp"
 #include "threats.hpp"
+#include "airbattle.hpp"
 #include "render.hpp"
 #include "itemgeometry.hpp"
 #include <cstring>
@@ -317,3 +318,4 @@ void drawSalvage(Renderer &r, const Game &g) {
 }
 
 #include "blast.inc"
+#include "airbattle_render.inc"

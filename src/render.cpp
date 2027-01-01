@@ -573,6 +573,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             }
         }
         renderSections(*this, g);
+        drawAirBattle(*this, g);
         renderTanker(*this, g);
         // Keep the pressure wave in world space while the aircraft move through it.
         auto ribbon = [&](vec3 a, vec3 b, float w, float tone) {

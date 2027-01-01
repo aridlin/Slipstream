@@ -441,6 +441,7 @@ struct Game {
     void flybyTick(Enemy &e);
     void poseTick(bool holdReady);
     void wreckCraft(int id);
+    std::array<float, 5> sorties{}; // Flight 25, one clock per crossing.
     std::array<Section, 12> sections{};
     int section = -1;
     bool crossingStarted = false;

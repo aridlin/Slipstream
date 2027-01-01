@@ -1,6 +1,7 @@
 #include "ui.hpp"
 #include "items.hpp"
 #include "storylines.hpp"
+#include "airbattle.hpp"
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include <stdexcept>
@@ -1048,6 +1049,19 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     return vec2(-999, -999);
                 return vec2(cx + cx * q.x / q.w, 405 - (405 + extra) * q.y / q.w);
             };
+            if (airbattle::enabled(g) && g.last >= 3 && g.last < 5) {
+                for (auto &panel : g.sections) {
+                    if (!airbattle::ferry(panel) || !panel.landable())
+                        continue;
+                    auto p = projection(panel.pose.world({0, 1.28f, 0}));
+                    if (p.y < 115 - extra || p.y > 690 + extra || p.x < 30 || p.x > width - 30)
+                        continue;
+                    for (float border : {6.f, 3.f})
+                        for (float k : {-1.f, 1.f})
+                            quad(p + vec2(0, border), p + vec2(k * 19, -10 + border),
+                                 p + vec2(k * 19, -10 - border), p - vec2(0, border), border > 3 ? black : white);
+                }
+            }
             bool grab = false, lock = false, snag = false;
             for (int j = 0; j < int(g.foes.size()); j++) {
                 const auto &e = g.foes[j];
@@ -1142,6 +1156,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 call = "DECK LOCK   /   " + jump + (touch ? " NOW" : " JUMP");
             else if (g.rescueFX > 0)
                 call = "RESCUE LINE";
+            else if (airbattle::enabled(g) && g.section >= 0 && airbattle::ferry(g.sections[g.section]))
+                call = g.sections[g.section].age < 2.67f ? "RIDING THE WING" : jump + "   /   BACK TO THE CONVOY";
+            else if (airbattle::enabled(g) && g.floor == 4 && g.sorties[1] > .76f && g.sorties[1] < 2.98f)
+                call = airbattle::side(g, 1) < 0 ? "SHORTCUT   /   WING ON THE LEFT"
+                                                  : "SHORTCUT   /   WING ON THE RIGHT";
             else if (g.pitch < -1.02f && g.floor >= 0 && (c.loaded || g.summon > 0))
                 call = g.summon > 0 && g.summon < .18f ? jump + " NOW    /    ROCKET JUMP"
                                                        : "ROCKET JUMP    /    " + key(Settings::Rocket) +
@@ -1246,6 +1265,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                         lesson = touch ? "JUMP AT THE ARROWS   /   HOLD TO GLIDE   /   REACH THE OPEN BAY"
                                        : jump + " JUMP AT THE ARROWS   /   HOLD " + jump +
                                              " TO GLIDE   /   REACH THE OPEN BAY";
+                    else if (airbattle::enabled(g) && !online)
+                        lesson = "FOLLOW THE CONVOY OR CATCH THE FALLING WING AT THE FIRST FORK";
                     else if (c.stage == stages)
                         lesson = "BREAK BOTH RELAYS   /   DESTROY CATHEDRAL   /   REACH THE BAY";
                     else if (c.stage == 5 && !c.quietFlight)

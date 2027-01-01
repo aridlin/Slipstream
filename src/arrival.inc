@@ -4,7 +4,9 @@ struct InterceptorArt : market::Sculpture {
     Mesh airframe, exhaust;
     using Ink = market::Ink;
     static constexpr Ink black{0}, chalk{3}, signal{2}, steel{.64f, .52f, 5}, body{2.83f, .64f, 5};
-    InterceptorArt() {
+    InterceptorArt(bool dark = false) {
+        const Ink body = dark ? Ink{.59f, .52f, 4} : InterceptorArt::body;
+        const Ink steel = dark ? Ink{1.35f, .67f, 5} : InterceptorArt::steel;
         struct Ring {
             float z, x, y, up;
             Ink ink;

@@ -3,6 +3,7 @@
 #include "dialogue_mix.hpp"
 #include "music.hpp"
 #include "flight.hpp"
+#include "airbattle.hpp"
 
 #include <SDL.h>
 #include <algorithm>
@@ -195,6 +196,7 @@ struct Hit {
 
 #include "weapon_audio.inc"
 #include "stress_audio.inc"
+#include "airbattle_audio.inc"
 #include "blackout_audio.inc"
 
 // The hit on the player needs to survive simultaneous detonations and
@@ -265,6 +267,7 @@ struct Sound::Mixer {
     std::array<WeaponAction, 2> actions{};
     Ordnance ordnance{};
     HullAudio hull{};
+    BattleAudio battleSky{};
     void fire(const Game &game) {
         // Called once per physics tick with Fire set. A fresh shot starts
         // at .16 exactly. Older flashes are already decaying by this point.
@@ -327,6 +330,7 @@ struct Sound::Mixer {
     void track(const Game &g) {
         ordnance.track(g);
         hull.track(g);
+        battleSky.track(g);
         airflow.track(g);
         for (size_t j = 0; j < threats.size(); ++j)
             threats[j].track(g, int(j));
@@ -410,6 +414,7 @@ struct Sound::Mixer {
             actions = {};
             ordnance = {};
             hull = {};
+            battleSky = {};
             damage = {};
             burst = targetBurst = duck = 0;
             for (auto &t : threats)
@@ -470,6 +475,7 @@ struct Sound::Mixer {
             movement.mix(left, right);
             ordnance.mix(left, right);
             hull.mix(left, right);
+            battleSky.mix(left, right);
             for (auto &action : actions)
                 action.mix(left, right);
             const float reduction = damage.mix(left, right);
@@ -581,6 +587,7 @@ void Sound::quietRoom() {
     mixer->edit([&] {
         mixer->ordnance = {};
         mixer->hull = {};
+        mixer->battleSky = {};
         mixer->inGame = true;
         mixer->windGoal = mixer->rotorGoal = mixer->jetGoal = 0;
         mixer->airflow = {};
