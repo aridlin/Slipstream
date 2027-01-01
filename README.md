@@ -199,7 +199,7 @@ Slipstream runs on its own. [Rookfall](https://github.com/aridlin/rookfall) also
 
 ### Windows x64 from Linux
 
-Use the UCRT version of MinGW-w64 with POSIX threads, GNU Make, CMake, Ninja, Python 3.12+, curl, GLM and FFmpeg with libopus. The cross-build fetches pinned source archives into `work/win64` and checks their digests. The packaging target also reads GLM and MinGW licence notices from the build host. For a local toolchain set `WIN_TOOLCHAIN_ROOT` to the directory containing `share/licenses` and `x86_64-w64-mingw32/include` (default `/usr`). Set `GLM_DIR` and `GLM_LICENSE` to override the GLM header directory and licence file. From the repository root run
+Use the UCRT version of MinGW-w64 with POSIX threads, GNU Make, CMake, Ninja, Python 3.12+, curl, GLM and FFmpeg with libopus. The cross-build fetches pinned source archives into `work/win64` and checks their digests. The packaging target also reads GLM and MinGW licence notices from the build host. For a local toolchain set `WIN_TOOLCHAIN_ROOT` to the directory containing `share/licenses` and `x86_64-w64-mingw32/include` (default `/usr`). When using LLVM-MinGW, set `LLVM_MINGW_ROOT` to its installation directory for the LLVM and winpthreads notices. Set `GLM_DIR` and `GLM_LICENSE` to override the GLM header directory and licence file. From the repository root run
 
 ```sh
 mkdir -p work/tmp work/cache

@@ -37,9 +37,13 @@ notices = {
     'glm': Path(os.environ.get('GLM_LICENSE', licenses / 'glm/copying.txt')),
     'MinGW-runtime': licenses / 'mingw-w64-crt/COPYING.MinGW-w64-runtime.txt',
     'MinGW-w64': licenses / 'mingw-w64-crt/COPYING.MinGW-w64.txt',
-    'GCC-runtime-exception': licenses / 'libgcc/RUNTIME.LIBRARY.EXCEPTION',
-    'GPL-3.0': licenses / 'spdx/GPL-3.0-only.txt',
 }
+if os.environ.get('LLVM_MINGW_ROOT'):
+    toolchain = Path(os.environ['LLVM_MINGW_ROOT'])
+    notices['LLVM'] = toolchain / 'LICENSE.TXT'
+else:
+    notices['GCC-runtime-exception'] = licenses / 'libgcc/RUNTIME.LIBRARY.EXCEPTION'
+    notices['GPL-3.0'] = licenses / 'spdx/GPL-3.0-only.txt'
 guide += ('\nPortions of this software are copyright © 2025 The FreeType Project '
           '(www.freetype.org). All rights reserved.\n')
 threads = (toolchain / triplet.rstrip('-') / 'include/pthread.h').read_bytes()
