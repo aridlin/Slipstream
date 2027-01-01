@@ -313,7 +313,9 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
     }
     if (g.currentFX) {
         const char *names[] = {"", "WING WAKE", "ROTOR LIFT", "JET EXHAUST", "DRAFT"};
-        ribbon(cx, 313, names[g.current], true);
+        const bool stored = g.rigActive(SlipCoil) && g.coilDeck == g.last && g.extra &&
+                            (g.current == Game::Wake || g.current == Game::Exhaust);
+        ribbon(cx, 313, stored ? "COIL   /   +1 BURST" : names[g.current], true);
     }
     if (g.heat > .04f) {
         rect(cx - 54, 335, 108, 7, ink);
@@ -406,11 +408,13 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
         text(lifeX + 10, topRow + 55, "Yb", 27, mark, true);
         const std::string slowHint = g.echo.active
                                          ? g.echo.stepped ? "ECHO JUMP USED" : "ECHO   /   HOLD " + key(Settings::Jump)
+                                     : g.slowed && g.rigActive(Deadeye) ? "DEADEYE   /   +2 DAMAGE"
                                      : echoPrimed && (!airborne || g.slowed)
                                          ? (pad.enabled ? "YB + JOBS" : slow + " + " + key(Settings::Contracts)) + "  ECHO  50%"
                                      : canEcho
                                          ? (g.slowed ? "" : slow + " + ") + key(Settings::Dash) + " ECHO BURST"
                                      : g.slowed  ? "TIME SLOWED"
+                                     : g.yb <= 0 && g.rigActive(Flywheel) ? "PERFECT TO RECHARGE"
                                      : g.yb <= 0 ? "LAND TO RECHARGE"
                                      : airborne  ? "HOLD " + slow + " TO SLOW TIME"
                                                  : "IN AIR   /   HOLD " + slow;

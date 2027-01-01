@@ -23,6 +23,12 @@ void Game::primaryFire(int model, bool secondary, bool right) {
     started = true;
     (secondary ? altShotFX : shotFX) = .16f;
     (right ? altCool : cool) = primaryDuration(model);
+    // Charge per trigger, not per victim. The last fraction of Yb buys
+    // the whole shot, even if a flak cloud lands after slow time ends.
+    const int bonus = rigActive(Deadeye) && slowed && yb > 0 ? 2 : 0;
+    if (bonus)
+        yb = max(0.f, yb - .125f);
+    auto strike = [&](Enemy &e, int amount) { return primaryHit(e, amount + bonus); };
     const vec3 dir = sight(), eye = p + vec3(0, eyeHeight(), 0);
     float nearest = range[model];
     float bestOffset = flakRadius;
@@ -70,9 +76,9 @@ void Game::primaryFire(int model, bool secondary, bool right) {
         }
         // A cone and a piercing line can both score multiple hits.
         if (model == Shotgun)
-            primaryHit(e, depth < 7.5f ? 8 : depth < 14.f ? 5 : 3);
+            strike(e, depth < 7.5f ? 8 : depth < 14.f ? 5 : 3);
         if (model == RailLance)
-            primaryHit(e, offset <= body * .65f ? 8 : 6);
+            strike(e, offset <= body * .65f ? 8 : 6);
     }
 
     // A precise shot into an exposed engine mounting can free a wing.
@@ -149,8 +155,9 @@ void Game::primaryFire(int model, bool secondary, bool right) {
         flakPoint = trace = eye + dir * (first >= 0 ? nearest : 22.f);
         flakFX = flakLifetime;
         flakHits = 0;
+        flakBonus = bonus;
     } else if (first >= 0 && model == Riveter) {
-        primaryHit(foes[first], 1);
+        strike(foes[first], 1);
     } else if (first >= 0 && model == Harpoon) {
         auto &e = foes[first];
         harpoonFX = harpoonTime;
@@ -158,7 +165,7 @@ void Game::primaryFire(int model, bool secondary, bool right) {
         harpoonRight = right;
         winchHeld = false;
         const int before = nextPart;
-        const bool killed = primaryHit(e, 4);
+        const bool killed = strike(e, 4);
         if (killed && nextPart != before) {
             // Reel this particular core home. Remove it immediately so
             // grabbing the same wreck cannot produce a second reward.
@@ -183,7 +190,7 @@ void Game::primaryFire(int model, bool secondary, bool right) {
             arcs[arcCount++] = e.pos;
             if (e.kind == Cathedral && bossShielded())
                 break;
-            if (!primaryHit(e, arcCount == 1 ? 3 : 2) && e.kind != Cathedral) {
+            if (!strike(e, arcCount == 1 ? 3 : 2) && e.kind != Cathedral) {
                 e.stagger = max(e.stagger, .58f);
                 e.volley = e.muzzle = 0;
             }
@@ -211,7 +218,7 @@ void Game::flakTick() {
         if (distance > flakRadius)
             continue;
         flakHits |= 1u << k;
-        primaryHit(e, e.kind == Dart ? 5 : distance <= flakCore ? 4 : 2);
+        primaryHit(e, flakBonus + (e.kind == Dart ? 5 : distance <= flakCore ? 4 : 2));
         if (e.hp > 0 && e.kind != Cathedral)
             e.stagger = max(e.stagger, .16f);
     }

@@ -27,7 +27,7 @@ struct State {
     bool unreadable = false, closedBook = false;
 
     // Explicit fields avoid depending on struct padding or compiler ABI.
-    static constexpr int format = 8;
+    static constexpr int format = 9;
     template <class Archive> void fields(int version, Archive archive) {
         auto &r = run;
         archive(r.root, difficulty, attempt, r.stage, aboard, elapsed, time, shopTime, perfects, r.clock,
@@ -46,6 +46,8 @@ struct State {
             r.second = Riveter;
         if (version >= 8)
             archive(r.rewindLimit, r.excessSpent);
+        if (version >= 9)
+            archive(r.rig);
     }
     bool valid() const {
         if (unreadable || !account.valid())
@@ -80,6 +82,7 @@ struct State {
             !between(r.handsOut,0,r.second?3:1) ||
             (r.pendingGun ? (r.second || !between(r.pendingGun,Shotgun,Flak) || r.owns(r.pendingGun) ||
             r.pickupStage<r.stage || r.pickupStage>29 || (r.pickupStage % 4 !=3 && r.pickupStage!=29)) : r.pickupStage!=0) ||
+            (r.rig && (!between(r.rig, FirstRig, Count - 1) || r.stage < (aboard ? interval : interval + 1))) ||
             r.upgrades < 0 || !between(r.scrap, 0, r.loaded ? 1000000 : 2) ||
             !between(r.kills, 0, 1000000) || !between(r.drones, 0, r.kills) ||
             !between(r.initialDrones, 0, r.drones) || !between(r.rides, 0, 1000000) ||
@@ -189,6 +192,13 @@ struct State {
             next.anchor.tender = next.run.tender;
             next.anchor.perks = next.account.upgrades;
         }
+        // IDs at and above FirstRig were invalid before v9. Never reinterpret
+        // a malformed older offer as gear from the new stock list.
+        auto oldOffers = [](const Run &r) {
+            return std::all_of(r.offers.begin(), r.offers.end(), [](int id) { return id < FirstRig; });
+        };
+        if (version < 9 && (!oldOffers(next.run) || (next.anchored && !oldOffers(next.anchor))))
+            return true;
         if (input && next.valid() && next.encode(version) == raw) {
             // Migrate old listings only after verifying the original bytes.
             // Keep purchased gear, paid orders, cash and rerolls intact.

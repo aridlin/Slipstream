@@ -110,10 +110,22 @@ void Game::airflow() {
                 }
             }
         }
+    // Count actual contact, never the trailing HUD effect. Only moving to
+    // a new row can rearm the coil. Spend a stored burst to free its slot.
+    const bool coil = rigActive(SlipCoil);
+    if (coil && (plume || lift > .025f) && !extra && coilDeck != last) {
+        if (++coilTicks >= 29) { // 0.2 s at 144 Hz
+            coilDeck = last;
+            extra = true;
+            ++reserves;
+            flags |= Boost;
+        }
+    }
     if (plume) {
         accelerate(66, 43);
         velocity.y += dt * 13;
-        heat = sat(heat + 2.38f * dt);
+        // Passive cooling removes .38/s each tick. Net rates are 2/s and 4/s.
+        heat = sat(heat + (coil ? 4.38f : 2.38f) * dt);
         flowFX(Exhaust);
     } else if (lift > .025f) {
         accelerate(26 * lift, 31);

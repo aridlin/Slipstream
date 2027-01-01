@@ -563,7 +563,7 @@ void gunCounter() {
     late.cash = 1000;
     late.restock();
     for (int id : late.offers) assert(id >= PulseLens && !late.rank(id));
-    for (int id = PulseLens; id < Count; ++id) {
+    for (int id = PulseLens; id < FirstRig; ++id) {
         int base = late.cost(id);
         for (int level = 1; level <= 7; ++level) {
             late.offers[0] = id;
@@ -573,7 +573,7 @@ void gunCounter() {
         late.offers[0] = id;
         assert(!late.buy(0));
     }
-    for (int id = PulseLens; id < Count; ++id) assert(late.rank(id) == 7);
+    for (int id = PulseLens; id < FirstRig; ++id) assert(late.rank(id) == 7);
     unsigned seen = 0;
     for (unsigned seed = 0; seed < 96; ++seed) {
         for (int stop = 1; stop < stages; stop += 2) {

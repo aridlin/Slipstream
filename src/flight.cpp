@@ -511,7 +511,14 @@ void Game::land(int id, float y) {
                 reserves++;
                 flags |= Boost;
             }
-            yb = sat(yb + ((flags & Perfect) || mantle >= 0 ? .50f : .25f));
+            coilTicks = 0;
+            if (rigActive(Flywheel)) {
+                if (flags & Perfect) {
+                    yb = 1.f;
+                    pulseCD = 0;
+                }
+            } else
+                yb = sat(yb + ((flags & Perfect) || mantle >= 0 ? .50f : .25f));
             echoReady = run.stage > interval;
         } else
             chain = 0;

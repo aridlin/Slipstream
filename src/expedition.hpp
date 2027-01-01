@@ -27,6 +27,7 @@ enum Upgrade {
     Insulator,
     Coil, LineGun, AirDefence,
     PulseLens, SalvageCable, TimeCell, JumpMemory, GuardLining,
+    FirstRig, SlipCoil = FirstRig, Deadeye, Flywheel,
     Count
 };
 struct Stock {
@@ -54,7 +55,10 @@ inline constexpr Stock stock[Count] = {{"Shotgun", "Both barrels fire at once. A
                                        {"Salvage cable", "+0.5 m scrap reach", 5},
                                        {"Time cell", "+0.2 s Time Slip per full charge", 7},
                                        {"Jump memory", "Queue a jump 20 ms earlier", 5},
-                                       {"Guard lining", "+0.1 s protection after a hit", 7}};
+                                       {"Guard lining", "+0.1 s protection after a hit", 7},
+                                       {"Slip coil", "0.2s in wake or jet gives a burst\nOnce per deck. Jet heat x2", 8},
+                                       {"Deadeye", "Time Slip adds +2 gun damage\nEach shot costs up to 1/8 Yb", 10},
+                                       {"Flywheel", "Perfect landings fill Yb and EMP\nOther landings give no Yb", 9}};
 // Numeric IDs 1–3 are retained for older checkpoints and replays.
 enum Primary { Riveter = 1, Shotgun, RailLance, ArcCaster, Harpoon, Flak };
 inline const char *gunName(int w) {
@@ -373,19 +377,30 @@ struct Run {
         }
         return true;
     }
+    // A single replaceable rig lasts for the run, alongside one-flight supplies.
+    // Network and distance runs never offer rigs, even with custom rules.
+    int rig = 0;
+    bool fixedLoadout = false;
+    bool rigShop() const {
+        return !fixedLoadout && !peaceful && stage >= interval && stage < stages && stage % 2 && !floormart();
+    }
     int reshuffles = 0, upgrades = 0, saves = 0;
     float clock = 0;
     std::array<int, 3> offers{};
     // Original saves use the low 16 bits. The five 3-bit ranks above
     // them start at zero on existing runs and travel with rewind anchors.
-    static_assert(PulseLens == 16 && PulseLens + 3 * (Count - PulseLens) == 31);
+    static_assert(PulseLens == 16 && PulseLens + 3 * (FirstRig - PulseLens) == 31);
     static int rankShift(int id) { return PulseLens + 3 * (id - PulseLens); }
     int rank(int id) const {
+        if (id >= FirstRig)
+            return rig == id && !peaceful && !fixedLoadout;
         return id < PulseLens ? (upgrades >> id) & 1 : (upgrades >> rankShift(id)) & 7;
     }
     bool has(int id) const { return rank(id) != 0; }
     std::string itemTitle(int id, bool offer) const {
         std::string title = stock[id].title;
+        if (id >= FirstRig)
+            return (offer && rig ? "Swap to " : "Rig / ") + title;
         if (id >= PulseLens) title += " " + std::to_string(rank(id) + int(offer)) + "/7";
         return title;
     }
@@ -425,6 +440,8 @@ struct Run {
     bool canOrder(int id) const {
         if (id < 0 || id >= Count)
             return false;
+        if (id >= FirstRig)
+            return rigShop() && rig != id;
         int weapon = model(id);
         if (peaceful && (weapon > 0 || id == Capacitor || id == Overclock || id == Rescue ||
                          id == PulseLens || id == Bloodhound || id == SalvageCable))
@@ -485,7 +502,7 @@ struct Run {
             pool[n++] = i;
         }
         if (stage >= 5 || n < 3)
-            for (int id = PulseLens; id < Count; ++id)
+            for (int id = PulseLens; id < FirstRig; ++id)
                 if (canOrder(id)) pool[n++] = id;
         for (int k = 0; k < 3 && n; ++k) {
             int i = gen() % n;
@@ -494,8 +511,21 @@ struct Run {
             offers[k] = pool[i];
             pool[i] = pool[--n];
         }
+        // Keep the first two ordinary offers and the same RNG stream.
+        // Two rerolls reveal every rig, without offering the one fitted.
+        if (rigShop()) {
+            std::array<int, Count - FirstRig> options{};
+            int count = 0;
+            for (int id = FirstRig; id < Count; ++id)
+                if (id != rig)
+                    options[count++] = id;
+            offers[2] = options[(root % count + stage / 4 + reshuffles) % count];
+        }
     }
-    int cost(int id) const { return stock[id].price + std::min(stage - 1, 4 + sector()) + (id >= PulseLens ? 2 * rank(id) : 0); }
+    int cost(int id) const {
+        if (id >= FirstRig) return stock[id].price;
+        return stock[id].price + std::min(stage - 1, 4 + sector()) + (id >= PulseLens ? 2 * rank(id) : 0);
+    }
     bool buy(int slot) {
         if (slot == 3) {
             if (!canReroll())
@@ -512,6 +542,10 @@ struct Run {
             return false;
         cash -= cost(id);
         offers[slot] = -1;
+        if (id >= FirstRig) {
+            rig = id;
+            return true;
+        }
         if (floormart()) {
             pendingGun=model(id);
             pickupStage=std::min(stage+4,29);

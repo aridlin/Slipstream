@@ -23,7 +23,7 @@ work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katan
 work/obj/threats.o: src/heavymodels.inc src/coredeck.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/boss work/obj/main.o: src/siegetest.inc
-work/obj/main.o: src/firstreadtest.inc src/echotest.inc
+work/obj/main.o: src/firstreadtest.inc src/echotest.inc src/rigtest.inc
 work/obj/main.o: src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
@@ -53,7 +53,7 @@ work/dialogue: tests/dialogue.cpp src/dialogue.hpp src/dialogue_mix.hpp src/dial
 work/obj/sound.o: src/airbattle_audio.inc src/steps_audio.inc src/air_audio.inc src/weapon_audio.inc src/stress_audio.inc
 work/sortie work/audition: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o work/obj/music.o work/obj/packed.o work/obj/sound.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
-work/echo work/engine work/airbattle work/crossing work/fracture: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+work/loadout work/echo work/engine work/airbattle work/crossing work/fracture: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 MIX_DEPS = work/obj/sound.o work/obj/music.o work/obj/packed.o work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 work/echo_audio work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
@@ -101,10 +101,11 @@ test-cargo: outputs/Slipstream work/campaign
 	outputs/Slipstream --verify cargo --difficulty 1 --portrait
 
 .PHONY: test
-test: outputs/Slipstream work/echo work/engine work/airbattle work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
+test: outputs/Slipstream work/loadout work/echo work/engine work/airbattle work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
 	work/crossing
 	work/airbattle
 	work/airbattle_audio
+	work/loadout
 	work/echo
 	work/echo_audio
 	work/incoming_audio
@@ -138,6 +139,7 @@ test: outputs/Slipstream work/echo work/engine work/airbattle work/echo_audio wo
 	outputs/Slipstream --verify campaign
 	outputs/Slipstream --verify runner
 	outputs/Slipstream --verify checkpoint
+	outputs/Slipstream --verify rigs
 	outputs/Slipstream --verify echo
 	outputs/Slipstream --verify rewind
 	outputs/Slipstream --verify damage

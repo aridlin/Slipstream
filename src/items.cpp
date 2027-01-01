@@ -349,6 +349,40 @@ struct StockModel : Sculpture {
     }
     mat4 build(int id) {
         switch (id) {
+        case SlipCoil:
+            // Tapered air inlet with an exposed winding between the flanges.
+            rod({0, 0, -.46f}, {0, 0, .35f}, .22f, .29f, soot, 24);
+            for (int i = 0; i < 6; ++i)
+                circle({0, 0, -.36f + .115f * i}, .245f + .01f * i, .044f, i % 2 ? brass : enamel);
+            rod({0, 0, .29f}, {0, 0, .46f}, .31f, .42f, alloy, 24);
+            circle({0, 0, .47f}, .4f, .04f, enamel);
+            rod({0, 0, .46f}, {0, 0, .48f}, .35f, .35f, soot, 24);
+            return Z(-.3f) * Y(.92f) * X(-.21f);
+        case Deadeye:
+            rod({0, 0, -.48f}, {0, 0, .18f}, .21f, .21f, soot, 24);
+            for (float z : {-.39f, -.3f, .07f})
+                circle({0, 0, z}, .21f, .035f, alloy);
+            rod({0, 0, .15f}, {0, 0, .34f}, .22f, .365f, enamel, 24);
+            circle({0, 0, .34f}, .345f, .045f, soot);
+            rod({0, 0, .34f}, {0, 0, .354f}, .31f, .31f, chalk, 24);
+            for (int i = 0; i < 4; ++i) {
+                vec3 axis(cosf(tau * i / 4), sinf(tau * i / 4), 0);
+                vec3 p(0, 0, .362f);
+                rod(p + axis * .07f, p + axis * .32f, .022f, .022f, soot);
+            }
+            rod({0, .16f, -.08f}, {0, .34f, -.08f}, .096f, .125f, brass, 12);
+            return Z(.24f) * Y(.62f) * X(-.23f);
+        case Flywheel:
+            for (float z : {-.066f, .066f})
+                circle({0, 0, z}, .39f, .077f, alloy, 36);
+            for (int i = 0; i < 6; ++i) {
+                float a = tau * i / 6;
+                vec3 spoke(cosf(a), sinf(a), 0);
+                rod({}, spoke * .39f, .062f, .037f, enamel);
+            }
+            rod({0, 0, -.28f}, {0, 0, .18f}, .116f, .146f, soot, 18);
+            rod({0, 0, .18f}, {0, 0, .207f}, .086f, .086f, brass, 6);
+            return X(-.23f) * Y(.42f);
         case Count:
             spool();
             return X(.23f) * Y(-.48f);

@@ -40,6 +40,7 @@ void releaseHarpoon() {
 vec3 flakPoint{};
 static constexpr float flakRadius = 6.5f, flakCore = 2.5f, flakLifetime = .35f;
 unsigned flakHits = 0;
+int flakBonus = 0;
 float altCool = 0, altShotFX = 0, arcFX = 0;
 vec3 altTracer{}, harpoonPoint{};
 float primaryDuration(int model) const {

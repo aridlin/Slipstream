@@ -268,6 +268,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                key(Settings::Board) + " RIDE";
     constexpr float cargoY = 300.f, cargoStep = 110.f;
     float cargoX = 0;
+    // The handheld till and the receipt share one column. Keep their ink,
+    // 3-D icons and hit regions in the same logical coordinates.
+    const bool stacked = r.w < r.h * .82f;
+    const float counterZoom = stacked ? min(1.86f, (810 + 2 * extra) / 1200) : 1.f;
+    vec2 tillOffset{0};
     std::array<int, 3> cargoIcons{-1, -1, -1};
     auto box = [&](float x, float y, float a, float b, unsigned col) {
         rect(x, y, a, b, black);
@@ -694,7 +699,26 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         atm.draw(*this, g, r);
     } else if (g.shop) {
         const auto &c = g.run;
-        float w = min(543.f, width * .475f), a = width - w - 34, x = a + 24, right = a + w - 24;
+        float w = stacked ? 543.f : min(543.f, width * .475f);
+        float a = width - w - 34, x = a + 24, right = a + w - 24;
+        const vec2 pointer{mouseX, mouseY};
+        size_t start = rows.size();
+        vec2 shift{0};
+        auto column = [&](vec2 offset) {
+            if (!stacked) return;
+            for (; start < rows.size(); ++start)
+                rows[start].xy = rows[start].xy * counterZoom + shift;
+            shift = offset;
+            mouseX = (pointer.x - offset.x) / counterZoom;
+            mouseY = (pointer.y - offset.y) / counterZoom;
+        };
+        if (stacked)
+            tillOffset = {cx - (a + w * .5f) * counterZoom, 810 + extra - 798 * counterZoom};
+        auto receipt = [&](float span, bool upper) {
+            column({cx - (36 + span * .5f) * counterZoom,
+                    upper ? -extra - 15 * counterZoom : tillOffset.y - 748 * counterZoom});
+        };
+        column(tillOffset);
         bool shop = mode == Mode::Shop, end = mode == Mode::Finish;
         const bool counter = shop && c.floormart();
         const bool pickup = counter && (c.pendingGun || c.stage == 29);
@@ -718,6 +742,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         std::string depart = online ? "READY" : end ? "NEW RUN" : "FLY ON";
         if (online) {
             const float length = min(493.f, a - 70);
+            receipt(length, true);
             rect(36, 37, length, 85, black);
             rect(36, 37, 6, 85, accent);
             const auto outcome = room.coop ? (room.winner == room.seat ? "YOU MADE THE CROSSING" : "ALLY MADE THE CROSSING")
@@ -728,12 +753,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             text(54, 70, status, min(18.f, (length - 35) / (.61f * status.size())), white);
             text(54, 104, room.reconnecting ? "RECONNECTING..." :
                  room.peerReady ? "OTHER PILOT READY" : "OTHER PILOT CHOOSING", 17, legible);
+            column(tillOffset);
         }
         if (shop || end) {
             // Only the finisher's timer measures a complete crossing.
             const auto time = online && room.winner != room.seat ? std::string()
                               : std::string(g.grade()) + "   " + timeText(g.elapsed) + "   ";
-            rowText(197, time + "CONTRACTS +" + c.money(c.earned));
+            std::string fitted = c.rig && c.has(c.rig) ? std::string("    RIG / ") + stock[c.rig].title : "";
+            rowText(197, time + "CONTRACTS +" + c.money(c.earned) + fitted);
             if (online) {
                 rowText(231, health + "    ARMOUR " + two(c.shields) + "    SCRAP " + two(c.scrap));
                 rect(x, 249, w - 48, 2, black);
@@ -762,9 +789,15 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             float priceSize = min(16.f, w * .032f);
             float priceX = right - 13 - .61f * price.size() * priceSize;
             float titleSize = min({37.f, w * .07f, (priceX - x - pad - 9) / (.49f * title.size())});
-            text(x + pad, y + 41, title, titleSize, fore, true);
-            text(priceX, y + 37, price, priceSize, fore);
-            if (!sub.empty())
+            auto split = sub.find('\n');
+            const bool twoLines = split != std::string::npos;
+            text(x + pad, y + (twoLines ? 34 : 41), title, twoLines ? min(31.f, titleSize) : titleSize, fore, true);
+            text(priceX, y + (twoLines ? 31 : 37), price, priceSize, fore);
+            if (twoLines) {
+                float size = min(16.f, (w - 59 - pad) / (.61f * max(split, sub.size() - split - 1)));
+                text(x + pad, y + 56, sub.substr(0, split), size, fore);
+                text(x + pad, y + 77, sub.substr(split + 1), size, fore);
+            } else if (!sub.empty())
                 text(x + pad, y + 72, sub, min(16.f, (w - 59 - pad) / (.61f * sub.size())), fore);
         };
         const float actions = (w - 48) * (online ? 1.f : .56f);
@@ -885,6 +918,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 text(52, y, line, min(17.f, (len - 32) / (.61f * line.size())), colour);
             };
             if (!online) {
+                receipt(len, true);
                 rect(36, 37, len, 85, black);
                 caption(64,
                         std::string(g.grade()) + "   " + timeText(g.elapsed) + "    CONTRACTS +" +
@@ -899,6 +933,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     rect(52 + j * segment, 103, segment - 2, 7, j < c.book.parts ? legible : white,
                          j < c.book.parts ? 1.f : .29f);
             }
+            receipt(len, false);
             rect(36, 683, len, 81, black);
             rect(36, 683, 6, 81, accent);
             caption(712, "NEXT    /    " + two(c.stage + 1) + "    " + stageName(c.stage + 1), legible);
@@ -921,9 +956,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             text(x, 545, "INTERCEPTS     " + two(c.kills) + "     RIDES   " + two(c.rides), 17, black);
             text(x, 596, "CROSSINGS      " + two(c.book.convoys), 17, black);
         }
+        column(tillOffset);
         primary(x, 656, w - 48, end ? New : Depart, depart);
         if (shop) {
             float len = min(508.f, a - 66);
+            receipt(len, false);
             rect(36, 703, len, 54, black);
             std::string line = story::lev(c.stage);
             if(c.floormart()){
@@ -944,6 +981,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             }
             text(52, 738, line, min(17.f, (len - 30) / (.61f * line.size())), white);
         }
+        column({});
+        mouseX = pointer.x;
+        mouseY = pointer.y;
     } else if (mode == Mode::Running) {
         const auto &c = g.run;
         int length = int(g.fleet.size()) - 1;
@@ -1383,12 +1423,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     else if (c.stage == 6)
                         lesson = "ECHO BURST   /   AFTER A BURST, HOLD " + slow + " AND TAP " + dash +
                                  " AGAIN   /   25% Yb";
-                    else if (!online && c.lives && (c.stage == 7 || c.stage == 11))
+                    else if (g.echoAllowed() && c.lives && (c.stage == 7 || c.stage == 11))
                         lesson = touch ? "HOLD YB + TAP JOBS   /   CREATE AN ECHO   /   50% Yb"
                                        : slow + " + " + key(Settings::Contracts) + "   /   REPLAY YOUR LAST JUMP   /   50% Yb";
                     else if (c.leg() == 2)
                         lesson = "HOLD " + slow + " IN AIR TO SLOW TIME   /   " +
                                  timeText(g.timeSlipDuration()) + " PER FULL BAR";
+                    else if (c.leg() == 4 && g.rigActive(Flywheel))
+                        lesson = "FLYWHEEL   /   LAND FAST ON A NEW DECK TO REFILL Yb AND EMP";
                     else if (c.leg() == 4)
                         lesson = "Yb RECHARGE   /   NEW DECK +25%   /   CLEAN LANDING OR CLIMB +50%";
                     else if (c.stage > 6 && c.leg() == 1)
@@ -1422,8 +1464,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             rect(left, 131, 222, 556, black);
             text(left + 15, 174, "LOADOUT", 34, white, true);
             text(left + 15, 211, g.rules.peaceful ? "RPG" : g.weapon ? gunName(g.weapon) : "UNARMED", 18, legible);
+            if (g.run.rig && g.rigActive(g.run.rig))
+                text(left + 15, 234, g.run.itemTitle(g.run.rig, false), 16, legible);
             int y = 256;
-            for (int i = 0; i < Count; i++)
+            for (int i = 0; i < FirstRig; i++)
                 if (g.run.has(i)) {
                     text(left + 15, y, g.run.itemTitle(i, false), 16, white);
                     y += 21;
@@ -1568,7 +1612,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         wires.draw(*this, r);
     if (!online && console.practice && r.opening < 0 && !console.open)
         {
-            float top=mode==Mode::Shop?551.f:g.flagship?132.f:103.f;
+            float top=mode==Mode::Shop?(stacked ? 30 - extra : 551.f):g.flagship?132.f:103.f;
             float mid=mode==Mode::Shop?101.f:cx;
             rect(mid-58,top,116,26,black);
             center(mid,top+18,"PRACTICE",15,legible);
@@ -1604,13 +1648,17 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     glDrawArrays(GL_TRIANGLES, 0, rows.size());
     glDisable(GL_BLEND);
     glBindVertexArray(0);
+    auto icon = [&](int id, float x, float y, float side) {
+        const vec2 at = tillOffset + vec2(x,y) * counterZoom;
+        drawItemIcon(r, id, at.x, at.y, side * counterZoom);
+    };
     if (!modal && mode == Mode::Supplies && !settings.open && !atm.open && !console.open && r.opening < 0) {
         for (int j = 0; j < 3; j++)
-            drawItemIcon(r, cargoIcons[j], cargoX, cargoY + j * cargoStep, 72);
+            icon(cargoIcons[j], cargoX, cargoY + j * cargoStep, 72);
     } else if (!modal && mode == Mode::Shop && !settings.open && !atm.open && !console.open && r.opening < 0) {
-        float x = width - min(543.f, width * .475f) - 10;
+        float x = width - (stacked ? 543.f : min(543.f, width * .475f)) - 10;
         for (int j = 0; j < 3; j++)
             if (g.run.offers[j] >= 0)
-                drawItemIcon(r, g.run.offers[j], x + 78, 321 + j * 101, 69);
+                icon(g.run.offers[j], x + 78, 321 + j * 101, 69);
     }
 }

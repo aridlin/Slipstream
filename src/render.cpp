@@ -466,6 +466,14 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
         fov = min(121.f, glm::degrees(2 * atanf(tanf(.5f * glm::radians(fov)) * span)));
     }
     vp = glm::perspective(glm::radians(fov), ratio, .055f, 610.f) * glm::transpose(camera) * T(-eye);
+    if (g.shop && !menu && ratio < .82f && g.run.stage != stages && opening < 0) {
+        // Put the attendant above the till on phones. Shift the frustum
+        // without changing the lens or looking down through the floor.
+        mat4 shift(1);
+        shift[3][0] = .47f;
+        shift[3][1] = .685f;
+        vp = shift * vp;
+    }
     const bool roomScene = room >= 0 || ending >= 11.4f;
     sky.climate = menu || roomScene || opening >= 0 || g.shop ? 0 : int(g.weather);
     sky.flash = sky.climate ? g.lightning() * (sky.smooth() ? .24f : 1.f) : 0;

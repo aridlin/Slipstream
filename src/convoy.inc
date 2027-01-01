@@ -9,6 +9,7 @@ void Game::endless(int day, int route, FlightRules choice) {
     rules = choice;
     stage(r, route);
     convoy.active = true;
+    run.fixedLoadout = true;
     convoy.day = day;
     convoy.ranked = !rules.peaceful && rules.mode() != FlightRules::Custom;
     convoy.generated = 1;

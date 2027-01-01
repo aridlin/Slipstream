@@ -248,6 +248,11 @@ struct Game {
     enum Current { Still, Wake, Wash, Exhaust, Draft };
     Current current = Still;
     float currentFX = 0, heat = 0, washLock = 0, draft = 0;
+    bool rigActive(int id) const {
+        return run.stage > interval && !convoy.active && !linked && !racing &&
+               !rules.peaceful && run.has(id);
+    }
+    int coilDeck = -1, coilTicks = 0;
     float flakClock = 3.2f, shellLeft = 0;
     vec3 battery{}, impact{};
     bool racing = false, peerLive = false;

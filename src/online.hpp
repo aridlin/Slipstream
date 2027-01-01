@@ -253,6 +253,7 @@ struct Match {
         v.message.clear();
         v.stage = f.stage;
         g.rules = {};
+        entry.fixedLoadout = true;
         g.stage(entry, 1);
         g.linked = v.coop;
         g.racing = !v.coop;

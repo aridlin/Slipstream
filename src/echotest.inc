@@ -29,8 +29,24 @@ void verifyEcho() {
         input = {};
         frame();
         check(hud.echoPrimed, "No echo prompt");
-        hud.pad.fingers[0].role = Settings::TimeSlip;
-        runKey(hud.settings.keys[Settings::Contracts]);
+        if (pass) {
+            keydown(SDLK_F9);
+            frame();
+            auto press = [&](float x, int finger) {
+                SDL_Event e{};
+                e.type = SDL_FINGERDOWN;
+                e.tfinger.fingerId = finger;
+                e.tfinger.x = x * TouchPad::scale(hud.width) / hud.width;
+                e.tfinger.y = (357 + hud.extra * 2) / (810 + hud.extra * 2);
+                check(touchEvent(e), "Finger was not accepted");
+            };
+            press(205, 2);
+            press(78, 3);
+            keydown(SDLK_F9);
+        } else {
+            hud.pad.fingers[0].role = Settings::TimeSlip;
+            keydown(hud.settings.keys[Settings::Contracts]);
+        }
         check(rewind.active && rewind.intentional && !hud.contracts, "Echo control did not branch");
         rewind.advance(game, .63f);
         frame(pass ? "work/echo-back.png" : "");
