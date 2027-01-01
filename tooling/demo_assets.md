@@ -17,3 +17,16 @@ Build preview and store variants in fresh output trees. Run `python3 -B tooling/
 - Keep the Barlow and Plex font notices, the three enemy model credits in assets/THREATS.txt and transport attribution in assets/TRANSPORT.txt alongside any build using those assets.
 - Preserve the recording sheets for all 78 effect and 68 instrument samples. The two Kenney voice clips live separately in src/dialogue_pcm.hpp. Their source is also in assets/audio/SOURCES.txt. Review the unused earlier footstep and impact entries before pruning anything.
 - Linux preview archives include the model, font and recording notices. The raw executables and web interface expose recording notices. Check model and font notice delivery for raw updates, combined Rookfall builds, install targets and the web demo. Verify the actual packaged contents on each platform.
+
+## Demo packaging check
+
+Run `python3 -B tooling/verify_assets.py --demo PATH...` on the generated web embed source, the actual binaries, a clean unpacked directory and the final ZIP or tar archive. Run `python3 -B tooling/test_verify_assets.py` to test the filter itself. The ordinary private preview check retains its earlier scope.
+
+The additional check refuses file names, generated C++ imports and 24-byte fragments from four pending assets. The fragments begin eight bytes after the first PNG IDAT marker or 44 bytes into the model. This checks exact embedded data without requiring the originals in the build tree. Re-encoding, altered models, nested archives and other artwork require separate review. Check nested packages directly. A successful scan cannot establish rights.
+
+| Pending file | SHA-256 of local source |
+| --- | --- |
+| press.png | `8a69a60589aafff469d287abb699b7a3cca8e92a31132059652eb8fc5ae8cb22` |
+| Slipstream.png | `4df2c28814480a36d56b7a03faf010894763288b136a055d4d7a3167687778ff` |
+| aurelia.xz | `65440c9bbada6c0fb7e17b02d99466a97f55cbeb077e75b6e8b796dc1098e371` |
+| rookfall.png | `3a8cca49e157799068a0778c037436052f47856099b9ee3b4e4c1b71082bc1ed` |

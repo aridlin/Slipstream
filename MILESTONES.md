@@ -193,3 +193,9 @@ The original checkpoint, beacon, times and suit stay in place as Slot 1. Looking
 - The full campaign smoke runs reached Flight 30 on three difficulties and both SDL traversals finished with 84,168 inputs. Audio is unchanged from the Flight School checkpoint. See [the preview guide](tooling/preview.md) for controls and recovery.
 
 These are private, local checks. Real cross-machine tests, a physical controller, Windows and Deck runtime, uncoached pilots, the separate demo and Steam integration remain open.
+
+### 0.95 demo preparation · 2027-01-01
+
+The stricter [demo asset check](tooling/demo_assets.md) caught the pending icon in both private 3b1a0fd archives and the generated web data source. It passed the separate procedural ink renderer objects for Linux and WebAssembly. Both archives still pass the private preview check. Keep these builds private. A clean dedicated demo, full distribution checks and source approvals are still pending.
+
+The proposed four-flight route pairs Sport flights 1 and 5 with Rush flights 10 and 15 on seed 1. Independent input tests on ed08678 completed all four on Assist and Standard with four hearts, an empty bank, no rig and a prescribed primary. Twelve normal runs and six intentional echo forks reached extraction. Twelve falls recovered automatically. This covers individual flights only. Test transitions and the complete route with new players after integration.

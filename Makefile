@@ -175,6 +175,7 @@ test-cargo: outputs/Slipstream work/campaign
 
 .PHONY: test
 test: outputs/Slipstream work/score_dynamics work/score_flight work/comfort work/replay work/replay_sound work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/audio_device work/lift_audio work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/locomotion work/traversal work/supplies work/lift work/journey work/blackout
+	python3 -B tooling/test_verify_assets.py
 	work/crossing
 	work/airbattle
 	work/airbattle_audio
