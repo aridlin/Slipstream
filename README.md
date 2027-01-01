@@ -76,6 +76,8 @@ Three clean fast transfers store an extra burst. Cross the middle of a flying wi
 
 - **Hold C in the air** to slow the world to 35% speed while you look around and line up your next move. A full Yb bar gives you two seconds on Standard. Reaching a new deck restores a quarter of the bar. A perfect landing or a climb restores half.
 - **Echo Burst** unlocks on flight 6. Once your bursts are spent, hold C and tap Shift to squeeze out another midair burst for a quarter bar. A new deck resets the ability.
+- **High route** on flights 18, 22, 24, 27 and 29. At the fork, steer into the spiralling ribbons while gliding. At the top, point at the chevrons and dive to land beyond the fork for three scrap. Drop out early to return to the lower wing. This is optional in the solo campaign with enemies.
+- **Expert** pilots can bait a Harrier's first shot, then dodge away from the marked follow-up lane. Clear a mortar impact, then jump or dash through the low pressure ring. EMP can cancel it. A hard route alone leaves the original attacks in place.
 - **Run rigs** stay fitted until you swap them or start a new run. At Lev's stops after flights 5, 9, 13, 17, 21 and 25, look in slot 3. Reroll to see another. You can use one rig and one supply kit together. These choices are for the solo campaign with enemies.
   - **Slip coil** stores an extra burst after 0.2 seconds in a fighter wake or jet exhaust, once per new deck. Exhaust heats you twice as fast.
   - **Deadeye** adds two damage to each primary shot in Time Slip. Each trigger spends up to an eighth of your Yb bar, even on a miss.

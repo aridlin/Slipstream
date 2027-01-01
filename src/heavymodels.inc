@@ -77,7 +77,42 @@ struct HeavyArt:market::Sculpture {
     }
 };
 HeavyArt &heavies(){ static HeavyArt art; return art; }
+// A slotted crown around the mortar footprint rises before the front
+// expands. Its two rails mark the actual skirt and crest in world space.
+// This is an open cylinder, visually distinct from the EMP sphere.
+void drawPressure(Renderer &r, const Enemy &e) {
+    const bool warm = e.pattern == Enemy::Fuse;
+    const float h = warm ? .16f + .38f * ease(1 - e.volley / 1.04f)
+                         : .54f + .46f * ease(e.waveAge / Enemy::waveDelay);
+    const float lo = Enemy::waveBottom, hi = lo + h * (Enemy::waveTop - lo);
+    const float radius = e.radiusAt(e.waveAge);
+    auto point = [&](int j, float height, float offset = 0) {
+        const float a = j * .09817477f;
+        return e.aim + vec3((radius + offset) * cosf(a), height, (radius + offset) * sinf(a));
+    };
+    auto face = [&](vec3 a, vec3 b, vec3 c, vec3 d, float ink) {
+        for (auto v : {a, b, c, a, c, d})
+            r.strip.push_back({v, {0, 1, 0}, {ink, 3, 0}});
+    };
+    for (int j = 0; j < 64; ++j) {
+        if (warm && j % 4 >= 2)
+            continue;
+        const int k = j + 1;
+        const float w = Enemy::waveWidth;
+        // A horizontal rim remains visible from the wingsuit, while the
+        // upright strips can be read from either side at deck height.
+        face(point(j, hi, -w), point(j, hi), point(k, hi), point(k, hi, -w), j % 4 == 0 ? 0.f : 3.f);
+        face(point(j, hi), point(j, hi, w), point(k, hi, w), point(k, hi), 2.f);
+        face(point(j, hi), point(j, hi - .10f), point(k, hi - .10f), point(k, hi), 2.f);
+        if (!warm)
+            face(point(j, lo), point(k, lo), point(k, lo + .08f), point(j, lo + .08f), 3.f);
+        if (j % 4 == 0)
+            face(point(j, lo), point(k, lo), point(k + 1, hi), point(k, hi), 2.f);
+    }
+}
 void drawHeavy(Renderer &r,const Enemy &e,mat4 m,float t){
+    if (e.pattern == Enemy::Fuse || e.pattern == Enemy::Pressure)
+        drawPressure(r, e);
     auto &a=heavies();
     bool boss=e.kind==Cathedral;
     if(e.kind==Relay){

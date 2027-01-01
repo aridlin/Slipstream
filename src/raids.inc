@@ -24,34 +24,59 @@ void Game::specialistTick(Enemy &e) {
         return;
     }
     const float u = t - lock;
-    if (e.kind == Harrier && !e.locked) {
+    if (e.kind == Harrier && !e.locked && (u < .92f || !advancedAttacks())) {
         if (echoTarget())
             e.aim = echo.p + vec3(0,1.05f,0);
         else if (aggressive())
             e.aim += lead(.92f);
+        if (advancedAttacks()) {
+            // Reserve the flank at lock. The dashed trace is a promise:
+            // no correction for a later dodge, even against an echo.
+            e.pattern = Enemy::Bracket;
+            // Cut down from the fuselage towards the lower wing. Carry
+            // forward only the lead known at the first flash.
+            const bool hull = floor >= 0 && floor < int(fleet.size()) &&
+                              abs(fleet[floor].pose.local(p).x) < 1.55f;
+            e.shot = e.aim + vec3(4.7f * s, hull ? -1.12f : 0.f, 0);
+            if (!echoTarget())
+                e.shot += lead(.94f);
+        }
     }
     e.locked = true;
     if (e.kind == Harrier) {
         // A brief flash fixes the sightline. Stay on that line and the
         // cannon can still hit even if you've run toward the attacker.
-        if (u < .92f && u + step >= .92f) {
+        if (e.pattern == Enemy::Bracket && u >= 1.12f) {
+            e.pattern = Enemy::FollowUp;
+            e.aim = e.shot;
+            e.duration = lock + 1.86f;
+        }
+        const float fireAt = e.pattern == Enemy::FollowUp ? 1.86f : .92f;
+        if (u < fireAt && u + step >= fireAt) {
             vec3 dir = glm::normalize(e.aim - e.pos);
             float along = glm::dot(dir, centre - e.pos);
             if (along > 0 && along < 52) {
                 const vec3 pass = e.pos + dir * along;
-                if (glm::distance(centre, pass) < 1.17f)
-                    hitRunner(e);
-                else
+                if (glm::distance(centre, pass) < 1.17f) {
+                    if (e.pattern == Enemy::Ordinary || clearSegment(*this, e.pos, centre)) {
+                        hitRunner(e);
+                        // A direct hit spends the attack, including armour
+                        // blocks. Never double-tap a player in recovery.
+                        if (e.pattern == Enemy::Bracket)
+                            e.pattern = Enemy::Ordinary;
+                    }
+                } else
                     bulletPast(pass, centre);
             }
             e.muzzle = .15f;
             flags |= Volley;
         }
-        if (u > 1.08f) {
+        const float turn = e.pattern == Enemy::Ordinary ? 1.08f : 2.02f;
+        if (u > turn) {
             e.locked = false;
             e.pos += vec3(-s * 31, 14, 24) * step;
             e.bank = s * .72f;
-            if (u > 2.65f)
+            if (u > (e.pattern == Enemy::Ordinary ? 2.65f : 3.59f))
                 e.hp = 0;
         }
     } else if (e.kind == Winch) {

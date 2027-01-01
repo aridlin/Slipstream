@@ -2,6 +2,7 @@
 #include "formation.hpp"
 #include "threats.hpp"
 #include "airflow.inc"
+#include "thermal.inc"
 #include "blackout.inc"
 #include "vehicles.hpp"
 #include <random>
@@ -523,6 +524,11 @@ void Game::land(int id, float y) {
         } else
             chain = 0;
     }
+    // A real landing beyond both forks banks the loose skin at the crest.
+    // last advances below, so walking back cannot farm the same payout.
+    if (updraft.crest && floor < 0 && last == 4 && id == 7 && hasUpdraft())
+        collect(p, 3);
+    updraft = {};
     floor = id;
     // Either lane completes the same row. Keep floor on the actual support.
     last = max(last, formation::rowEnd(fleet, id));
@@ -1215,9 +1221,11 @@ void Game::moveRunner(Input i) {
             chain = 0;
     }
     if (!grounded) {
-        velocity.y -= dt * (diving ? 77.f : gliding ? 8.2f : 23.f);
-        velocity.y = max(velocity.y, diving ? -29.f : gliding ? (run.has(Sails) ? -3.815f : -5.45f) : -25.f);
-        airflow();
+        if (!rideUpdraft(i)) {
+            velocity.y -= dt * (diving ? 77.f : gliding ? 8.2f : 23.f);
+            velocity.y = max(velocity.y, diving ? -29.f : gliding ? (run.has(Sails) ? -3.815f : -5.45f) : -25.f);
+            airflow();
+        }
         if (team.pull > 0 && peerLive) {
             // Keep the lift on the exposed side of the lip until boots
             // clear the wing. Re-enter through the ordinary body sweep.

@@ -123,7 +123,7 @@ struct App {
     FlightGraphics *shared = nullptr;
     const char *profileName(bool story) const {
 #ifdef SLIPSTREAM_PLAYTEST
-        return preview ? "Slipstream-07-test-preview" : story ? "Slipstream-07-test-story" : "Slipstream-07-test";
+        return preview ? "Slipstream-08-test-preview" : story ? "Slipstream-08-test-story" : "Slipstream-08-test";
 #else
         return preview ? "Slipstream-preview" : story ? "Slipstream-story" : "Slipstream";
 #endif
@@ -236,7 +236,7 @@ struct App {
 
 #ifdef SLIPSTREAM_PLAYTEST
         if (!host)
-            SDL_SetWindowTitle(window, "Slipstream 0.7 playtest");
+            SDL_SetWindowTitle(window, "Slipstream 0.8 playtest");
 #endif
         hud.fromRookfall = storyMenu;
         hud.offerIntro = !preview && !inheritedDisplay && !storyMenu;
@@ -319,6 +319,8 @@ struct App {
 #include "portraittest.inc"
 #include "firstreadtest.inc"
 #include "echotest.inc"
+#include "thermaltest.inc"
+#include "acetest.inc"
 #include "rigtest.inc"
 #include "stunttest.inc"
 #include "refuelflight.inc"
@@ -1911,7 +1913,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
     }
 #ifdef SLIPSTREAM_PLAYTEST
     if (!host && argc == 2 && std::string(argv[1]) == "--version") {
-        std::cout << "Slipstream 0.7 playtest (offline)\n";
+        std::cout << "Slipstream 0.8 playtest (offline)\n";
         return 0;
     }
 #elif defined(SLIPSTREAM_DESKTOP_UPDATER)
@@ -1967,7 +1969,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         int originalW = 0, originalH = 0;
         if (host)
             SDL_GetWindowSize(host, &originalW, &originalH);
-        a.portraitCheck = record == "rigs" || record == "echo" || record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
+        a.portraitCheck = record == "thermal" || record == "ace" || record == "rigs" || record == "echo" || record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
         a.init(seed, diff, !record.empty(), story, host);
         if (portrait)
             a.togglePortrait();
@@ -2041,6 +2043,10 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.verifyDamage();
         else if (record == "rigs")
             a.verifyRigs();
+        else if (record == "thermal")
+            a.verifyThermal();
+        else if (record == "ace")
+            a.verifyAce();
         else if (record == "echo")
             a.verifyEcho();
         else if (record == "rewind")

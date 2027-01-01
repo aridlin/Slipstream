@@ -149,6 +149,16 @@ enum Event {
 };
 enum Threat { Hornet, Kite, Dart, Splitter, Gunship, Harrier, Winch, Scythe, Relay, Mortar, Cathedral };
 struct Enemy {
+    // A Harrier reserves a second lane. A Mortar sends a low annular
+    // front through the impact point. Keep both clocks on the rewind tape.
+    enum Pattern { Ordinary, Bracket, FollowUp, Fuse, Pressure };
+    Pattern pattern = Ordinary;
+    float waveAge = 0, waveGap = 0;
+    static constexpr float shellRadius = 3.65f, waveDelay = .36f, waveEnd = 1.15f;
+    static constexpr float waveTop = .48f, waveBottom = -.84f, waveWidth = .46f;
+    float radiusAt(float phase) const {
+        return shellRadius + 8.6f * sat((phase - waveDelay) / (waveEnd - waveDelay));
+    }
     int encounter = -1;
     int kind = 0, hp = 0, deck = -1;
     float age = 0, duration = 3, bank = 0, yaw = 0, hit = 0, side = 1, pitch = 0;
@@ -245,7 +255,7 @@ struct Game {
             y = min(y, deck.base.y);
         return y - 43.f;
     }
-    enum Current { Still, Wake, Wash, Exhaust, Draft };
+    enum Current { Still, Wake, Wash, Exhaust, Draft, Thermal };
     Current current = Still;
     float currentFX = 0, heat = 0, washLock = 0, draft = 0;
     bool rigActive(int id) const {
@@ -301,6 +311,14 @@ struct Game {
     }
     void relayJump(int launch, vec3 intent);
     void airflow();
+    // Discarded with the current flight, including on a rewind to launch.
+    struct Updraft {
+        bool climbing = false, crest = false;
+        static constexpr float height = 12.5f;
+    } updraft;
+    bool hasUpdraft() const;
+    vec3 updraftAt(float rise) const;
+    bool rideUpdraft(const Input &i);
     void hazards();
     float terrain(float x, float z) const;
     vec2 corridor(float z) const;
@@ -452,6 +470,11 @@ struct Game {
     bool aggressive() const {
         return rules.mode() == FlightRules::Expert ||
                (difficulty == 2 && rules.enemiesPct >= 100 && rules.attackPct <= 100);
+    }
+    // Route difficulty alone never opts a Standard player into these attacks.
+    bool advancedAttacks() const {
+        return !rules.peaceful && !linked && !racing && !convoy.active && !shop && run.stage < stages &&
+               rules.attackPct <= 80 && rules.enemiesPct >= 150;
     }
     // Predict once, then commit. Players can juke, brake or dash after lock.
     vec3 lead(float seconds) const {

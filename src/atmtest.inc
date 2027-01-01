@@ -97,7 +97,7 @@ void verifyATM() {
     // Use real button hits and reload from disk after each boundary.
     preview = true;
 #ifdef SLIPSTREAM_PLAYTEST
-    require(std::string(profileName(true)) == "Slipstream-07-test-preview", "Missing playtest preview profile");
+    require(std::string(profileName(true)) == "Slipstream-08-test-preview", "Missing playtest preview profile");
 #else
     require(std::string(profileName(true)) == "Slipstream-preview", "Missing preview profile");
 #endif

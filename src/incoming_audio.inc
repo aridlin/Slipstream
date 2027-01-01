@@ -13,7 +13,7 @@ struct Incoming {
     struct Slot {
         int kind = -1, encounter = -1;
         float age = 0;
-        bool active = false;
+        bool active = false, follow = false;
     };
     struct Cue {
         Hit a, b;
@@ -53,13 +53,19 @@ struct Incoming {
             else
                 cue = {play(t_slew, .21f, 1.83f), play(w_ratchet, .23f, 1.42f, .105f)};
             break;
-        case Cathedral:
         case Mortar:
+            if (second) {
+                cue = {play(w_metal, .29f, .67f), play(t_pass, .37f, 1.76f, .042f)};
+                break;
+            }
+            [[fallthrough]];
+        case Cathedral:
             cue = {play(t_pass, .43f, kind == Cathedral ? 1.55f : 1.29f),
                    play(t_focus, .19f, .79f)};
             break;
         case Harrier:
-            cue = {play(w_coil, .34f, .85f), play(t_slew, .25f, 1.28f, .073f)};
+            cue = second ? Cue{play(w_coil, .26f, 1.34f), play(t_slew, .23f, 1.75f, .033f)}
+                         : Cue{play(w_coil, .34f, .85f), play(t_slew, .25f, 1.28f, .073f)};
             break;
         case Scythe:
             cue = {play(t_pass, .38f, second ? .96f : 1.35f),
@@ -105,11 +111,13 @@ struct Incoming {
             const auto &e = g.foes[j];
             Slot &s = slots[j];
             const bool pilot = int(j) == g.ride && inside;
+            const bool wave = e.pattern == Enemy::Pressure;
+            const bool follow = wave || e.pattern == Enemy::FollowUp;
             bool danger = e.hp > 0 && e.arrival <= 0 && !e.stagger && e.pilot && int(j) != g.harpoonTarget;
             if (pilot)
                 danger &= !g.clinging && e.pistol > 0 && e.pistol <= .39f;
             else
-                danger &= g.ride < 0 && e.locked && !e.boarded && !e.stolen &&
+                danger &= g.ride < 0 && (e.locked || wave) && !e.boarded && !e.stolen &&
                           (e.kind != Gunship || e.volley <= 0) && e.kind != Splitter;
             if (danger && e.kind == Winch && e.volley > 0) {
                 float load = sat(glm::distance(e.pos, g.p) / 30.f);
@@ -119,8 +127,8 @@ struct Incoming {
                 }
             }
             const bool fresh = danger && (!s.active || e.encounter != s.encounter || e.kind != s.kind ||
-                                           e.age < s.age);
-            s = {e.kind, e.encounter, e.age, danger};
+                                           e.age < s.age || (follow && !s.follow));
+            s = {e.kind, e.encounter, e.age, danger, follow};
             if (!fresh)
                 continue;
             const float weight = pilot || e.kind == Dart ? 4 : e.kind == Relay ? 1 :
@@ -128,8 +136,8 @@ struct Incoming {
             if (weight > priority) {
                 choice = e.kind;
                 priority = weight;
-                pan = bearing(g, e.pos);
-                second = e.secondPass;
+                pan = bearing(g, follow ? e.aim : e.pos);
+                second = e.secondPass || follow;
             }
         }
         const bool shell = g.shellLeft > 0 && g.shellLeft <= 1.1f && g.ride < 0;

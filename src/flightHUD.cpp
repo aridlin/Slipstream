@@ -286,14 +286,19 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
 
     // Mark sharp side transfers at the actual next wing. As it leaves
     // the field of view, fold the marker into a chevron on that edge.
-    int next = g.last + 1;
+    const bool bypass = g.updraft.crest && g.hasUpdraft() && g.fleet[7].wreck < 0;
+    int next = bypass ? 7 : g.last + 1;
     if (next < int(g.fleet.size()) && g.mantle < 0 && g.ride < 0 && !g.dead &&
-        abs(g.fleet[next].base.x - g.fleet[g.last].base.x) > 10.f) {
+        (bypass || abs(g.fleet[next].base.x - g.fleet[g.last].base.x) > 10.f)) {
         const auto &d = g.fleet[next];
         vec3 before = g.fleet[g.last].base;
         vec3 point = d.pose.world(
             {d.compact() ? 0.f : copysignf(3.1f, before.x - d.base.x), 1.6f, d.compact() ? 0.f : 2.5f});
+        if (bypass)
+            point = d.pose.world({0, 1.3f, 0});
         vec2 screen = project(point);
+        if (bypass)
+            screen.y -= 32;
         bool edge = screen.x < 32 || screen.x > width - 32;
         float dir = glm::dot(point - g.p, mat3(Y(g.yaw)) * vec3(1, 0, 0)) > 0 ? 1.f : -1.f;
         vec2 at = edge ? vec2(dir > 0 ? width - 32 : 32, 403) : screen;
@@ -311,8 +316,8 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
                     }
         }
     }
-    if (g.currentFX) {
-        const char *names[] = {"", "WING WAKE", "ROTOR LIFT", "JET EXHAUST", "DRAFT"};
+    if (g.currentFX && g.current != Game::Thermal) {
+        const char *names[] = {"", "WING WAKE", "ROTOR LIFT", "JET EXHAUST", "DRAFT", "UPDRAFT"};
         const bool stored = g.rigActive(SlipCoil) && g.coilDeck == g.last && g.extra &&
                             (g.current == Game::Wake || g.current == Game::Exhaust);
         ribbon(cx, 313, stored ? "COIL   /   +1 BURST" : names[g.current], true);

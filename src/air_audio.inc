@@ -120,7 +120,8 @@ struct AirAudio {
         float field = ease(g.currentFX / .24f);
         float plume = g.current == Game::Exhaust ? field : 0;
         float wash = g.current == Game::Wash ? field : 0;
-        float lift = g.current == Game::Wake ? field : 0;
+        float lift = (g.current == Game::Wake || g.current == Game::Thermal) ? field : 0;
+        float rise = g.current == Game::Thermal ? field * sat(g.velocity.y / 16.f) : 0;
         float tow = g.current == Game::Draft ? field * g.draft : 0;
         float dive = sat(-g.velocity.y / 23.f);
         float pace = sat(g.speed / 36.f);
@@ -133,7 +134,7 @@ struct AirAudio {
             .15f * pace + .21f * dive + .075f * g.diving + (g.weather == Weather::Storm ? .082f : 0.f);
         buffeting.play(a_buffet, pressure * shieldGoal, biasGoal, .8f + .48f * pace + .32f * dive, 3);
         cloth.play(a_fabric, (.105f * g.gliding + .23f * lift + .13f * tow) * (cabin ? 0.f : 1.f),
-                   -.55f * biasGoal, .82f + .24f * pace + .24f * lift, 1);
+                   -.55f * biasGoal, .82f + .24f * pace + .24f * lift + .16f * rise, 1);
         slap.play(a_wash, .34f * wash, .4f * rotorPanGoal, 1.08f + .21f * wash, 0);
         roar.play(a_plume, (.08f + .1f * jets.load()) * jets.presence() + .29f * plume, jetPanGoal,
                   (.92f + .22f * jets.load() + .53f * g.heat) * jetRateGoal, 2);

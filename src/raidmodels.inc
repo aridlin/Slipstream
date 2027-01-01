@@ -68,6 +68,52 @@ void drawRaid(Renderer &r, const Enemy &e, const mat4 &base, float t) {
         r.draw(art.lens, base * T({0, 0, e.kind == Harrier ? -3.31f : -.91f}));
     if (!e.locked || e.kind == Scythe)
         return;
+    if (e.pattern == Enemy::Bracket || e.pattern == Enemy::FollowUp) {
+        // A dashed sight line marks the reserved shot before it becomes
+        // solid. Place the bore circles normal to the two actual shot rays.
+        auto line = [&](vec3 a, vec3 b, float width, float ink) {
+            vec3 n = glm::cross(b - a, r.eye - a);
+            n /= max(.0001f, glm::length(n));
+            // Taper into the near plane. A laser aimed through the camera
+            // should not become an opaque wall in the last metre.
+            float za = (r.vp * glm::vec4(a, 1)).w, zb = (r.vp * glm::vec4(b, 1)).w;
+            if (max(za, zb) <= 0)
+                return;
+            if (za < 0)
+                a += (b - a) * (-za / (zb - za));
+            if (zb < 0)
+                b += (a - b) * (-zb / (za - zb));
+            vec3 na = n * min(width, max(0.f, za) * .007f);
+            vec3 nb = n * min(width, max(0.f, zb) * .007f);
+            for (auto v : {a - na, a + na, b + nb, a - na, b + nb, b - nb})
+                r.strip.push_back({v, {0, 1, 0}, {ink, 3, 0}});
+        };
+        auto sight = [&](vec3 target, bool reserve) {
+            const vec3 d = target - e.pos;
+            const float length = glm::length(d);
+            if (length < .01f)
+                return;
+            const bool flash = !reserve && e.muzzle > 0;
+            for (int j = 0; j < 20; ++j)
+                line(e.pos + d * (.073f * j), e.pos + d * (.073f * j + (reserve ? .044f : .073f)),
+                     flash ? .16f : reserve ? .047f : .035f, reserve || flash ? 3.f : 2.f);
+            vec3 x = glm::cross(d, vec3(0, 1, 0));
+            x *= 1.17f / max(.001f, glm::length(x));
+            const vec3 y = glm::cross(d / length, x);
+            const vec3 at = target - d * min(.7f, 10.5f / length);
+            auto ring = [&](int j) {
+                const float a = j * .26179939f;
+                return at + cosf(a) * x + sinf(a) * y;
+            };
+            for (int j = 0; j < 24; ++j)
+                if ((!reserve || j % 2 == 0) && j % 6 != 5)
+                    line(ring(j), ring(j + 1), reserve ? .045f : .039f, reserve ? 3.f : 2.f);
+        };
+        sight(e.aim, false);
+        if (e.pattern == Enemy::Bracket)
+            sight(e.shot, true);
+        return;
+    }
     vec3 a = e.pos, b = e.kind == Winch ? e.shot : e.aim;
     if (e.kind == Harrier)
         b = a + (b - a) * 1.47f;

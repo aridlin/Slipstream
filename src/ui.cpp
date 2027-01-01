@@ -1140,10 +1140,41 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 }
             }
             bool grab = false, lock = false, snag = false;
+            const char *danger = nullptr;
+            float deadline = 100.f;
+            auto warn = [&](float when, const char *cue) {
+                if (when >= 0 && when < deadline) {
+                    deadline = when;
+                    danger = cue;
+                }
+            };
             for (int j = 0; j < int(g.foes.size()); j++) {
                 const auto &e = g.foes[j];
                 if (!e.hp || (e.kind == Dart && e.arrival > .095f) || j == g.ride)
                     continue;
+                // The attacker can be behind us, or just outside a narrow view.
+                // Keep the most urgent nearby attack on the action ribbon.
+                const char *pressure = "RING";
+                if (e.pattern == Enemy::Pressure && e.waveGap >= -Enemy::waveWidth &&
+                    e.waveGap <= e.radiusAt(Enemy::waveEnd) - e.radiusAt(e.waveAge) + Enemy::waveWidth &&
+                    g.p.y <= e.aim.y + Enemy::waveTop &&
+                    g.p.y + g.eyeHeight() + .22f >= e.aim.y + Enemy::waveBottom) {
+                    const float travel = (e.waveGap - Enemy::waveWidth) * (Enemy::waveEnd - Enemy::waveDelay) /
+                                         (e.radiusAt(Enemy::waveEnd) - Enemy::shellRadius);
+                    const float eta = max(0.f, Enemy::waveDelay - e.waveAge) + max(0.f, travel);
+                    if (eta <= .62f && (g.floor >= 0 || g.velocity.y <= 0)) {
+                        pressure = g.floor >= 0 ? "JUMP" : canBurst ? "DASH" : "EVADE";
+                        warn(eta, g.floor >= 0 ? "JUMP OVER RING" : canBurst ? "BURST THROUGH RING" : "EVADE RING");
+                    }
+                } else if (e.pattern == Enemy::Fuse && e.locked &&
+                           glm::distance(g.p + vec3(0, .97f, 0), e.aim) < Enemy::shellRadius + 2.8f)
+                    warn(e.volley, "MORTAR   /   MOVE");
+                else if (e.locked && (e.pattern == Enemy::Bracket || e.pattern == Enemy::FollowUp)) {
+                    const vec3 d = e.aim - e.pos, relative = g.p + vec3(0, .97f, 0) - e.pos;
+                    float t = glm::dot(relative, d) / max(.001f, glm::dot(d, d));
+                    if (t > 0 && glm::length(relative - d * t) < 2.6f)
+                        warn(e.remaining(), e.pattern == Enemy::Bracket ? "TWO SHOTS   /   DODGE" : "SECOND SHOT   /   DODGE");
+                }
                 vec2 q = projection(e.pos);
                 snag |= g.grabbable(e);
                 if (g.inReach(e))
@@ -1152,8 +1183,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     g.canWreck(e, e.deck))
                     lock = true;
                 if (q.x < 0 || q.x > width || q.y < -extra || q.y > 810 + extra) {
-                    if (e.kind == Dart || (e.kind >= Gunship && e.locked)) {
-                        vec3 local = glm::transpose(mat3(Y(g.yaw) * X(g.pitch))) * (e.pos - r.eye);
+                    if (e.kind == Dart || (e.kind >= Gunship && e.locked) || e.pattern == Enemy::Pressure) {
+                        vec3 source = e.pattern == Enemy::Pressure ? e.aim : e.pos;
+                        vec3 local = glm::transpose(mat3(Y(g.yaw) * X(g.pitch))) * (source - r.eye);
                         vec2 v(local.x, -local.y);
                         if (glm::length(v) < .05f)
                             v = {0, 1};
@@ -1183,9 +1215,16 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 if (e.kind == Gunship)
                     q = projection(e.pos + vec3(0, 1.9f, 0));
                 float y = max(110.f, q.y - .72f * h - 32);
+                if (e.pattern != Enemy::Ordinary) {
+                    q.x = clamp(q.x, 52.f, width - 52.f);
+                    float top = q.x > 367 && q.x < width - 367 ? 138.f : 215.f;
+                    y = clamp(q.y - .72f * h - 32, top - extra, 750.f + extra);
+                }
                 rect(q.x - 45, y, 90, 25, black);
                 const char *state = e.kind==Cathedral ? (g.bossShielded()?"SHIELD":"CORE") :
                                     e.kind==Relay && e.boarded ? "RELAY" : e.kind==Relay && e.locked?"DRAIN":
+                                    e.pattern == Enemy::Pressure ? pressure :
+                                    e.pattern == Enemy::Bracket ? "TWO SHOTS" :
                                     e.kind==Mortar && e.locked ? "MOVE" : e.stagger > 0 ? "STUNNED"
                                     : e.locked && e.kind == Scythe  ? "SLIDE"
                                     : e.locked && e.kind == Winch   ? "DASH"
@@ -1213,7 +1252,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 call = "";
             else if (g.onCore())
                 call = "";
-            else if (g.hookTarget() >= 0)
+            else if (danger && !contracts && !g.nextHold().ready) {
+                badgeScale = portrait ? 1.68f : 1.16f;
+                call = danger;
+            } else if (g.hookTarget() >= 0)
                 call = (g.floor>=0 ? jump + " + " : "") + key(Settings::Board) + "   BOARD CATHEDRAL";
             else if (g.reel.latched)
                 call = jump + "   RELEASE EARLY";
@@ -1277,6 +1319,13 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     call = "HOLD " + jump + " TO SPRING OFF YOUR ECHO";
                 else if (g.echo.active && g.echo.age < 1.4f && glm::distance(g.p, g.echo.p) > 3.f)
                     call = "SOVA II   /   I'll draw their fire.";
+                else if (g.last == 4 && g.hasUpdraft() && g.updraft.crest && g.fleet[7].wreck < 0)
+                    call = "LAND AT STREAMERS   /   +" + std::to_string(3 + g.run.has(Bloodhound)) + " SCRAP";
+                else if (g.last == 4 && g.hasUpdraft() && g.updraft.climbing)
+                    call = "HOLD " + jump + "   /   RIDE THE UPDRAFT";
+                else if (g.last == 4 && g.hasUpdraft() && g.floor == 4 &&
+                         glm::dot(g.sight(), glm::normalize(g.updraftAt(0) - g.p)) > .69f)
+                    call = "UPDRAFT   /   HOLD " + jump + " TO GLIDE IN";
                 else if (firstGap && g.floor == 0) {
                     badgeScale = portrait ? 1.8f : 1.32f;
                     call = g.speed < 4 ? (touch ? "STICK UP TO RUN" : key(Settings::Forward) + "  RUN")

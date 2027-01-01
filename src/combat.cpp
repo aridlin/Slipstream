@@ -860,6 +860,7 @@ void Game::combat(Input i) {
                     e.stagger = 1.5f;
                     e.volley = e.muzzle = 0;
                     e.locked = false;
+                    e.pattern = Enemy::Ordinary;
                 } else
                     e.hp = 0;
                 if (e.hp <= 0)

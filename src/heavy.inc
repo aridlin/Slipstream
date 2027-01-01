@@ -50,6 +50,24 @@ void Game::heavyTick(Enemy &e) {
         e.bank=s*.3f*sinf(t*3);
         return;
     }
+    if (e.pattern == Enemy::Pressure) {
+        // Hold the marked height even in mid-air. A runner above the crest
+        // or below the skirt is clear. Test the swept radial gap so a fast
+        // pass through the moving front still counts.
+        e.waveAge += step;
+        const vec3 d = p - e.aim;
+        const float gap = glm::length(vec2(d.x, d.z)) - e.radiusAt(e.waveAge);
+        if (e.waveAge > Enemy::waveEnd)
+            e.pattern = Enemy::Ordinary;
+        else if (e.waveAge >= Enemy::waveDelay &&
+                 min(gap, e.waveGap) <= Enemy::waveWidth && max(gap, e.waveGap) >= -Enemy::waveWidth &&
+                 d.y <= Enemy::waveTop && d.y + eyeHeight() + .22f >= Enemy::waveBottom) {
+            if (dashLeft <= 0)
+                hitRunner(e);
+            e.pattern = Enemy::Ordinary;
+        }
+        e.waveGap = gap;
+    }
     const bool boss=e.kind==Cathedral;
     if(boss) {
         const int phase=bossShielded()?1:e.hp>14?2:3;
@@ -102,6 +120,10 @@ void Game::heavyTick(Enemy &e) {
     e.volley-=step;
     if(!e.locked && e.volley<=0 && (boss || t<5.f)){
         e.locked=true;
+        if (!boss && advancedAttacks()) {
+            e.pattern = Enemy::Fuse;
+            e.waveAge = 0;
+        }
         e.aim = centre + (aggressive() ? lead((boss && bossPhase == 3 ? .76f : 1.04f) * .96f)
                                        : vec3(velocity.x, 0, velocity.z) * .58f);
         e.shot=e.pos;
@@ -112,7 +134,14 @@ void Game::heavyTick(Enemy &e) {
     } else if(e.locked && e.volley<=0) {
         e.locked=false;
         explode(e.aim,1.52f);
-        if(glm::distance(centre,e.aim)<3.65f && dashLeft<=0) hitRunner(e);
+        if (glm::distance(centre, e.aim) < Enemy::shellRadius && dashLeft <= 0) {
+            hitRunner(e);
+            e.pattern = Enemy::Ordinary;
+        } else if (e.pattern == Enemy::Fuse) {
+            e.pattern = Enemy::Pressure;
+            e.waveAge = 0;
+            e.waveGap = glm::length(vec2(p.x - e.aim.x, p.z - e.aim.z)) - Enemy::shellRadius;
+        }
         e.volley=boss ? (bossPhase==1?1.8f:bossPhase==2?1.23f:.72f) : 1.36f;
     }
 }
