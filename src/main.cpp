@@ -322,6 +322,7 @@ struct App {
 #include "thermaltest.inc"
 #include "acetest.inc"
 #include "rigtest.inc"
+#include "depthtest.inc"
 #include "stunttest.inc"
 #include "refuelflight.inc"
     void interact() {
@@ -1993,6 +1994,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.introSmoke();
         else if (record == "tanker")
             a.previewTanker();
+        else if (record == "depth")
+            a.verifyDepth();
         else if (record == "firstread")
             a.verifyFirstRead();
         else if (record == "portrait")

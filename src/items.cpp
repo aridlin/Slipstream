@@ -504,7 +504,8 @@ void drawItemIcon(Renderer &r, int upgrade, float cx, float cy, float size) {
     glUseProgram(r.prog);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, r.plate);
-    mat4 vp = glm::ortho(-.545f, .545f, -.545f, .545f, .01f, 7.f) * T({0, 0, -3});
+    mat4 vp = glm::ortho(-.545f, .545f, -.545f, .545f, .01f, 7.f);
+    glUniform1i(uniform("iconPass"), 1);
     glUniformMatrix4fv(uniform("vp"), 1, GL_FALSE, glm::value_ptr(vp));
     glUniform3f(uniform("camera"), 0, 0, 3);
     glUniform3f(uniform("feet"), 0, 200, 0);
@@ -526,7 +527,8 @@ void drawItemIcon(Renderer &r, int upgrade, float cx, float cy, float size) {
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_SCISSOR_TEST);
     glViewport(0, 0, r.w, r.h);
-    glUniformMatrix4fv(uniform("vp"), 1, GL_FALSE, glm::value_ptr(r.vp));
+    glUniform1i(uniform("iconPass"), 0);
+    glUniformMatrix4fv(uniform("vp"), 1, GL_FALSE, glm::value_ptr(r.relativeVP));
     glUniform3fv(uniform("camera"), 1, glm::value_ptr(r.eye));
     glUniform1f(uniform("pixel"), r.h >= 970 ? 2 : 1);
 }

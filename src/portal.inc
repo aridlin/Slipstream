@@ -57,7 +57,10 @@ void launcherSparks(Frame f, float age, float radius) {
         float t = sat(age * 1.23f - .23f * fabsf(cosf(i * 4.12f)));
         vec3 axis = f.x * cosf(a) + f.y * sinf(a), side = f.y * cosf(a) - f.x * sinf(a);
         float reach = radius * (.54f + .44f * sinf(i * 2.127f));
-        vec3 head = f.p + axis * (reach * (1 - (1 - t) * (1 - t))) - f.y * (.43f * reach * t * t);
+        // The glint is in front, then the shock ring. Scatter the sparks
+        // through a shallow volume behind it so crossing streaks stay distinct.
+        const vec3 source = f.p + f.z * (radius * .003f * (1 + i));
+        vec3 head = source + axis * (reach * (1 - (1 - t) * (1 - t))) - f.y * (.43f * reach * t * t);
         vec3 tail = head - axis * (.34f * radius * (1 - t) * t * 3.f);
         vec3 w = side * (.018f * radius * sinf(3.141593f * t));
         quad(tail - w, head - w * .14f, head + w * .14f, tail + w, i % 3 ? stripe : light);
@@ -71,13 +74,14 @@ void launcherSparks(Frame f, float age, float radius) {
     }
     // A crisp four-point glint at magnetic contact.
     float flash = sinf(3.141593f * sat(age * 1.82f)) * radius;
-    if (flash > 0)
-        for (float s : {-1.f, 1.f}) {
-            vec3 c = f.p;
-            vec3 x = f.x * flash, y = f.y * flash;
-            quad(c - y * .053f, c + x * (.67f * s), c + y * .053f, c, light);
-            quad(c - x * .053f, c + y * (.44f * s), c + x * .053f, c, light);
-        }
+    if (flash > 0) {
+        const vec3 c = f.p - f.z * (.008f * radius);
+        for (float s : {-1.f, 1.f})
+            for (float t : {-1.f, 1.f}) {
+                const vec3 x = f.x * (s * flash), y = f.y * (t * flash);
+                quad(c, c + x * .67f, c + (x + y) * .049f, c + y * .44f, light);
+            }
+    }
 }
 
 // The returned frame drives the actual left wrist. Until the catch, the

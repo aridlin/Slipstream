@@ -49,6 +49,12 @@ struct District {
     void init();
     void draw(const Renderer &, const Game &, const mat4 &camera);
 };
+// All programs sharing the flight buffer use the same increasing depth.
+// Reconstruct distance from interpolated reciprocal W per fragment so long
+// decks intersect correctly. sqrt gives extra precision near the hands on
+// 16-bit buffers. Keep 1.0 free for the sky beyond the 610 m clip plane.
+#define SLIP_FLIGHT_DEPTH "float flightDepth(){return inversesqrt(640.0*gl_FragCoord.w);}\n"
+
 struct Renderer {
     const Game *partner = nullptr;
     float opening = -1, room = -1, ending = -1;
@@ -67,7 +73,9 @@ struct Renderer {
     District district;
     Mesh planes[10], parts[17], effects, marks[2];
     int modelLoc{}, w = 0, h = 0;
-    mat4 vp{};
+    // HUD anchors retain a full world VP. Meshes subtract the eye before
+    // applying the lens, while fine local detail is still representable.
+    mat4 vp{}, relativeVP{};
     bool worldSpace = false;
     vec3 eye{};
     std::vector<Vertex> strip;

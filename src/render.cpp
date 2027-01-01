@@ -128,15 +128,17 @@ void Renderer::init() {
  layout(location=1)in vec3 normal;
  layout(location=2)in vec3 tint;
  uniform mat4 model,vp;
+ uniform vec3 camera;
  out vec3 w,n,style,localP,localN;
- void main(){w=(model*vec4(position,1)).xyz;
+ void main(){
+ w=mat3(model)*position+(model[3].xyz-camera);
  localP=position; localN=normal; n=mat3(model)*normal;style=tint;gl_Position=vp*vec4(w,1);}
  )",
-                  (std::string("#version 330 core\n") + materialGLSL + R"(
+                  (std::string("#version 330 core\n") + materialGLSL + SLIP_FLIGHT_DEPTH R"(
  uniform vec3 camera,feet;
  uniform sampler2D plate;
  uniform float pixel;
- uniform bool softSky;
+ uniform bool softSky, iconPass;
  in vec3 w,n,style;out vec4 color;
  uniform vec3 inks[4];
  uniform float daylight;
@@ -144,17 +146,18 @@ void Renderer::init() {
  uniform float echoInk;
  uniform float sheared;
  void main(){
+   gl_FragDepth=iconPass ? gl_FragCoord.z : flightDepth();
    if(sheared!=0. && localP.z<6. && sheared*localP.x>3.1+.19*sin(11.*localP.z)+.1*cos(17.*localP.y)) discard;
    if(ghostPass){
        if(mod(floor(gl_FragCoord.x/2.)+floor(gl_FragCoord.y/2.),2.)<1.) discard;
        color=vec4(.47,.95,.94,1.);return;
    }
-   vec3 N=normalize(n),V=normalize(camera-w);
+   vec3 N=normalize(n),V=normalize(-w);
    if(echoInk>0.){
        // Stationary screen-printed gaps, no flicker or extra palette colour.
        vec2 p=floor(gl_FragCoord.xy/pixel);
        float stipple=(mod(p.x*7.+p.y*11.,17.)+.5)/17.;
-       if(stipple>=echoInk*smoothstep(.86,1.81,length(camera-w))) discard;
+       if(stipple>=echoInk*smoothstep(.86,1.81,length(w))) discard;
        if(style.y < -4.5){
            int tint=abs(style.z)>.57 ? 0 : clamp(int(style.x+.5),0,3);
            color=vec4(inks[tint]/255.,1.);return;
@@ -168,12 +171,12 @@ void Renderer::init() {
        color=vec4(inks[tint]/255.,1.);return;
    }
    if(dot(N,V)<0.)N=-N;
-   float glint=surfaceDetail(N,V,style,length(camera-w));
+   float glint=surfaceDetail(N,V,style,length(w));
    float t=style.x+style.z*(dot(N,normalize(vec3(-.57,.82,.29)))*1.38-.48);
    t+=glint;
-   float height=feet.y-w.y;
+   float height=(feet.y-camera.y)-w.y;
    if(height>=-.12&&height<8.&&N.y>.44){
-     float shadow=1.-smoothstep(.20,.41+.06*height,length(feet.xz-w.xz));
+     float shadow=1.-smoothstep(.20,.41+.06*height,length((feet.xz-camera.xz)-w.xz));
      t-=shadow*max(.35,2.4-.32*height);
    }
    t-=(1.-smoothstep(.035,.14,abs(dot(V,N))))*min(style.z*3.,1.16);
@@ -193,7 +196,7 @@ void Renderer::init() {
      float g=softSky?.89:((mod(px.x+px.y,4.)<1.)?.58:.99);
      color=vec4(vec3(g),1.);return;
    }
-   t=clamp(mix(t,2.25,smoothstep(98.,296.,distance(camera,w))),0.,3.);
+   t=clamp(mix(t,2.25,smoothstep(98.,296.,length(w))),0.,3.);
    float d=floor(fract(t)*8.+.5);
    float f=texelFetch(plate,ivec2(vec2(d,style.y)*8.+mod(px,8.)),0).r;
    color=vec4(inks[clamp(int(floor(t)+step(.5,f)),0,3)]/255.*daylight,1.);
@@ -239,7 +242,9 @@ void Renderer::draw(Mesh &m, const mat4 &model) {
     if (worldSpace && m.extent.x >= 0) {
         // Transform six clip planes into mesh space. Reject only if every
         // corner is outside the same plane, including for nonuniform scales.
-        mat4 planes = glm::transpose(vp * model);
+        mat4 relative = model;
+        relative[3] -= glm::vec4(eye, 0);
+        mat4 planes = glm::transpose(relativeVP * relative);
         for (int axis = 0; axis < 3; ++axis)
             for (float sign : {-1.f, 1.f}) {
                 const auto p = planes[3] + sign * planes[axis];
@@ -466,15 +471,16 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
         const float span = powf(1.2f / max(.4f, ratio), .68f);
         fov = min(121.f, glm::degrees(2 * atanf(tanf(.5f * glm::radians(fov)) * span)));
     }
-    vp = glm::perspective(glm::radians(fov), ratio, .055f, 610.f) * glm::transpose(camera) * T(-eye);
+    relativeVP = glm::perspective(glm::radians(fov), ratio, .055f, 610.f) * glm::transpose(camera);
     if (g.shop && !menu && ratio < .82f && g.run.stage != stages && opening < 0) {
         // Put the attendant above the till on phones. Shift the frustum
         // without changing the lens or looking down through the floor.
         mat4 shift(1);
         shift[3][0] = .47f;
         shift[3][1] = .685f;
-        vp = shift * vp;
+        relativeVP = shift * relativeVP;
     }
+    vp = relativeVP * T(-eye);
     const bool roomScene = room >= 0 || ending >= 11.4f;
     sky.climate = menu || roomScene || opening >= 0 || g.shop ? 0 : int(g.weather);
     sky.flash = sky.climate ? g.lightning() * (sky.smooth() ? .24f : 1.f) : 0;
@@ -482,7 +488,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
         sky.flash = 0;
     const float travel = menu ? t * 11 : g.originZ() - eye.z;
     if (!roomScene)
-        sky.prepare(vp, eye, travel, w, h);
+        sky.prepare(relativeVP, eye, travel, w, h);
     glViewport(0, 0, w, h);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
@@ -498,7 +504,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     glDisable(GL_BLEND);
     glDepthFunc(GL_LEQUAL);
     glUseProgram(prog);
-    glUniformMatrix4fv(glGetUniformLocation(prog, "vp"), 1, GL_FALSE, glm::value_ptr(vp));
+    glUniformMatrix4fv(glGetUniformLocation(prog, "vp"), 1, GL_FALSE, glm::value_ptr(relativeVP));
     glUniform3fv(glGetUniformLocation(prog, "camera"), 1, glm::value_ptr(eye));
     glUniform3fv(glGetUniformLocation(prog, "feet"), 1, glm::value_ptr(feet));
     glUniform1f(glGetUniformLocation(prog, "pixel"), h >= 970 ? 2 : 1);
@@ -512,7 +518,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     strip.clear();
     if (opening >= 0) {
         prologueDraw(*this);
-        sky.draw(vp, eye, travel, menu, w, h, plate);
+        sky.draw(relativeVP, eye, travel, menu, w, h, plate);
         glBindVertexArray(0);
         glDisable(GL_DEPTH_TEST);
         return;
@@ -851,7 +857,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     if (sky.climate == int(Weather::Front))
         district.draw(*this, g, camera);
     worldSpace = false;
-    sky.draw(vp, eye, travel, menu, w, h, plate);
+    sky.draw(relativeVP, eye, travel, menu, w, h, plate);
     if ((menu && form > 0) || (!menu && !g.shop)) {
         glUseProgram(prog);
         glBindTexture(GL_TEXTURE_2D, plate);

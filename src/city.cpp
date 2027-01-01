@@ -11,14 +11,14 @@ layout(location=0) in vec3 position;
 layout(location=1) in vec3 detail;
 layout(location=2) in vec3 material;
 uniform mat4 vp;
-uniform vec3 offset;
+uniform vec3 offset,eye;
 out vec3 world,st;
 flat out vec3 paint;
 void main(){
     world=position+offset;
     st=detail;
     paint=material;
-    gl_Position=vp*vec4(world,1.);
+    gl_Position=vp*vec4(position+(offset-eye),1.);
 }
 )GLSL";
 constexpr char streetsFS[] = R"GLSL(#version 330 core
@@ -55,7 +55,9 @@ float ash(vec2 p){
     return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
 }
 
+)GLSL" SLIP_FLIGHT_DEPTH R"GLSL(
 void main(){
+    gl_FragDepth=flightDepth();
     int kind=int(paint.y+.5);
     float r=distance(world,eye);
     vec2 px=floor(vec2(gl_FragCoord.x,-gl_FragCoord.y)/pixel);
@@ -379,7 +381,7 @@ void District::draw(const Renderer &r, const Game &game, const mat4 &camera) {
     glUseProgram(program);
     auto loc = [&](const char *id) { return glGetUniformLocation(program, id); };
     glUniform3fv(loc("eye"), 1, glm::value_ptr(r.eye));
-    glUniformMatrix4fv(loc("vp"), 1, GL_FALSE, glm::value_ptr(r.vp));
+    glUniformMatrix4fv(loc("vp"), 1, GL_FALSE, glm::value_ptr(r.relativeVP));
     glUniform1i(loc("skyMode"), int(r.sky.mode));
     glUniform1f(loc("pixel"), r.h >= 970 ? 2 : 1);
     glUniform1i(loc("plates"), 0);
@@ -413,7 +415,7 @@ void District::draw(const Renderer &r, const Game &game, const mat4 &camera) {
             band.street.upload(batch.data(), int(batch.size()));
         }
         vec3 offset(0, ground, origin + span * n);
-        auto planes = glm::transpose(r.vp * T(offset));
+        auto planes = glm::transpose(r.relativeVP * T(offset - r.eye));
         bool seen = true;
         for (int axis = 0; axis < 3; axis++)
             for (float s : {-1.f, 1.f}) {
