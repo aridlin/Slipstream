@@ -31,6 +31,18 @@ def patch(old, new):
 
 # Only the generated translation unit and its adjacent headers change.
 # The active profile already records non-sandbox, solo campaign victories.
+# Extend only the visitor shader in the generated Rookfall tree.
+marker='    if((flags&32)!=0){'
+renderer=edit((source/'renderer.hpp').read_text(),marker,r'''    // Aurelia's flat sprite stores RGB555 in the visitor slot. The high
+    // bit is reserved for authored colour. Other visitors use indices 1-31.
+    if(ink>=128){
+      int rgb=((ink-128)<<8)|int(texel.g*255.+.5);
+      outColor=vec4(vec3((rgb>>10)&31,(rgb>>5)&31,rgb&31)/31.,1.);
+      return;
+    }
+'''+marker)
+(out/'renderer.hpp').write_text(renderer)
+
 app = (source / 'app.cpp').read_text()
 app = edit(app, 'static void invoke(int id,bool dance=false){', r'''
 static constexpr int titleSlipstream=titleFocusCount;
