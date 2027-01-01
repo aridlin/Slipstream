@@ -29,7 +29,7 @@ work/obj/threats.o: src/arrival.inc src/blast.inc src/gunship.inc src/itemgeomet
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
 work/obj/ui.o: src/room_ui.inc assets/mono.ttf assets/display.ttf
-work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
@@ -61,9 +61,10 @@ work/rooms: tests/rooms.cpp $(filter-out work/obj/main.o,$(OBJECTS))
 	@test -n "$(TEST_ROOM_URL)"
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) '-DSLIPSTREAM_ROOM_URL="$(TEST_ROOM_URL)"' $^ $(LDLIBS) -o $@
 .PHONY: test
-test: outputs/Slipstream work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies
+test: outputs/Slipstream work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies
 	work/supplies
 	work/traversal
+	work/collision
 	work/telemetry
 	work/jobcheck
 	work/combat

@@ -178,9 +178,6 @@ struct Game {
         bool ready = false;
     };
     float holdRadius() const { return (run.has(LongReach) ? 2.85f : 2.16f) * (weapon ? 1.f : 1.48f); }
-    // Expand broad-phase bounds for extended reaches, keeping previews
-    // and contact checks in step on the widest wing and tail surfaces.
-    float holdMargin() const { return max(0.f, rules.reach(holdRadius()) - holdRadius()); }
     Hold findHold(int id, vec3 at, vec3 travel, bool anticipate = false) const;
     Hold nextHold() const;
     int rung = 0, stepHand = 0, lastButtons = 0, stepQueue = 0, climbed = 0;

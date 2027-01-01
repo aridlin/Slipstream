@@ -150,7 +150,24 @@ namespace {
 // Match the floor, mouth, lintel and closed forward bulkhead in carrier.cpp.
 // The baked outer fuselage extends well beyond the back of the cargo hold.
 constexpr float doorway = 4.09f, aft = 4.46f, bulkhead = -6.81f, nose = -33.05f;
-constexpr float clearance = 6.115f, bodyHeight = 1.79f, radius = .245f;
+constexpr float clearance = 6.115f, bodyHeight = 1.79f, bodyRadius = .245f;
+constexpr float finStart = 6.65f, finEnd = 13.55f, finBase = -1.26f, finWidth = .15f;
+float finTop(float z) {
+    return finBase + 5.23f * sat((z - finStart) / 4.92f);
+}
+bool touchesFin(vec3 foot) {
+    // The highest point under the shoulders is on the aft side of the slope.
+    return abs(foot.x) < finWidth + bodyRadius && foot.z + bodyRadius > finStart &&
+           foot.z - bodyRadius < finEnd && foot.y < finTop(foot.z + bodyRadius) && foot.y + bodyHeight > finBase;
+}
+
+// Use the full horizontal reach in the moving frame for both the glove
+// marker and the actual catch. An empty-handed Grapnel reaches past 18 m
+// from the centre of a flying wing even on Standard.
+bool nearHull(const Craft &d, vec3 q, float reach) {
+    return abs(q.x) <= 14.f + reach && q.z <= 13.61f + reach &&
+           q.z >= (d.style == 5 ? nose : -13.61f) - reach;
+}
 Column carrierColumn(float x, float z) {
     Column c;
     x = abs(x);
@@ -181,7 +198,7 @@ Column carrierColumn(float x, float z) {
 float footSurface(int hull, vec3 at) {
     // Do not let a valid foot-only contact bypass a shoulder touching
     // the inner wall. The body probe resolves the wall before grounding.
-    if (hull == 5 && at.y < 5.8f && at.z > bulkhead && at.z <= aft && abs(at.x) > doorway - radius)
+    if (hull == 5 && at.y < 5.8f && at.z > bulkhead && at.z <= aft && abs(at.x) > doorway - bodyRadius)
         return -100;
     if (hull != 5 || at.y < 5.8f || at.z <= bulkhead)
         return roof(hull, at.x, at.z);
@@ -258,13 +275,20 @@ bool sweepBody(int hull, vec3 a, vec3 b, Strike &hit) {
 // At long travel distances converting a point back to world coordinates
 // can round it past a sharp step, e.g. from a nacelle into the wing wall.
 // Prefer the neighbouring representable point on the clear side.
-vec3 worldContact(const Pose &pose, int hull, vec3 foot) {
+vec3 worldContact(const Pose &pose, int hull, vec3 foot, bool grounded = false) {
     vec3 out = pose.world(foot);
-    Slab part;
-    if (intersects(hull, pose.local(out), part)) {
+    auto valid = [&](vec3 world) {
+        vec3 local = pose.local(world);
+        Slab part;
+        // A rounded point just off a wing is clear too, but cannot
+        // support the runner. Stay on the same side of the step.
+        return !intersects(hull, local, part) &&
+               (!grounded || abs(supportSurface(hull, local) - local.y) < .002f);
+    };
+    if (!valid(out)) {
         for (vec3 delta : {vec3(0, 0, .001f), vec3(0, 0, -.001f), vec3(.001f, 0, 0), vec3(-.001f, 0, 0)}) {
             auto n = pose.world(foot + delta);
-            if (!intersects(hull, pose.local(n), part))
+            if (valid(n))
                 return n;
         }
     }
@@ -272,7 +296,7 @@ vec3 worldContact(const Pose &pose, int hull, vec3 foot) {
 }
 
 bool insideHold(vec3 q) {
-    return q.z <= 1.5f && q.z >= bulkhead + radius && abs(q.x) <= doorway - radius && q.y >= -.025f &&
+    return q.z <= 1.5f && q.z >= bulkhead + bodyRadius && abs(q.x) <= doorway - bodyRadius && q.y >= -.025f &&
            q.y + bodyHeight <= clearance + .01f;
 }
 } // namespace
@@ -328,10 +352,8 @@ Column profile(int kind, float x, float z) {
         float h = -.60f + .16f * x / 5.8f;
         c.add(h - .26f, h);
     }
-    if (x < .15f && z > 6.65f && z < 13.55f) {
-        float h = -1.26f + 5.23f * min(1.f, (z - 6.65f) / 4.92f);
-        c.add(-1.26f, h, false);
-    }
+    if (x < finWidth && z > finStart && z < finEnd)
+        c.add(finBase, finTop(z), false);
     if (abs(x - 5.28f) < 1.16f && z >= -5.52f && z <= -.65f) {
         float r = 1.16f * min(1.f, (-z - .65f) / 1.6f);
         if (abs(x - 5.28f) <= r) {
@@ -512,10 +534,9 @@ void Game::attach(int id, vec3 a, vec3 b, vec3 edge) {
     hang = 0;
 }
 void Game::contacts(vec3 from, Input input) {
-    // At 144 Hz maximum relative displacement is smaller than the 26 cm
-    // body radius. Sweep the feet, shoulders and reach ahead in deck space.
+    // Sweep the feet, shoulders and reach ahead in deck space.
     int oldFloor = floor;
-    const float margin = grabHands(input) ? holdMargin() : 0.f;
+    const float margin = grabHands(input) ? rules.reach(holdRadius()) : bodyRadius;
     floor = -1;
     vec3 horizontal = {p.x - from.x, 0, p.z - from.z + cruise * timestep};
     float len = glm::length(horizontal);
@@ -525,16 +546,16 @@ void Game::contacts(vec3 from, Input input) {
         if (d.wreck >= 0)
             continue;
         auto &m = d.pose;
-        if (abs(p.z - m.p.z) > (d.style == 5 ? 35.f : 17.f) + margin || abs(p.x - m.p.x) > 17 + margin)
+        vec3 b = m.local(p);
+        if (!nearHull(d, b, margin))
             continue;
-        vec3 b = m.local(p), a = d.old.local(from);
+        vec3 a = d.old.local(from);
         vec3 f = glm::transpose(m.rot) * dir;
         f.y = 0;
         f = glm::normalize(f);
         int heli = d.hull();
         float h = supportSurface(heli, b);
-        bool fin =
-            d.finned() && abs(b.x) < .38f && b.z > 7.5f && b.z < 13.72f && b.y < 3.96f && b.y + 1.7f > -1.26f;
+        bool fin = d.finned() && touchesFin(b);
         bool on = oldFloor == i;
         // Place both horizontal and vertical coordinates in deck space.
         // Adjusting world Y alone on a bank moves the feet sideways into
@@ -542,7 +563,7 @@ void Game::contacts(vec3 from, Input input) {
         auto support = [&](vec3 foot) {
             if (on)
                 floor = i;
-            p = worldContact(m, heli, foot);
+            p = worldContact(m, heli, foot, true);
             land(i, p.y);
         };
         bool crossing = a.y >= h - .095f && b.y <= h + .014f && b.y <= a.y + .002f;

@@ -23,7 +23,7 @@ Game::Hold Game::findHold(int id, vec3 b, vec3 f, bool anticipate) const {
         return {};
     }
     if (floor >= 0 || velocity.y >= 3.6f || glm::dot(f, facing) < -.3f ||
-        (d.finned() && abs(b.x) < .38f && b.z > 7.5f && b.z < 13.72f))
+        (d.finned() && touchesFin(b)))
         return {};
     // Search from the body outward. A back face or underside must never
     // give access to a hold on the far side of the solid.
@@ -76,11 +76,11 @@ Game::Hold Game::nextHold() const {
     vec3 drift(velocity.x + carry.x, 0, velocity.z + carry.z);
     vec3 dir = glm::length(drift) > .1f ? glm::normalize(drift) : vec3(-sinf(yaw), 0, -cosf(yaw));
     Hold preview;
-    const float margin = holdMargin();
+    const float reach = rules.reach(holdRadius());
     for (int id = 0; id < int(fleet.size()); ++id) {
         const auto &d = fleet[id];
         vec3 b = d.pose.local(p);
-        if (abs(b.x) > 18 + margin || abs(b.z) > (d.style == 5 ? 35.f : d.climb ? 28.f : 17.f) + margin)
+        if (!nearHull(d, b, reach) && !(d.climb && abs(b.x) <= 18.f && b.z >= 3.55f && b.z < 28.f))
             continue;
         vec3 f = glm::transpose(d.pose.rot) * dir;
         f.y = 0;
