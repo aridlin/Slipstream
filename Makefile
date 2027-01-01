@@ -55,7 +55,7 @@ work/pilot: tests/pilot.cpp work/obj/flight.o work/obj/combat.o work/obj/arrival
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 .PHONY: test-rooms work/rooms test-endless
 test-endless: work/campaign
-	@set -e; for day in 0 20819; do for route in 0 1 2; do work/campaign --endless $$day $$route; done; done
+	@set -e; for day in 0 20819; do for route in 0 1 2; do work/campaign --endless $$day $$route; work/campaign --peaceful $$day $$route; done; done
 
 test-rooms: outputs/Slipstream
 	python3 -B tooling/rooms/test_rooms.py

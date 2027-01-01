@@ -77,7 +77,9 @@ struct Run {
     int stage = 1, scrap = 0, earned = 0, deposited = 0, hearts = 3, capacity = 3, gun = 1, kills = 0,
         rides = 0;
     int lives = 2, rewindLimit = 2, excessSpent = 0;
-    bool quietFlight = false;
+    // Derived from the active rules. Store the player's actual loadout
+    // and finite rewind balance unchanged in the campaign checkpoint.
+    bool quietFlight = false, peaceful = false;
     // Preserve spent charges across moves through a lower limit, including
     // zero. Dragging the slider back cannot refill the time machine.
     void setRewinds(int limit) {
@@ -92,8 +94,8 @@ struct Run {
     }
     int second = 0, handsOut = 1;
     bool owns(int w) const { return w >= Riveter && w <= Flak && (w == gun || w == second); }
-    int leftGun() const { return (handsOut&1) && (stage>=3 || gun!=Riveter) ? gun : 0; }
-    int rightGun() const { return (handsOut&2) ? second : 0; }
+    int leftGun() const { return !peaceful && (handsOut&1) && (stage>=3 || gun!=Riveter) ? gun : 0; }
+    int rightGun() const { return !peaceful && (handsOut&2) ? second : 0; }
     bool equip(int w) {
         if (!owns(w)) return false;
         if (w != gun) std::swap(gun,second);
@@ -133,6 +135,16 @@ struct Run {
         return perks & (1 << bko::Crew) ? 1 : 2;
     }
     bool loaded = true, rotary = false, airburst = false;
+    enum Module { Airburst, Minigun };
+    static constexpr int moduleCost(Module m) { return m == Minigun ? 5 : 3; }
+    bool fitted(Module m) const { return m == Minigun ? rotary : airburst; }
+    bool buyModule(Module m) {
+        if (!peaceful || fitted(m) || scrap < moduleCost(m))
+            return false;
+        scrap -= moduleCost(m);
+        (m == Minigun ? rotary : airburst) = true;
+        return true;
+    }
     // Unused ticks stay on the belt when the trigger is released.
     int belt = 0;
     bool salvage(int n) {
@@ -276,6 +288,8 @@ struct Run {
     }
     const char *holdName() const { return shipment().name; }
     std::array<int, 3> supplyChoices() const {
+        if (peaceful)
+            return {Case, stage % 4 ? Afterburner : Cryostat, loaded ? JumpCoil : PlatePack};
         auto ship = shipment();
         const uint32_t mix = (root ^ (uint32_t(stage) * 0x9e3779b9u)) * 0x85ebca6bu;
         int aid = PlatePack;
@@ -386,7 +400,7 @@ struct Run {
         if (book.parts >= beaconParts)
             saves = 1;
     }
-    bool floormart() const { return stage % 4 == 3 || stage==29; }
+    bool floormart() const { return !peaceful && (stage % 4 == 3 || stage == 29); }
     int pendingGun=0, pickupStage=0;
     int tradeValue(int w) const {
         if(w==Riveter) return 2;
@@ -412,14 +426,21 @@ struct Run {
         if (id < 0 || id >= Count)
             return false;
         int weapon = model(id);
+        if (peaceful && (weapon > 0 || id == Capacitor || id == Overclock || id == Rescue ||
+                         id == PulseLens || id == Bloodhound || id == SalvageCable))
+            return false;
         if (floormart())
             return weapon > 0 && takingOrders() && !owns(weapon);
         if (id >= PulseLens) return rank(id) < 7;
         return weapon < 0 || (id == Rail && !second && !pendingGun && !owns(weapon));
     }
     void pickup(){
-        if(pendingGun && floormart() && stage>=pickupStage && !second){
-            unlock(pendingGun);
+        if (pendingGun && stage >= pickupStage && !second && (peaceful || floormart())) {
+            // Keep a prepaid order made before a preset change in storage.
+            if (peaceful)
+                second = pendingGun;
+            else
+                unlock(pendingGun);
             pendingGun=0;
             pickupStage=0;
         }

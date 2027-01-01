@@ -94,6 +94,9 @@ struct TouchPad {
     }
     static bool visible(int role, const Game &g) {
         if (role == Settings::Contracts && g.convoy.active) return false;
+        if (g.rules.peaceful && (role == Settings::Swap || role == Settings::RightGun ||
+                                 role == Settings::Pulse || (role == Settings::Board && !g.run.rotary && !g.atBox)))
+            return false;
         if (role == Settings::Swap)
             return g.run.stage >= 3 || g.run.gun != Riveter;
         if (role == Settings::RightGun)

@@ -382,23 +382,32 @@ bool campaign(unsigned seed, int difficulty, const char *prefix) {
                 fresh.clock, fresh.book.parts, fresh.cash, fresh.kills, totalShots, totalPulses);
     return true;
 }
-bool endurance(int day, int route) {
+bool endurance(int day, int route, bool peaceful) {
+    auto rules = FlightRules::preset(peaceful ? FlightRules::Peaceful : FlightRules::Standard);
     Game g, replay;
     Leg leg;
-    g.endless(day, route, {});
+    g.endless(day, route, rules);
     if (!planStage(g, leg)) {
         std::fprintf(stderr, "Stopped on endless deck %d, day %d, route %d\n", g.last + g.convoy.passed, day,
                      route);
         return false;
     }
-    replay.endless(day, route, {});
-    for (auto &frame : leg.tape)
+    replay.endless(day, route, rules);
+    for (auto &frame : leg.tape) {
         frame.play(replay);
+        if (peaceful && (replay.weapon || replay.run.second || replay.run.rotary || replay.run.airburst ||
+                         replay.wave || replay.shellLeft || replay.convoy.ranked || replay.convoy.gift ||
+                         std::any_of(replay.foes.begin(), replay.foes.end(), [](const Enemy &e) { return e.hp; })))
+            return false;
+    }
+    if (peaceful && replay.run.scrap != 3 * replay.convoy.pickups + int(leg.tape.size()) / (144 * Game::scrapSeconds))
+        return false;
     auto &c = replay.convoy;
     if (replay.dead || replay.p != g.p || c.metres != g.convoy.metres || c.metres < 3000 ||
         c.passed + replay.last != 118 || c.pickups != 16 || !c.offset || replay.fleet.front().orbit <= 0)
         return false;
-    std::printf("PASS day %d, route %d, %d m, %d supplies, %zu inputs replayed.\n", day, route, c.metres,
+    std::printf("PASS %s day %d, route %d, %d m, %d supplies, %zu inputs replayed.\n",
+                peaceful ? "Peaceful" : "Standard", day, route, c.metres,
                 c.pickups, leg.tape.size());
     return true;
 }
@@ -406,8 +415,8 @@ bool endurance(int day, int route) {
 
 // campaign [seed] [difficulty] [optional tape prefix, e.g. work/stage]
 int main(int argc, char **argv) {
-    if (argc == 4 && std::string(argv[1]) == "--endless")
-        return endurance(std::atoi(argv[2]), std::atoi(argv[3])) ? 0 : 1;
+    if (argc == 4 && (std::string(argv[1]) == "--endless" || std::string(argv[1]) == "--peaceful"))
+        return endurance(std::atoi(argv[2]), std::atoi(argv[3]), std::string(argv[1]) == "--peaceful") ? 0 : 1;
     unsigned seed = argc > 1 ? std::strtoul(argv[1], nullptr, 10) : 1;
     int difficulty = argc > 2 ? std::atoi(argv[2]) : 0;
     upper = std::getenv("SLIP_UPPER") != nullptr;

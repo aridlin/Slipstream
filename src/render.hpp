@@ -34,6 +34,21 @@ inline vec3 channels(unsigned c) {
     return vec3(c >> 16, (c >> 8) & 255, c & 255);
 }
 enum class Avatar { Sova, Peregrine, Sonic };
+struct Renderer;
+struct District {
+    struct Band {
+        Mesh street;
+        int number = 0;
+        unsigned style = 0;
+        std::vector<vec3> fires;
+    };
+    std::array<Band, 11> bands;
+    std::vector<Vertex> batch;
+    Mesh moving;
+    GLuint program{};
+    void init();
+    void draw(const Renderer &, const Game &, const mat4 &camera);
+};
 struct Renderer {
     const Game *partner = nullptr;
     float opening = -1, room = -1, ending = -1;
@@ -49,6 +64,7 @@ struct Renderer {
     void setTheme(size_t index);
     GLuint prog{}, plate{};
     Sky sky;
+    District district;
     Mesh planes[10], parts[17], effects, marks[2];
     int modelLoc{}, w = 0, h = 0;
     mat4 vp{};

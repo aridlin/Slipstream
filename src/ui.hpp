@@ -38,7 +38,7 @@ enum Action {
     OpenBank,
     ContinueRun,
     OpenSettings, SellLeft, SellRight,
-    Endless, Daily,
+    Endless, Daily, BuyAirburst, BuyMinigun, ToggleFlightHUD,
     OpenMultiplayer, HostRace, HostCoop, JoinRoom, RoomBack, RoomConfirm, RoomErase,
     RoomDigit0, RoomDigit1, RoomDigit2, RoomDigit3, RoomDigit4, RoomDigit5,
     RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave
@@ -58,7 +58,7 @@ struct HUD {
     void damageHUD(const Game &, const Renderer &);
     void vitals(const Game &, const Theme &);
     void gripHUD(Game &g, Renderer &r);
-    bool contracts = false;
+    bool contracts = false, cleanFlight = false;
     float resetProgress = 0;
     void resetMeter(Renderer &r);
     struct Glyph {

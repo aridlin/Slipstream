@@ -5,6 +5,8 @@ void Game::stage(Run campaign, int mode) {
     generate(campaign.nextSeed(), mode);
     formation::arrange(*this, campaign.stage);
     run = campaign;
+    run.peaceful = rules.peaceful;
+    run.quietFlight = rules.enemiesPct < 50;
     weather = forecast(run.stage);
     run.newLeg();
     // Vary the rounding phase between later legs. At 1% density, a
@@ -31,6 +33,8 @@ void Game::explode(vec3 at, float scale) {
         flags |= Detonation;
 }
 Enemy *Game::spawn(int type, float side, float seconds, bool incoming) {
+    if (rules.peaceful)
+        return nullptr;
     for (auto &e : foes)
         if (!e.hp && e.flyTime <= 0) {
             if (rocket.target >= 0 && &foes[rocket.target] == &e)
@@ -746,7 +750,9 @@ void Game::combat(Input i) {
             if (inReach(e))
                 gear.board = false;
     rotaryTick(gear);
-    if (!weapon && run.stage < 3 && !flakFX)
+    // Keep the launcher, remote burst and rotary movement, but skip
+    // hostile waves, the flagship, EMP and hand weapons.
+    if (rules.peaceful || (!weapon && run.stage < 3 && !flakFX))
         return;
     if (lockout() && started) deployBoss();
     if (weather != Weather::Sunrise && run.stage >= 3 && run.stage != stages && started && last >= trigger &&
@@ -1033,7 +1039,12 @@ void Game::step(Input i) {
         hazards();
     // A catch, board or burst on the last playable tick must resolve first.
     checkFall();
-    if (dead && run.saves && run.hearts > 0) {
+    if (rules.peaceful && !dead && !won && ++scrapTicks >= 144 * scrapSeconds) {
+        scrapTicks = 0;
+        if (run.scrap < 1000000 && run.salvage(1))
+            reloadFX = 1.1f;
+    }
+    if (!rules.peaceful && dead && run.saves && run.hearts > 0) {
         run.saves--;
         rescue();
     }

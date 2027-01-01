@@ -230,6 +230,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     float cx = width / 2, edge = width * .046f;
     const auto legible = legibleAccent(r.theme()), reversed = accentText(r.theme());
     const bool touch = pad.enabled;
+    // Leave the pause controls and modal interactions available while filming.
+    if (cleanFlight && g.rules.peaceful && mode == Mode::Running && r.opening < 0 && r.ending < 0 &&
+        !room.active() && !settings.open && !wires.open && !console.open && command.empty() && resetProgress <= 0)
+        return;
     const auto handHint = g.canClimb() ? triggerKey(g) + " FIRE  " + gripKey(g) + " GRIP"
                                        : key(Settings::Fire) + " / " + key(Settings::Grab) + " FIRE";
     auto weapons = touch ? std::string("DRAG FIRE TO AIM   /   EMP STUNS DRONES   /   USE TO RIDE")
@@ -437,9 +441,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             };
             caption(24, "You stole your unit's last Ytterbium.", white);
             int limit = settings.rules.rewinds;
-            caption(50, limit ? "Rewinds per sector   /   " + std::to_string(limit)
+            caption(50, settings.rules.peaceful ? "Peaceful   /   Infinite rewinds" : limit ? "Rewinds per sector   /   " + std::to_string(limit)
                               : "Rewinds disabled for this flight.", white);
-            caption(76, limit ? "Beacons at 05/10/15/20/25 save and recharge."
+            caption(76, settings.rules.peaceful ? "Pause to buy gear or hide the HUD." : limit ? "Beacons at 05/10/15/20/25 save and recharge."
                               : "Beacons at 05/10/15/20/25 save your progress.", legible);
         }
         float bw = 326;
@@ -567,11 +571,12 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             } else {
                 std::string saved = console.practice ? "PRACTICE" : saveFailed ? "SAVE FAILED"
                                     : "BEACON SAVED   /   STAGE " + two(c.stage + 1);
-                if (c.rewindLimit) saved += "   /   REWINDS " + std::to_string(c.lives);
+                if (c.peaceful) saved += "   /   INFINITE REWINDS";
+                else if (c.rewindLimit) saved += "   /   REWINDS " + std::to_string(c.lives);
                 rowText(228, c.beacon() ? saved + "   " + health
                                         : "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" +
                                               two(c.deposited) + "    " + health + "    REWINDS " +
-                                              std::to_string(c.lives));
+                                              (c.peaceful ? "INF" : std::to_string(c.lives)));
                 for (int j = 0; j < beaconParts; j++)
                     rect(x + j * (w - 48) / beaconParts, 243, (w - 48) / beaconParts - 2, 9,
                          j < c.book.parts ? accent : black);
@@ -718,7 +723,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                         white);
                 caption(91,
                         "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" + two(c.deposited) +
-                            "     REWINDS " + std::to_string(c.lives),
+                            "     REWINDS " + (c.peaceful ? "INF" : std::to_string(c.lives)),
                         white);
                 const float segment = (len - 32) / beaconParts;
                 for (int j = 0; j < beaconParts; ++j)
@@ -730,6 +735,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             caption(712, "NEXT    /    " + two(c.stage + 1) + "    " + stageName(c.stage + 1), legible);
             caption(744,
                     online            ? "Both pilots must be ready to fly."
+                    : c.peaceful      ? "Pause to buy Airburst or Minigun with scrap."
                     : c.beacon()      ? (c.rewindLimit ? "Beacon saved. Rewinds restored." : "Beacon saved.")
                     : c.stage == 2    ? "'They're sending drones. Load up.'"
                     : c.sector() == 6 ? "No more beacons before the border."
@@ -793,7 +799,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             text(179, 58, std::to_string(cv.metres) + " M", 19, legible);
             rect(width - 342, 26, 312, 51, black);
             text(width - 326, 58, cv.day ? "DAILY" : "ENDLESS", 18, white);
-            text(width - 177, 58, "WAVE  " + std::to_string(g.wave), 17, legible);
+            text(width - 177, 58, c.peaceful ? "PEACEFUL" : "WAVE  " + std::to_string(g.wave), 17, legible);
         } else {
             const float target = g.goal() * (g.elapsed <= g.goal()           ? 1.f
                                              : g.elapsed <= 1.21f * g.goal() ? 1.21f
@@ -826,7 +832,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         center(263, 763, burst, min(16.f, 246.f / burst.size()), canBurst || echo ? reversed : black);
         for (int j = 0; j < 3; j++)
             box(182 + j * 55, 718, 53, 11, g.flow > j * .34f ? accent : white);
-        if (g.weapon || c.stage>=3) {
+        if (!c.peaceful && (g.weapon || c.stage >= 3)) {
             if (g.floor >= 0 && g.fleet[g.floor].weak()) {
                 rect(30, 83, 133, 30, black);
                 center(96, 104, "LIGHT FRAME", 15, white);
@@ -1038,7 +1044,12 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 auto brief = [&](float y, const std::string &line, unsigned color) {
                     center(cx, top + y, line, min(16.f, (w - 30) / (.61f * line.size())), color);
                 };
-                if (cv.active) {
+                if (c.peaceful) {
+                    brief(28, cv.active ? (cv.day ? "DAILY   /   PEACEFUL" : "ENDLESS   /   PEACEFUL")
+                                        : two(c.stage) + "   /   " + stageName(c.stage), legible);
+                    brief(57, "RPG   /   3 SCRAP PER RELOAD   /   INFINITE REWINDS", white);
+                    brief(84, touch ? "PAUSE FOR GEAR AND HUD" : "[ESC]   BUY AIRBURST OR MINIGUN   /   HIDE HUD", white);
+                } else if (cv.active) {
                     brief(28,
                           cv.day ? "DAILY   /   SAME COURSE UNTIL MIDNIGHT UTC"
                                  : "ENDLESS   /   LONGEST DISTANCE WINS",
@@ -1103,7 +1114,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             float left = a - 233;
             rect(left, 131, 222, 556, black);
             text(left + 15, 174, "LOADOUT", 34, white, true);
-            text(left + 15, 211, g.weapon ? gunName(g.weapon) : "UNARMED", 18, legible);
+            text(left + 15, 211, g.rules.peaceful ? "RPG" : g.weapon ? gunName(g.weapon) : "UNARMED", 18, legible);
             int y = 256;
             for (int i = 0; i < Count; i++)
                 if (g.run.has(i)) {
@@ -1111,7 +1122,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     y += 21;
                 }
             if (g.convoy.active) {
-                text(left + 15, 547, "WAVE   " + std::to_string(g.wave), 17, legible);
+                text(left + 15, 547, g.rules.peaceful ? std::to_string(g.convoy.metres) + " M" : "WAVE   " + std::to_string(g.wave), 17, legible);
                 text(left + 15, 583, "SUPPLIES   " + std::to_string(g.convoy.pickups), 16, white);
             } else {
                 text(left + 15, 547, g.run.balance(), 17, legible);
@@ -1120,7 +1131,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             text(left + 15, 622, "ARMOUR          " + two(g.run.shields), 16, white);
             text(left + 15, 659, "RPG SCRAP       " + two(g.run.scrap), 16, legible);
         }
-        constexpr const char *preset[] = {"ASSIST", "STANDARD", "EXPERT", "CUSTOM"};
+        constexpr auto &preset = FlightRules::names;
         text(a + 29, 176,
              g.convoy.active
                  ? std::string(labels[g.difficulty]) + (g.convoy.day ? "  /  DAILY" : "  /  ENDLESS") +
@@ -1141,7 +1152,29 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         auto detail = [&](float y, const std::string &line) {
             text(a + 29, y, line, min(16.f, 746.f / line.size()), black);
         };
-        if (g.convoy.active) {
+        if (!lost && g.rules.peaceful) {
+            detail(310, std::to_string(g.run.scrap) + " SCRAP   /   +1 EVERY " +
+                            std::to_string(Game::scrapSeconds) + " S   /   INFINITE REWINDS");
+            auto control = [&](int n, Action action, const std::string &name, const std::string &state,
+                               bool enabled) {
+                Hit b{a + 29 + n * 155.f, 329, 148, 67};
+                const bool hover = enabled && button(action, b);
+                box(b.x, b.y, b.w, b.h, hover ? accent : enabled ? white : black);
+                const auto ink = hover ? reversed : enabled ? black : white;
+                center(b.x + 74, b.y + 26, name, 16, ink);
+                center(b.x + 74, b.y + 51, state, 15, ink);
+            };
+            auto offer = [&](Run::Module mod, int n, Action action, const char *name) {
+                const int price = Run::moduleCost(mod);
+                const bool fitted = g.run.fitted(mod);
+                const std::string shortcut = touch || fitted ? "" : "[" + std::to_string(n + 1) + "] ";
+                control(n, action, shortcut + name, fitted ? "FITTED" : std::to_string(price) + " SCRAP",
+                        !fitted && g.run.scrap >= price);
+            };
+            offer(Run::Airburst, 0, BuyAirburst, "AIRBURST");
+            offer(Run::Minigun, 1, BuyMinigun, "MINIGUN");
+            control(2, ToggleFlightHUD, touch ? "HUD" : "[H] HUD", cleanFlight ? "SHOW" : "HIDE", true);
+        } else if (g.convoy.active) {
             const auto &cv = g.convoy;
             detail(310, std::to_string(cv.metres) + " M   /   " + std::to_string(g.run.kills) +
                             " KILLS   /   " + std::to_string(cv.pickups) + " RESUPPLIES");

@@ -50,6 +50,66 @@ async function run() {
             assert.equal(await page.locator('#canvas').getAttribute('data-phase'), p);
             console.log('reached', p);
         };
+        if (process.argv.includes('--peaceful')) {
+            const packets = [];
+            await ctx.route('https://aridlin.pl/slipstream/rooms/', route => {
+                packets.push(route.request().postData());
+                return route.abort();
+            });
+            const press = async (x, y) => {
+                if (touch) await page.touchscreen.tap(x, y);
+                else await page.mouse.click(x, y);
+                await page.waitForTimeout(330);
+            };
+            const save = path => page.screenshot({path:'peaceful-' + path + (touch ? '-touch' : '') + '.png'});
+            await open('');
+            await phase('menu');
+            await press(512, 36);    // Settings
+            await press(359, 75);    // Difficulty
+            await press(381, 126);   // Peaceful
+            await save('settings');
+            await press(327, 470);
+            const profile = () => page.evaluate(() => Object.values(localStorage).some(v => v.includes('RULES 4 ')));
+            assert.ok(await profile(), 'Peaceful did not persist');
+            await open('');
+            await phase('menu');
+            await press(348, 340);   // Endless
+            await phase('flight');
+            await save('flight');
+            const pause = async () => {
+                if (touch) await press(748, 89);
+                else await page.keyboard.press('Escape');
+                await phase('hold');
+            };
+            await pause();
+            await save('pause');
+            await press(584, 241);  // Hide HUD
+            await press(481, 301);
+            await phase('flight');
+            await save('clean');
+            if (!touch) {
+                // Run off the starting deck and allow time for a rewind.
+                await page.keyboard.down('s');
+                await page.waitForTimeout(4250);
+                await page.keyboard.up('s');
+                await page.waitForTimeout(2050);
+                await phase('flight');
+            }
+            await pause();
+            await press(584, 241);  // Show HUD
+            await press(481, 301);
+            await phase('flight');
+            await save('restored');
+            await pause();
+            await press(403, 409);
+            await phase('menu');
+            assert.ok(await profile());
+            assert.deepEqual(packets, []);
+            assert.ok(await page.evaluate(() => !Object.keys(localStorage).some(k => k.includes('/distance-'))));
+            assert.deepEqual(errors, []);
+            console.log('Peaceful profile, Endless launch, HUD controls, pause and record isolation passed');
+            return;
+        }
         if (process.argv.includes('--journey')) {
             // Exercise the real WASM save and network paths without posting QA records.
             const packets = [];

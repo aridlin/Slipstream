@@ -382,11 +382,14 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     const bool canEcho = airborne && !g.extra && !g.charged && c.stage >= 6 && g.echoReady && g.yb >= .25f;
     rect(lifeX, topRow, 225, 69, ink);
     const float step = min(11.f, 28.f / max(1, c.rewindLimit));
-    for (int j = 0; j < c.rewindLimit; ++j) {
+    for (int j = 0; !c.peaceful && j < c.rewindLimit; ++j) {
         vec2 p{lifeX + 8 + j * step, topRow + 14};
         quad(p, p + vec2(step - 1, -7), p + vec2(step - 1, 7), p, j < c.lives ? mark : t.shadow);
     }
-    text(lifeX + 41, topRow + 19, c.rewindLimit ? "REWIND " + std::to_string(c.lives) + "/" + std::to_string(c.rewindLimit) : "REWIND OFF", 14, paper);
+    if (c.peaceful)
+        text(lifeX + 10, topRow + 19, "REWIND  INF", 14, mark);
+    else
+        text(lifeX + 41, topRow + 19, c.rewindLimit ? "REWIND " + std::to_string(c.lives) + "/" + std::to_string(c.rewindLimit) : "REWIND OFF", 14, paper);
     std::string destination = g.convoy.active   ? "NO STOP"
                               : c.sector() == 6 ? "EXIT 30"
                                                 : "BEACON " + std::string(c.sector() == 1 ? "0" : "") +
@@ -446,9 +449,11 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     if (g.convoy.active) {
         const auto &cv = g.convoy;
         rect(30, y, 287, 68, ink, .95f);
-        text(43, y + 25, "BEST   " + std::to_string(cv.personal) + " M", 17, paper);
+        text(43, y + 25, c.peaceful ? "SCRAP   " + std::to_string(c.scrap)
+                                    : "BEST   " + std::to_string(cv.personal) + " M", 17, paper);
         text(43, y + 51,
-             !cv.ranked     ? "LOCAL ONLY"
+             c.peaceful     ? (pad.enabled ? "PAUSE FOR GEAR" : "[ESC] GEAR / HUD")
+             : !cv.ranked     ? "LOCAL ONLY"
              : cv.world < 0 ? "WORLD  --"
                             : "WORLD  " + std::to_string(cv.world) + " M",
              17, mark);
@@ -572,7 +577,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
             }
         }
     }
-    const float row = g.weapon || c.stage>=3 ? 706 : 756;
+    const float row = !c.peaceful && (g.weapon || c.stage >= 3) ? 706 : 756;
     const float launcherX = width - 342;
     rect(launcherX, row - 20, 312, 40, ink);
     launcher(*this, {launcherX + 11, row + 6}, c.loaded || g.summon > 0, t);
@@ -758,7 +763,7 @@ void HUD::rewindHUD(Game &g, Renderer &r) {
     }
     text(cx - 132, 646, "REWIND", 47, t.paper, true, -.04f);
     text(cx + 44, 632, "-" + timeText(ease(u) * r.rewindSeconds), 21, mark);
-    text(cx + 44, 654, std::to_string(g.run.lives) + "/" + std::to_string(g.run.rewindLimit) + " CHARGES", 14, t.paper);
+    text(cx + 44, 654, g.rules.peaceful ? "UNLIMITED" : std::to_string(g.run.lives) + "/" + std::to_string(g.run.rewindLimit) + " CHARGES", 14, t.paper);
     for (int k = 0; k <= 60; k++) {
         float x = cx + 199 - k * 6.8f;
         rect(x, 665, 2.7f, k % 5 ? 7 : 15, (k / 60.f <= ease(u)) ? mark : t.paper);

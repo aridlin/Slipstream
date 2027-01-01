@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.6.0**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.6.1**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -26,11 +26,17 @@ In Co-op, both pilots need version 0.6.0 or later for these moves.
 
 ## Endless and Daily
 
-Press **E** in the menu for Endless or **D** for the daily course. The daily seed changes at midnight UTC. Each is one continuous convoy with no shops or rewinds. Land on the marked supply jet every seventh transfer for a repair, a refreshed burst, three scrap and a weapon or armour. Expect tighter banks and overlapping enemy waves farther in.
+Press **E** in the menu for Endless or **D** for the daily course. The daily seed changes at midnight UTC. Each is one continuous convoy. Ranked flights have no shops or rewinds. Land on the marked supply jet every seventh transfer for a repair, a refreshed burst, three scrap and a weapon or armour. Expect tighter banks and overlapping enemy waves farther in.
 
 The distance counter tracks your best progress through the formation. A parked runner earns no metres from the aircraft’s cruising speed. Your best run becomes a local ghost. Both modes leave your campaign beacon and bank alone.
 
 The game checks the world record at launch and submits your distance and elapsed time when the run ends. Only the highest distance is stored for each course, route and preset. Assist, Standard and Expert each have their own records. Custom runs are local. Settings changes apply on the next attempt.
+
+### Recording in Peaceful
+
+Select **Settings → Difficulty → Peaceful** before starting Endless. The convoy keeps its turns, weather, wakes and supply aircraft. You have unlimited automatic rewinds, no enemies and a loaded RPG. A Peaceful run leaves distance records and ghosts untouched. You can also use this preset in Daily or the solo campaign, including the final crossing.
+
+Scrap regenerates every four seconds, even on the starting deck. Three scrap automatically reload an empty RPG. Pause with **Esc** to fit **Airburst** (**1**, three scrap) or **Minigun** (**2**, five scrap) once per run. Tap **F** again to detonate a rocket, or hold **E** to fire the minigun using one scrap per second. During a pause press **H** or select **HUD** to hide or restore the overlays. **V** switches between first-person and chase views.
 
 ## First crossing
 
@@ -142,7 +148,7 @@ Press backtick and enter `missile`, `boss`, `gunship` or `floormart` for practic
 
 ## Settings and accessibility
 
-**Settings → Difficulty** adjusts gameplay independently of route selection. Choose Assist, Standard (original balance), Expert or Custom. Custom lets you tune the jump window after leaving a deck (0–300 ms), reach (75–175%), enemy waves (0–200%), gun damage (50–200%) and rewinds per sector (0–5). The second page covers air control, jump buffering, enemy attack timing, invulnerability after a hit and Time Slip duration. Changes apply during a flight. Spent rewinds stay spent until you reach a beacon or pick up a refill. Below 50% spawn density, clean landings replace drone contracts. The final boss and its relays remain. **Display** sets the vertical field of view from 50° to 100°.
+**Settings → Difficulty** adjusts gameplay independently of route selection. Choose Assist, Standard (original balance), Expert, Custom or Peaceful. Custom lets you tune the jump window after leaving a deck (0–300 ms), reach (75–175%), enemy waves (0–200%), gun damage (50–200%) and rewinds per sector (0–5). The second page covers air control, jump buffering, enemy attack timing, invulnerability after a hit and Time Slip duration. Changes apply during a solo campaign flight. Spent rewinds stay spent until you reach a beacon or pick up a refill. Below 50% spawn density, clean landings replace drone contracts. Only Peaceful removes the final boss and its relays. **Display** sets the vertical field of view from 50° to 100°.
 
 Open **Settings** from the main menu or pause screen, or press **F1**. The default **Horizon** sky pairs smooth clouds with a dithered sun and distant ridges. **Smooth** removes sky patterns, reduces the hit reaction and removes the rewind streaks and field-of-view effect. **Halftone** restores the printed clouds. Press **F2** to cycle through the three skies in flight. Pick a custom accent with the colour field or enter a six-digit hex value. Controls supports key or mouse remapping for 23 actions and separate look sensitivity. White keycaps in the flight HUD follow your bindings. The new defaults replace untouched legacy layouts automatically. To switch a custom layout, choose **Reset Controls** and confirm. Audio has master, effects and music levels.
 

@@ -189,6 +189,12 @@ void resumeCheckpoint() {
     // stage() clears contract counters. Restore the exact settlement and
     // shop instead of calling deliver() or restock() for a second time.
     game.run = s.run;
+    if (game.rules.peaceful && s.run.stage % 2)
+        for (int id : game.run.offers)
+            if (id >= 0 && !game.run.canOrder(id)) {
+                game.run.restock();
+                break;
+            }
     game.elapsed = s.elapsed;
     game.time = s.time;
     game.shopTime = s.shopTime;

@@ -249,6 +249,68 @@ void endless() {
     std::puts("PASS 560 aircraft, 80 unique resupplies, bounded windows, daily seeds and floating origins.");
 }
 
+void peaceful() {
+    constexpr auto rules = FlightRules::preset(FlightRules::Peaceful);
+    static_assert(rules.mode() == FlightRules::Peaceful && rules.enemiesPct == 0);
+    FlightRules empty;
+    empty.enemiesPct = 0;
+    assert(empty.mode() == FlightRules::Custom && !empty.peaceful && stage(stages, 1, empty).lockout());
+    for (int n = 1; n <= stages; ++n) {
+        auto g = stage(n, 2, rules);
+        auto &r = g.run;
+        assert(r.peaceful && !g.weapon && !r.leftGun() && !r.rightGun() && r.landingMission());
+        assert(!g.toggleHand(1) && !g.toggleHand(2) && !g.lockout() && !r.floormart());
+        r.restock();
+        for (int item : r.offers)
+            assert(Run::model(item) < 0);
+        g.started = true;
+        g.flakClock = 0;
+        for (int i = 0; i < 144 * Game::scrapSeconds - 1; ++i) {
+            Input input{};
+            input.fire = input.pulse = true;
+            g.step(input);
+        }
+        assert(!r.scrap && !g.pulseFX && !g.shotFX && !g.shellLeft && !g.flagship && !g.wave);
+        assert(std::none_of(g.foes.begin(), g.foes.end(), [](const Enemy &e) { return e.hp; }));
+        g.step({});
+        assert(r.scrap == 1 && !r.buyModule(Run::Minigun) && !r.buyModule(Run::Airburst));
+    }
+    Game g;
+    g.endless(0, 2, rules);
+    assert(!g.convoy.ranked && !g.run.lives && g.run.loaded && !g.run.rotary && !g.run.airburst);
+    // Clear the launch deck so the test stays aboard for the whole reload.
+    g.pitch = .65f;
+    g.step({.rocket = true});
+    for (int i = 0; i < 100; ++i)
+        g.step({});
+    assert(!g.run.loaded && !g.run.scrap);
+    for (int i = 101; i < 144 * Game::scrapSeconds * 3; ++i)
+        g.step({});
+    assert(g.run.loaded && !g.run.scrap && g.reloadFX > 0);
+    g.fleet[0].supply = Shotgun;
+    g.step({});
+    assert(!g.run.second && !g.convoy.gift && g.run.scrap == 3 && !g.weapon);
+    assert(g.run.buyModule(Run::Airburst) && !g.run.scrap && !g.run.buyModule(Run::Airburst));
+    g.step({.rocket = true});
+    g.step({.rocket = true});
+    for (int i = 0; i < 10; ++i)
+        g.step({});
+    assert(!g.rocket.active && g.airburstFX > 0);
+    g.run.salvage(9);
+    assert(g.run.buyModule(Run::Minigun) && !g.run.buyModule(Run::Minigun) && g.run.scrap == 1);
+    for (int i = 0; i < 90; ++i)
+        g.step({});
+    g.step({.board = true});
+    assert(g.spinning && !g.run.scrap && g.run.belt == 143);
+    Run paid;
+    paid.peaceful = true;
+    paid.stage = paid.pickupStage = 7;
+    paid.pendingGun = Shotgun;
+    paid.pickup();
+    assert(paid.second == Shotgun && !paid.pendingGun && !paid.rightGun() && !paid.leftGun());
+    std::puts("PASS 30 Peaceful stages, RPG reload, airburst, rotary belt and supply restrictions.");
+}
+
 void crew() {
     Game a = stage(1), b = a;
     a.linked = b.linked = true;
@@ -346,5 +408,6 @@ int main() {
     windTests();
     environments();
     endless();
+    peaceful();
     crew();
 }

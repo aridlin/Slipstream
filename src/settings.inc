@@ -507,7 +507,7 @@ void verifySettings() {
     press(390, 188);
     require(s.rules == FlightRules::preset(FlightRules::Expert));
     loadTheme();
-    press(550, 188);
+    press(470, 188);
     require(s.rules.coyoteMs == 150 && s.rules.rewinds == 4);
     keydown(SDLK_DOWN);
     keydown(SDLK_RIGHT);
@@ -525,9 +525,18 @@ void verifySettings() {
             s.rules.immunityMs == 1550 && s.rules.timeSlipPct == 125 && game.rules == s.rules);
     frame("work/difficulty-2.png");
     auto savedRules = s.rules;
+    press(572, 188);
+    require(s.rules.peaceful && !s.rules.enemiesPct && game.rules.peaceful);
+    loadTheme();
+    require(s.currentPreset() == FlightRules::Peaceful && s.customRules == savedRules);
+    keydown(SDLK_PAGEUP);
+    frame("work/difficulty-peaceful.png");
+    keydown(SDLK_PAGEDOWN);
+    press(470, 188);
+    require(s.rules == savedRules);
     press(150, 189);
     loadTheme();
-    press(550, 188);
+    press(470, 188);
     require(s.rules == savedRules && game.rules == savedRules);
     keydown(SDLK_PAGEUP);
     require(s.rulePage == 0);

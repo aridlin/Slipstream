@@ -58,8 +58,8 @@ constexpr RuleField fields[]{
     {"TIME SLIP DURATION", &Rules::timeSlipPct, 50, 200, 1, "%"}
 };
 static_assert(std::size(fields) == 2 * S::rulesPerPage);
-constexpr const char *presets[]{"ASSIST", "STANDARD", "EXPERT", "CUSTOM"};
-Hit difficultyChoice(int i) { return {i * 135.f, 166, 123, 48}; }
+constexpr auto &presets = FlightRules::names;
+Hit difficultyChoice(int i) { return {i * 107.f, 166, 100, 48}; }
 Hit ruleBar(int i) { return {66, 252 + i * 87.f, span - 132, 46}; }
 Hit nudge(int i, int direction) { return {direction < 0 ? 0.f : span - 46, ruleBar(i).y, 46, 46}; }
 Hit dataChoice(int row, int i) {
@@ -290,6 +290,7 @@ void Settings::adjustRule(int direction) {
     const auto &field = fields[rulePage * rulesPerPage + ruleFocus - 1];
     int &v = rules.*field.member;
     v = std::clamp(v + direction * field.step, field.low, field.high);
+    rules.peaceful = false;
     editingCustom = true;
 }
 
@@ -415,7 +416,7 @@ void Settings::read(std::istream &in) {
                 verticalFov = degrees;
             int preset;
             if (in >> token >> preset && token == "RULES" && preset >= FlightRules::Assist &&
-                preset <= FlightRules::Custom) {
+                preset <= FlightRules::Peaceful) {
                 FlightRules saved;
                 std::getline(in, line);
                 std::istringstream values(line);
@@ -549,6 +550,7 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
         const Hit b = ruleBar(ruleFocus - 1);
         const float t = sat((x - b.x) / b.w);
         rules.*field.member = field.low + field.step * int(std::round(t * (field.high - field.low) / field.step));
+        rules.peaceful = false;
         editingCustom = true;
         return;
     }
@@ -639,7 +641,7 @@ void Settings::draw(HUD &ui, Renderer &r) {
             Hit b = difficultyChoice(i);
             bool active = currentPreset() == i;
             frame(b, active ? p.ink : over(b) ? p.disabled : p.paper, p.ink);
-            ui.center(x + b.x + b.w * .5f, b.y + 30, presets[i], 18, active ? p.paper : p.ink);
+            ui.center(x + b.x + b.w * .5f, b.y + 30, presets[i], 16, active ? p.paper : p.ink);
             if (!ruleFocus && active)
                 ui.rect(x + b.x + 8, b.y + b.h - 7, b.w - 16, 3, legibleAccent(p));
         }
@@ -650,13 +652,15 @@ void Settings::draw(HUD &ui, Renderer &r) {
             const float t = float(value - field.low) / (field.high - field.low);
             const bool focus = ruleFocus == i + 1;
             ui.text(x, b.y - 7, field.name, 19, p.ink);
-            ui.center(x + span - 40, b.y - 7, std::to_string(value) + field.unit, 18, p.ink);
+            const bool infinite = rules.peaceful && field.member == &Rules::rewinds;
+            ui.center(x + span - 40, b.y - 7, infinite ? "INFINITE" : std::to_string(value) + field.unit,
+                      infinite ? 15 : 18, p.ink);
             for (int dir : {-1, 1}) {
                 Hit button = nudge(i, dir);
                 frame(button, over(button) ? p.disabled : p.paper, p.ink);
                 ui.center(x + button.x + button.w * .5f, button.y + 30, dir < 0 ? "-" : "+", 25, p.ink);
             }
-            track(b, t, focus);
+            track(b, infinite ? 1.f : t, focus);
         }
         return;
     }

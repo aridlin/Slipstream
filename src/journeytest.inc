@@ -15,7 +15,7 @@ void verifyJourney() {
     act(Play);
     require(hud.hasSave && savedRun.active, "Missing campaign");
     const auto snapshot = savedRun.encode();
-    for (int n : {1, 2, 3, 4, 5, 6, 20, 21, 28}) {
+    for (int n : {1, 2, 3, 4, 5, 6, 10, 14, 20, 21, 23, 28}) {
         Run r = game.run;
         r.stage = n;
         r.root = 1;
@@ -39,6 +39,19 @@ void verifyJourney() {
     game.yaw = -.48f;
     game.pitch = -.61f;
     frame("work/journey-front.png");
+    // All three sky settings and a second ink palette in the city.
+    game.yaw = 1.34f;
+    game.pitch = -.32f;
+    world.setTheme(1);
+    world.sky.mode = Sky::Halftone;
+    frame("work/journey-foundry.png");
+    world.setTheme(0);
+    world.sky.mode = Sky::Smooth;
+    game.yaw = -1.05f;
+    game.pitch = -.46f;
+    frame("work/journey-yard.png");
+    world.sky.mode = Sky::Horizon;
+    require(glGetError() == GL_NO_ERROR, "District frame failed");
     game.run.stage = 1;
     game.stage(game.run, 1);
     game.perfects = game.run.objective();
@@ -99,6 +112,104 @@ void verifyJourney() {
     act(ContinueRun);
     require(mode == Mode::Running && !game.convoy.active && game.run.root == savedRun.run.root,
             "Continue failed");
+    // Change a live campaign with a boarding target, a spent charge and
+    // both weapons drawn. The original state must survive the round trip.
+    auto original = game;
+    game.run.unlock(Shotgun);
+    game.run.handsOut = 3;
+    game.run.lives = 1;
+    game.syncHands();
+    require(game.spawn(Gunship, 1, 3), "Could not set up a live switch");
+    game.ride = 0;
+    game.shellLeft = 1;
+    hud.settings.selectPreset(FlightRules::Peaceful);
+    applyRules();
+    require(!game.weapon && !game.foes[0].hp && game.ride == -1 && !game.shellLeft && !game.toggleHand(1),
+            "Switch left enemies or armed hands");
+    game.floor = -1;
+    game.p.y = -100;
+    physics();
+    require(rewind.active && !game.dead, "Midair Peaceful switch failed");
+    rewind.advance(game, 2);
+    require(!rewind.active && game.floor >= 0 && game.run.lives == 1, "No safe campaign deck");
+    hud.settings.selectPreset(FlightRules::Standard);
+    applyRules();
+    require(game.weapon == Shotgun && game.run.rightGun() == Riveter && game.run.lives == 1,
+            "Preset switch lost gun or spent charge");
+    game = original;
+    act(Home);
+    hud.settings.selectPreset(FlightRules::Peaceful);
+    applyRules();
+    keydown(SDLK_e);
+    require(game.convoy.active && !game.convoy.ranked && distanceRun.file.empty() && distanceRun.finished &&
+                distanceRun.best.empty() && !game.weapon && !game.run.lives,
+            "Peaceful reused the leaderboard or a hand weapon");
+    frame("work/peaceful-start.png");
+    keydown(SDLK_ESCAPE);
+    keydown(SDLK_2);
+    require(!game.run.rotary, "Free minigun");
+    keydown(SDLK_ESCAPE);
+    for (int j = 0; j < 144 * Game::scrapSeconds * 9; ++j)
+        physics();
+    require(game.run.scrap == 9 && !game.dead && !game.wave, "Wrong scrap cadence on the starting deck");
+    keydown(SDLK_ESCAPE);
+    frame("work/peaceful-menu.png");
+    keydown(SDLK_2);
+    keydown(SDLK_2);
+    keydown(SDLK_1);
+    require(game.run.airburst && game.run.rotary && game.run.scrap == 1, "Module purchase failed");
+    keydown(SDLK_h);
+    frame("work/peaceful-equipped.png");
+    keydown(SDLK_ESCAPE);
+    frame("work/peaceful-clean.png");
+    require(hud.cleanFlight && hud.rows.empty() && !world.partner, "Recording overlay or ghost visible");
+    for (int fall = 0; fall < 12; ++fall) {
+        for (int i = 0; i < 24; ++i)
+            physics();
+        game.floor = -1;
+        game.p.y = -100;
+        physics();
+        require(rewind.active && !game.dead && mode == Mode::Running, "Unlimited rewind did not start");
+        for (int i = 0; i < 180 && rewind.active; ++i)
+            advance(1 / 60.f);
+        require(!rewind.active && !game.dead && game.convoy.active && game.floor >= 0 &&
+                    !game.run.lives && game.run.rotary && game.run.airburst && game.run.scrap <= 1,
+                "Unlimited rewind lost a purchase or duplicated currency");
+    }
+    keydown(SDLK_ESCAPE);
+    keydown(SDLK_h);
+    keydown(SDLK_ESCAPE);
+    hud.pad.enabled = true;
+    frame("work/peaceful-touch.png");
+    require(!hud.rows.empty() && !TouchPad::visible(Settings::Swap, game) &&
+                !TouchPad::visible(Settings::Pulse, game) && TouchPad::visible(Settings::Board, game),
+            "Missing Peaceful touch controls");
+    hud.pad.enabled = false;
+    // The flight clock periodically changes origin to keep coordinates
+    // precise. Rewinding across that boundary must use the continuous clock.
+    game.started = true;
+    for (int i = 0; i < 144 * 104 && game.weatherClock() < 96.9f; ++i)
+        physics();
+    const float clock = game.weatherClock();
+    require(clock > 96 && game.time < 40 && game.floor == 0, "Convoy clock did not rebase");
+    game.floor = -1;
+    game.p.y = -100;
+    physics();
+    require(rewind.active && rewind.seconds > 2.9f && rewind.seconds < 3.1f, "Clock reset broke rewind");
+    rewind.advance(game, 2);
+    require(!game.dead && game.floor == 0 && game.time > 90 && game.weatherClock() < clock,
+            "Could not cross the convoy clock reset");
+    act(Home);
+    hud.settings.selectPreset(FlightRules::Standard);
+    applyRules();
+    keydown(SDLK_e);
+    require(game.convoy.ranked && game.convoy.personal == metres && !distanceRun.best.empty(),
+            "Peaceful changed the player's distance record");
+    act(Home);
+    loadCheckpoint();
+    require(hud.hasSave && savedRun.encode() == snapshot, "Peaceful rewrote the campaign");
+    std::cout << "PASS 12 free Endless rewinds, isolated record, purchases, HUD, campaign gear and rewind balance.\n";
+
     // Make sure long records keep their opening as well as late turns.
     Game longRun;
     longRun.endless(0, 2, {});

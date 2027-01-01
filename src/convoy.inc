@@ -10,7 +10,7 @@ void Game::endless(int day, int route, FlightRules choice) {
     stage(r, route);
     convoy.active = true;
     convoy.day = day;
-    convoy.ranked = rules.mode() != FlightRules::Custom;
+    convoy.ranked = !rules.peaceful && rules.mode() != FlightRules::Custom;
     convoy.generated = 1;
     fleet.resize(1);
     fleet.reserve(36);
@@ -127,7 +127,7 @@ void Game::convoyTick() {
         run.salvage(3);
         charged = extra = true;
         c.gift = 0;
-        if (id > Riveter && !run.second && !run.owns(id))
+        if (!rules.peaceful && id > Riveter && !run.second && !run.owns(id))
             c.gift = run.second = id;
         else
             run.shields = min(2, run.shields + 1);

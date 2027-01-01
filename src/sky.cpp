@@ -395,8 +395,10 @@ void main(){
     }else if(climate==3){
         rgb=mix(vec3(.61,.74,.72),vec3(.92,.93,.91),exp(-3.*abs(y)))*gray;
     }else if(climate==4){
-        rgb=vec3(1.,.79,.65)*gray*mix(.56,1.,smoothstep(.0,.32,abs(y)));
-        rgb+=vec3(.32,.08,.015)*exp(-9.*abs(y));
+        // The haze behind the city is uncoloured paper. Leave the sun's
+        // horizontal plate dark, like the title screen.
+        float haze=.61*exp(-7.*abs(y+.075));
+        rgb=vec3(mix(gray,.86,haze*smoothstep(.15,.16,disc)));
     }else if(climate==5){
         vec3 sky=mix(vec3(1.,.61,.39),vec3(.63,.48,.72),smoothstep(.0,.5,y));
         sky=mix(sky,vec3(1.,.86,.75),smoothstep(.08,.51,-y));

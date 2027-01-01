@@ -55,6 +55,8 @@ void TouchPad::draw(HUD &ui, const Theme &p, const Game &g) const {
         } else if (rescue) {
             above = "2x TAP";
         }
+        if (g.rules.peaceful && role == Settings::Fire)
+            label = "GRIP";
         if (role == Settings::Fire && g.clinging && g.ride >= 0 && g.foes[g.ride].kind == Hornet)
             label = "RIP";
         if (role == Settings::Fire && g.mantle >= 0 && !g.weapon)

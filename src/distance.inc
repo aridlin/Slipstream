@@ -82,6 +82,11 @@ struct Distance {
         ticks = 0;
         stride = 12;
         file.clear();
+        // Filming runs do not read or replace a player's competitive ghost.
+        if (g.rules.peaceful) {
+            finished = true;
+            return;
+        }
         if (!offline)
             query(g, false);
         if (folder.empty())

@@ -278,6 +278,8 @@ struct Game {
     void mergeHits();
     void rescue();
     std::array<Debris, 10> sparks{};
+    static constexpr int scrapSeconds = 4;
+    int scrapTicks = 0;
     int shard = 0, wave = 0, trigger = 0, ride = -1, rideGoal = 0;
     float pulseCD = 0, cool = 0, damage = 0, hitFX = 0, rescueFX = 0, rideTime = 0, rideLength = 1,
           rideBuffer = 0;
@@ -342,6 +344,7 @@ struct Game {
     }
     void syncHands(){ weapon=run.leftGun()?run.leftGun():run.rightGun(); }
     bool toggleHand(int bit) {
+        if (rules.peaceful) return false;
         if ((bit==2 && !run.second) || (bit==1 && run.stage<3 && run.gun==Riveter) ||
             mantle>=0 || ride>=0 || summon>0 || spinning) return false;
         run.handsOut ^= bit;
@@ -371,7 +374,7 @@ struct Game {
     bool flagship = false, bossDown = false;
     float finaleFX = 0;
     int bossPhase = 0;
-    bool lockout() const { return run.stage == stages && !bossDown; }
+    bool lockout() const { return !rules.peaceful && run.stage == stages && !bossDown; }
     bool inCabin() const { return ride >= 0 && foes[ride].kind == Gunship; }
     void cabinTick(Enemy &, Input);
     void crashTick(Enemy &);

@@ -101,6 +101,8 @@ struct App {
         for (int x : {r.coyoteMs, r.reachPct, r.enemiesPct, r.damagePct, r.rewinds, r.airControlPct,
                       r.bufferMs, r.attackPct, r.immunityMs, r.timeSlipPct})
             id = (id ^ uint64_t(x)) * 1099511628211ULL;
+        if (r.peaceful)
+            id = (id ^ 1ULL) * 1099511628211ULL;
         return id | (1ULL << 63);
     }
     bool inheritedDisplay = false, storyMenu = false, returning = false;
@@ -248,15 +250,36 @@ struct App {
         begin(seed, diff);
     }
     void updateLoadout(Run &run) const {
-        run.setRewinds(hud.settings.rules.rewinds);
+        run.peaceful = hud.settings.rules.peaceful;
+        if (!run.peaceful)
+            run.setRewinds(hud.settings.rules.rewinds);
         run.quietFlight = hud.settings.rules.enemiesPct < 50;
     }
     void applyRules() {
         // A board always uses the settings selected at launch.
-        if (game.convoy.active)
+        if (game.convoy.active || hud.room.active())
             return;
+        const bool changed = game.rules.peaceful != hud.settings.rules.peaceful;
+        if (changed && rewind.active)
+            rewind.advance(game, 2.f);
         game.rules = hud.settings.rules;
         updateLoadout(game.run);
+        if (!changed)
+            return;
+        rewind.reset();
+        game.syncHands();
+        game.scrapTicks = 0;
+        if (game.rules.peaceful) {
+            // A pilot can enter this mode on a live enemy or mid-pull.
+            game.ride = game.rocket.target = -1;
+            game.panelPose = game.panelProgress = game.rideBuffer = 0;
+            game.foes = {};
+            game.flagship = false;
+            game.shellLeft = game.flakFX = game.pulseFX = game.harpoonFX = 0;
+            game.releaseHarpoon();
+        }
+        if (mode == Mode::Shop)
+            game.run.restock();
     }
 #include "settings.inc"
 #include "online.inc"
@@ -393,6 +416,16 @@ struct App {
               (id >= BuyA && id <= Requisition) || id == SellLeft || id == SellRight)))
             return;
         switch (id) {
+        case BuyAirburst:
+        case BuyMinigun:
+        case ToggleFlightHUD:
+            if (mode == Mode::Paused && game.rules.peaceful && resume == Mode::Running) {
+                if (id == ToggleFlightHUD)
+                    hud.cleanFlight = !hud.cleanFlight;
+                else if (!rewind.active && game.run.buyModule(id == BuyMinigun ? Run::Minigun : Run::Airburst))
+                    notes |= Purchase;
+            }
+            break;
         case Endless:
         case Daily:
             if (mode == Mode::Menu)
@@ -701,6 +734,11 @@ struct App {
             return;
         if (!hud.room.active() && commandKey(k))
             return;
+        if (mode == Mode::Paused && game.rules.peaceful &&
+            (k == SDLK_1 || k == SDLK_2 || k == SDLK_h)) {
+            act(k == SDLK_1 ? BuyAirburst : k == SDLK_2 ? BuyMinigun : ToggleFlightHUD);
+            return;
+        }
         if (mode == Mode::Menu && (k == SDLK_e || k == SDLK_d)) {
             act(k == SDLK_e ? Endless : Daily);
             return;
@@ -881,7 +919,7 @@ struct App {
                 setMode(Mode::Lost);
             return;
         }
-        if (!hud.room.active() && !game.convoy.active)
+        if (!hud.room.active() && (!game.convoy.active || game.rules.peaceful))
             rewind.record(game);
         game.step(input);
         if (game.convoy.active)
@@ -915,13 +953,13 @@ struct App {
             }
             return;
         }
-        if (game.convoy.active) {
+        if (game.convoy.active && !game.rules.peaceful) {
             if (game.dead)
                 wait = .4f;
             return;
         }
-        if (game.dead && game.run.lives > 0) {
-            if (!hud.console.practice && !spendLife())
+        if (game.dead && (game.rules.peaceful || game.run.lives > 0)) {
+            if (!game.rules.peaceful && !hud.console.practice && !spendLife())
                 std::cerr << "Could not save life count\n";
             hud.pad.clear();
             rewind.start(game);
@@ -930,6 +968,8 @@ struct App {
             input = {};
             return;
         }
+        if (game.convoy.active)
+            return;
         if (game.dead) {
             wait = .4f;
             if (!restoreBeacon() && !hud.saveFailed)

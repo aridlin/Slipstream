@@ -142,94 +142,17 @@
                 }
             }
         }
-        if (g.weather == Weather::Front) {
-            const float ground = g.battlefield();
-            auto runway = [&](vec3 at, float width, float depth, float tone) {
-                vec3 u(width, 0, 0), v(0, 0, depth);
-                quad(strip, at - u - v, at + u - v, at + u + v, at - u + v, tone, -5);
+        if (g.weather == Weather::Front && g.shellLeft > 0) {
+            float u = 1 - g.shellLeft / 1.48f;
+            auto shell = [&](float v) {
+                return glm::mix(g.battery, g.impact, v) + vec3(0, 12 * sinf(v * 3.14159f), 0);
             };
-            auto block = [&](vec3 at, float w, float h, float d, float tone) {
-                vec3 u(w, 0, 0), v(0, h, 0), z(0, 0, d);
-                for (float s : {-1.f, 1.f}) {
-                    vec3 a = at + s * z, b = at + s * u;
-                    quad(strip, a - u, a + u, a + u + v, a - u + v, tone + .21f, -5);
-                    quad(strip, b - z, b + z, b + z + v, b - z + v, tone - s * .12f, -5);
-                }
-                runway(at + v, w, d, tone + .67f);
+            ribbon(shell(max(0.f, u - .16f)), shell(u), .28f, 2);
+            lamp(shell(u), .44f, 3);
+            auto arc = [&](int j) {
+                float a = j * .19635f;
+                return g.impact + vec3(4.65f * cosf(a), 0, 4.65f * sinf(a));
             };
-            runway(vec3(eye.x, ground, eye.z), 408, 408, .73f);
-            for (int k = -9; k <= 9; ++k) {
-                float z = 46 * (floorf((eye.z - origin) / 46) - k);
-                vec3 hub(0, ground, z + origin);
-                runway(hub + vec3(0, .08f, 0), 340, 2.4f, .42f);
-                runway(hub + vec3(0, .17f, 0), 9.5f, 23, .18f);
-                for (int m = -2; m <= 2; ++m)
-                    runway(hub + vec3(0, .22f, m * 9.2f), .2f, 2.3f, 1.9f);
-                for (float s : {-1.f, 1.f}) {
-                    runway(hub + vec3(8.7f * s, .24f, 0), .13f, 23, 1.9f);
-                    runway(hub + vec3(33 * s, .13f, 0), 3.6f, 23, .28f);
-                    vec3 base = hub + vec3(s * 55, 0, 11);
-                    for (int j = 0; j < 7; ++j) {
-                        float a = z * .21f + 15.36f * j + 1.93f * s;
-                        vec3 at = base + vec3(s * (j * 22 + 3 * cosf(a)), 0, 3.8f * sinf(a));
-                        if (glm::distance(eye, at) > 355)
-                            continue;
-                        float h = 6.7f + 3.3f * sinf(.61f * a) + j * (1.f + sinf(a));
-                        float w = 7.6f + 1.7f * cosf(.28f * a);
-                        if (g.shellLeft > 0 && glm::distance(at, g.battery) < 16)
-                            continue;
-                        block(at, w, h, 7.2f, .29f + .19f * cosf(a));
-                        if (j < 3 || h > 10) {
-                            block(at + vec3(2, h, 1), 2, 1.35f, 4, .31f);
-                            block(at + vec3(-4, h, 4), .84f, 1.1f, 1.29f, .19f);
-                        }
-                        if (sinf(a * 2.9f) < .18f) {
-                            block(at + vec3(0, 0, -20), w * .85f, h * .63f, 6, .45f);
-                        } else if (j < 5 && sinf(a * 5.31f) > .65f && abs(z + origin - eye.z) < 245) {
-                            // Successive angular curls shear downwind from a burning roof.
-                            vec3 fire = at + vec3(-2, h + .2f, -1);
-                            for (int m = 0; m < 8; ++m) {
-                                float p = fmodf(skyTime * .21f + m * .125f + abs(a), 1.f);
-                                float sway = 1.6f * sinf(15 * p + a);
-                                vec3 here = fire + vec3(p * p * 18 + sway, p * (24 + 9 * cosf(a)),
-                                                        2 * cosf(p * 13 + a));
-                                float size = (2.25f + 5 * p + .44f * sway) * min(1.f, 6 * (1 - p));
-                                vec3 u = vec3(camera[0]) * size, v = vec3(camera[1]) * size;
-                                float shade = .04f + .67f * p + .1f * sway;
-                                quad(strip, here - u - v * .4f, here + v - u * .38f, here + u + v * .49f,
-                                     here + u * .44f - v, shade, -5);
-                                quad(strip, here - u * .84f + v * .65f, here + v * .86f + u * .44f,
-                                     here + u * .92f - v * .54f, here - u * .46f - v * .86f, shade, -5);
-                            }
-                            lamp(fire + vec3(0, 1, 1), 1.3f + .64f * sinf(skyTime * 18 + a), 2);
-                        }
-                    }
-                    if (abs(z + origin - eye.z) > 190)
-                        continue;
-                    float phase = fmodf(skyTime * .74f + abs(z) * .013f + s * .17f + 1, 1.f);
-                    vec3 ray(-s * 40, 65, -40);
-                    ribbon(base + phase * ray, base + (phase + .095f) * ray, .14f, 2);
-                }
-            }
-            if (g.shellLeft > 0) {
-                float u = 1 - g.shellLeft / 1.48f;
-                auto shell = [&](float v) {
-                    return glm::mix(g.battery, g.impact, v) + vec3(0, 12 * sinf(v * 3.14159f), 0);
-                };
-                ribbon(shell(max(0.f, u - .16f)), shell(u), .28f, 2);
-                lamp(shell(u), .44f, 3);
-                auto arc = [&](int j) {
-                    float a = j * .19635f;
-                    return g.impact + vec3(4.65f * cosf(a), 0, 4.65f * sinf(a));
-                };
-                for (int j = 0; j < 32; ++j)
-                    ribbon(arc(j), arc(j + 1), .11f, j / 32.f < u ? 2 : 3);
-                block(g.battery - vec3(0, 5, 0), 4.8f, 2.35f, 4.2f, .16f);
-                block(g.battery - vec3(0, 2.65f, 0), 2.6f, 2.15f, 2.65f, .34f);
-                for (float x : {-1.f, 1.f}) {
-                    vec3 foot = g.battery + vec3(x * .6f, -.7f, 0);
-                    ribbon(foot, foot + glm::normalize(g.impact - g.battery) * 6.f, .57f, 0);
-                    ribbon(foot + vec3(-3, -.6f, 0), foot + vec3(3, -.6f, 0), 1.83f, 1);
-                }
-            }
+            for (int j = 0; j < 32; ++j)
+                ribbon(arc(j), arc(j + 1), .11f, j / 32.f < u ? 2 : 3);
         }

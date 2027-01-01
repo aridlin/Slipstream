@@ -93,6 +93,7 @@ void quad(std::vector<Vertex> &v, vec3 a, vec3 b, vec3 c, vec3 d, float tone, fl
 } // namespace
 void Renderer::init() {
     sky.init();
+    district.init();
     png_image img{};
     img.version = PNG_IMAGE_VERSION;
     if (!png_image_begin_read_from_memory(&img, plateData, plateData_end - plateData))
@@ -153,15 +154,6 @@ void Renderer::init() {
    }
    t-=(1.-smoothstep(.035,.14,abs(dot(V,N))))*min(style.z*3.,1.16);
    vec2 px=floor(vec2(gl_FragCoord.x,-gl_FragCoord.y)/pixel);
-   if(style.y< -4.5){
-     // Smoke and dust progressively obscure the airfield in the distance.
-     float r=distance(camera,w);
-     float grain=fract(52.982*fract(dot(px,vec2(.06711056,.00583715))));
-     if(grain<smoothstep(211.,380.,r)) discard;
-     float dust=smoothstep(38.,320.,r);
-     vec3 stone=vec3(.135,.102,.107)+vec3(.37,.269,.211)*t;
-     color=vec4(mix(stone,vec3(.825,.535,.381),dust*.92),1.); return;
-   }
    if(style.y< -3.5){
      // Dither the searchlight volume without hiding the next deck.
      if(mod(px.x+px.y*3.,9.)>1.) discard;
@@ -756,6 +748,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
         effects.upload(strip.data(), strip.size(), true);
         draw(effects, mat4(1));
     }
+    if (sky.climate == int(Weather::Front))
+        district.draw(*this, g, camera);
     worldSpace = false;
     sky.draw(vp, eye, travel, menu, w, h, plate);
     if ((menu && form > 0) || (!menu && !g.shop)) {
