@@ -300,6 +300,33 @@ void wreckRescue() {
     }
 }
 
+void reviveOnDeck() {
+    // A co-op revive can follow a fatal hit while climbing or riding.
+    // The old grip must not animate the runner on the rescue deck.
+    Game g = stage(false);
+    g.attach(3, {0, -4.f, 4.5f}, {0, .025f, 2.53f}, {0, -2.84f, 4.06f});
+    g.rung = 2;
+    g.stepHand = 1;
+    g.stepQueue = 2;
+    g.shiftTime = .12f;
+    g.dead = true;
+    g.rescue();
+    assert(!g.dead && g.floor == 0 && g.mantle < 0 && !g.hands);
+    assert(!g.rung && !g.stepHand && !g.stepQueue && !g.shiftTime && !g.stepUp);
+
+    // A gunship must not take its former occupant down with it later.
+    auto &ship = *g.spawn(Gunship, 1, 3);
+    g.rideOn(int(&ship - g.foes.data()));
+    assert(g.inCabin() && ship.boarded);
+    g.dead = true;
+    g.rescue();
+    assert(g.ride < 0 && !ship.boarded && !g.clinging && g.floor == 0);
+    ship.pilot = 0;
+    ship.fall = 1.94f;
+    g.crashTick(ship);
+    assert(!g.dead && g.run.hearts && g.floor == 0);
+}
+
 void weapons() {
     Input shoot;
     shoot.fire = true;
@@ -656,6 +683,7 @@ int main() {
     localFalls();
     lastTickRescue();
     wreckRescue();
+    reviveOnDeck();
     steer();
     weapons();
     harpoon();

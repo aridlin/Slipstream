@@ -935,6 +935,15 @@ void Game::rescue() {
     while (j + 1 < int(fleet.size()) && fleet[j].wreck >= 0)
         ++j;
     auto &plane = fleet[j];
+    // A co-op revive can also follow a fatal hit inside a cabin or on
+    // a ladder. Release both ends of those attachments before landing.
+    if (inCabin())
+        foes[ride].boarded = false;
+    resetClimb();
+    rideBuffer = rideTime = panelPose = panelProgress = 0;
+    panelLatch = slideLatch = false;
+    slideTime = slidePose = wingPose = 0;
+    gripAge = releaseGrace = repairGrace = 0;
     floor = j;
     mantle = ride = -1;
     clinging = tearing = atBox = pulling = false;
