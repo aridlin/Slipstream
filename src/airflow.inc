@@ -9,10 +9,10 @@ Weather Game::forecast(int leg) {
     static_assert(std::size(legs) == stages);
     return legs[clamp(leg, 1, stages) - 1];
 }
-float Game::gust() const {
+float Game::gustAt(float seconds) const {
     if (weather != Weather::Storm)
         return 0;
-    float phase = weatherClock() * 1.57f + float(seed % 19);
+    float phase = seconds * 1.57f + float(seed % 19);
     return 7.f * sinf(phase) + 3.8f * sinf(2.35f * phase);
 }
 float Game::lightning() const {

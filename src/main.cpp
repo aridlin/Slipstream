@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -229,6 +230,7 @@ struct App {
         }
 
         hud.fromRookfall = storyMenu;
+        hud.offerIntro = !preview && !inheritedDisplay && !storyMenu;
         if (!sound.open()) {
             std::cerr << "Audio unavailable: " << SDL_GetError() << "\n";
             muted = true;
@@ -305,6 +307,8 @@ struct App {
 #include "crossingtest.inc"
 #include "journeytest.inc"
 #include "portraittest.inc"
+#include "stunttest.inc"
+#include "refuelflight.inc"
     void interact() {
         if (game.mantle == game.boxCraft && game.atBox && !game.pulling &&
             !(game.run.completed & Run::Power)) {
@@ -417,7 +421,63 @@ struct App {
         setMode(Mode::Running);
         saveCheckpoint();
     }
+    // Practice never uses begin(), which consumes the next shop seed and
+    // starts a real attempted run. Keep the exact pre-rolled title route.
+    std::unique_ptr<Game> beforeIntro;
+    bool oldChase = false;
+    void playIntro() {
+        if (!hud.stunt.active()) {
+            if (mode != Mode::Menu || storyMenu || inheritedDisplay || preview ||
+                hud.room.active() || hud.settings.rules.peaceful || hud.console.practice)
+                return;
+            oldChase = world.chase;
+            beforeIntro = std::make_unique<Game>(std::move(game));
+        }
+        hud.stunt.reset(game);
+        notes = 0;
+        world.chase = true;
+        setMode(Mode::Running);
+    }
+    void endIntro(bool start) {
+        if (!beforeIntro)
+            return;
+        game = std::move(*beforeIntro);
+        beforeIntro.reset();
+        world.chase = oldChase;
+        hud.stunt = {};
+        notes = 0;
+        setMode(Mode::Menu);
+        // Existing saves are only resumed explicitly from the title.
+        if (start && !hud.hasSave)
+            act(Play);
+    }
+    void introTick() {
+        auto &lesson = hud.stunt;
+        lesson.tick(game, input);
+        input = {};
+        if (game.flags) {
+            notes |= game.flags;
+            sound.battle(game);
+            if (game.flags & Touch)
+                sound.land(game.slam);
+            if (game.flags & Catch)
+                sound.grab();
+        }
+        if (lesson.phase == Stunt::Landed)
+            setMode(Mode::Paused);
+    }
     void act(int id) {
+        if (id == Intro) {
+            playIntro();
+            return;
+        }
+        if (hud.stunt.active()) {
+            if (id == IntroExit || id == IntroDone)
+                endIntro(id == IntroDone && hud.stunt.phase == Stunt::Landed);
+            else if (id == Play && mode == Mode::Paused && hud.stunt.phase != Stunt::Landed)
+                setMode(Mode::Running);
+            return;
+        }
         if (id >= OpenMultiplayer) {
             roomAction(id);
             return;
@@ -749,6 +809,18 @@ struct App {
 #endif
     }
     void keydown(SDL_Keycode k) {
+        if (hud.stunt.active()) {
+            if (k == SDLK_ESCAPE)
+                act(IntroExit);
+            else if (mode == Mode::Paused) {
+                if (k == SDLK_g)
+                    act(Intro);
+                if (k == SDLK_RETURN)
+                    act(hud.stunt.phase == Stunt::Landed ? IntroDone : Play);
+            } else
+                runKey(k);
+            return;
+        }
         if (world.ending >= 0) {
             if (k == SDLK_SPACE || k == SDLK_ESCAPE || k == SDLK_RETURN) {
                 world.ending = -1;
@@ -789,6 +861,10 @@ struct App {
         if (mode == Mode::Paused && game.rules.peaceful &&
             (k == SDLK_1 || k == SDLK_2 || k == SDLK_h)) {
             act(k == SDLK_1 ? BuyAirburst : k == SDLK_2 ? BuyMinigun : ToggleFlightHUD);
+            return;
+        }
+        if (mode == Mode::Menu && k == SDLK_g) {
+            act(Intro);
             return;
         }
         if (mode == Mode::Menu && (k == SDLK_e || k == SDLK_d)) {
@@ -948,7 +1024,7 @@ struct App {
                     SDL_GetWindowSize(window, &w, &h);
                     if (w > 0 && h > 0)
                         hud.draw(game, world, mode, float(e.button.x) / w, float(e.button.y) / h, muted,
-                                 scores[key()]);
+                                 hud.stunt.active() ? 0.f : scores[key()]);
                 }
                 if (mode == Mode::Running)
                     runKey(-int(e.button.button));
@@ -967,6 +1043,10 @@ struct App {
         }
     }
     void physics() {
+        if (hud.stunt.active()) {
+            introTick();
+            return;
+        }
         if (hud.room.active() && (game.dead || game.won)) return;
         if (game.dead) {
             game.hitCue.remaining = max(0.f, game.hitCue.remaining - timestep);
@@ -1103,7 +1183,10 @@ struct App {
         game.pitch =
             clamp(game.pitch + delta * (keys.held(Settings::LookUp) - keys.held(Settings::LookDown)) * 1.9f,
                   -1.47f, 1.37f);
-        acc += game.timeStep(min(delta, .095f),
+        if (hud.stunt.active())
+            acc += min(delta, .095f) * hud.stunt.rate(game);
+        else
+            acc += game.timeStep(min(delta, .095f),
                              keys.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip));
         while (acc >= timestep && mode == Mode::Running) {
             acc -= timestep;
@@ -1175,7 +1258,8 @@ struct App {
         if (watch) world.chase = true;
         world.render(watch ? online.peer.model : game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov);
         world.chase = chase;
-        hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted, scores[key()]);
+        hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted,
+                 hud.stunt.active() ? 0.f : scores[key()]);
         sound.speak(hud.speech);
         if (entryWipe > 0) {
             glEnable(GL_SCISSOR_TEST);
@@ -1855,7 +1939,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         int originalW = 0, originalH = 0;
         if (host)
             SDL_GetWindowSize(host, &originalW, &originalH);
-        a.portraitCheck = record == "portrait" || (portrait && !record.empty());
+        a.portraitCheck = record == "portrait" || record == "intro" || (portrait && !record.empty());
         a.init(seed, diff, !record.empty(), story, host);
         if (portrait)
             a.togglePortrait();
@@ -1866,7 +1950,11 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         }
         if (reveal)
             a.blackSun();
-        if (record == "portrait")
+        if (record == "intro")
+            a.introSmoke();
+        else if (record == "tanker")
+            a.previewTanker();
+        else if (record == "portrait")
             a.verifyPortrait();
         else if (record == "journey")
             a.verifyJourney();

@@ -8,6 +8,7 @@
 #include "terminal.hpp"
 #include "touch.hpp"
 #include "room_view.hpp"
+#include "stunt.inc"
 enum class Mode { Menu, Running, Paused, Shop, Supplies, Finish, Lost };
 struct Hit {
     float x, y, w, h;
@@ -40,6 +41,7 @@ enum Action {
     ContinueRun,
     OpenSettings, SellLeft, SellRight,
     Endless, Daily, BuyAirburst, BuyMinigun, ToggleFlightHUD,
+    Intro, IntroDone, IntroExit,
     OpenMultiplayer, HostRace, HostCoop, JoinRoom, RoomBack, RoomConfirm, RoomErase,
     RoomDigit0, RoomDigit1, RoomDigit2, RoomDigit3, RoomDigit4, RoomDigit5,
     RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave
@@ -53,6 +55,8 @@ struct Canvas {
     vec2 at(float x, float y) const { return {x * width, y * (810 + 2 * extra) - extra}; }
 };
 struct HUD {
+    Stunt stunt;
+    bool offerIntro = true;
     dialogue::Caption speech;
     Terminal console;
     TouchPad pad;

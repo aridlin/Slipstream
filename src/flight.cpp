@@ -461,6 +461,7 @@ float roof(int heli, float x, float z) {
     return hi;
 }
 #include "fracture.inc"
+#include "refuel.inc"
 
 void Game::land(int id, float y) {
     section = -1;
@@ -989,6 +990,8 @@ void Game::moveRunner(Input i) {
         flow = max(0.f, flow - dt * .3f);
     slam *= .91f;
     landingAge += dt;
+    if (refuelTick(i))
+        return;
     if (i.jump && run.has(JumpJets) && !kicked && mantle < 0 && floor < 0 && hang == 0 && takeoffFX < .15f) {
         kicked = true;
         velocity.y = 9.6f;

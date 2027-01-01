@@ -561,6 +561,7 @@ void Game::missileTick(Input i) {
 #include "missile.inc"
 
 void Game::rideOn(int index) {
+    reel = {};
     ride = index;
     rideTime = panelPose = panelProgress = 0;
     rideGoal = min(int(fleet.size()) - 1, last + 1);
@@ -721,7 +722,9 @@ void Game::combat(Input i) {
     fade(unhook);
     fade(moduleFX);
     fade(finaleFX);
-    if (i.board && ride < 0)
+    if (reel.latched)
+        rideBuffer = 0;
+    else if (i.board && ride < 0)
         rideBuffer = .19f;
     tracer += dt * wind;
     for (auto &b : sparks)
@@ -733,7 +736,8 @@ void Game::combat(Input i) {
         return;
     fade(reloadFX);
     const bool wasRiding = ride >= 0;
-    scavenge(i);
+    if (!reel.latched)
+        scavenge(i);
     const bool occupied = clinging || inCabin() || (onMissile() && i.board);
     // A catch made by scavenge already moved with the fleet this step.
     // Start the ride on the next tick, just like boarding from above.
@@ -979,6 +983,7 @@ void Game::combat(Input i) {
     }
 }
 void Game::rescue() {
+    reel = {};
     dead = false;
     rescueFX = 1.25f;
     int j = last;

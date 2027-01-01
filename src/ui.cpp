@@ -287,6 +287,18 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         for(float sign : {-1.f,1.f})
             quad(tip,tip+vec2(-21,17*sign),tip+vec2(-26,11*sign),tip+vec2(-12,0),paint);
     };
+    auto introButton = [&](float x, float y, float w, float h) {
+        if (fromRookfall || settings.rules.peaceful || console.practice || !offerIntro)
+            return;
+        const bool over = button(Intro, {x, y, w, h});
+        const auto ink = over ? reversed : white;
+        box(x, y, w, h, over ? accent : black);
+        rect(x + 4, y + 4, 5, h - 8, over ? reversed : legible);
+        std::string label = touch ? "PLAY INTRO" : "[G] PLAY INTRO";
+        if (w >= 340)
+            label += "   /   MISSILE RIDE";
+        center(x + w * .5f, y + .5f * h + 6, label, w < 340 ? 18.f : min(21.f, w / 22), ink);
+    };
     auto mark = [&](float x, float y, float sc) {
         text(x, y, "SLIP", 192 * sc, black, true, -.065f);
         for (int j = 0; j < 3; j++) {
@@ -348,6 +360,63 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(0, 0, width, 810, black, .35f);
     } else if (modal) {
         roomUI(r, mode);
+    } else if (stunt.active() && mode == Mode::Paused) {
+        const bool won = stunt.phase == Stunt::Landed;
+        const float left = cx - 249;
+        rect(left, 242, 498, 326, black);
+        rect(left, 242, 498, 7, accent);
+        text(left + 25, 289, "MISSILE RIDE    /    INTRO", 19, legible);
+        text(left + 25, 353, won ? "LANDED" : "PAUSED", 65, white, true);
+        primary(left + 25, 381, 448, won ? IntroDone : Play,
+                !won ? "RESUME" : hasSave ? "MAIN MENU" : "START RUN");
+        const bool repeatOnly = won && hasSave;
+        const float span = repeatOnly ? 448 : 218;
+        for (int j = 0; j < (repeatOnly ? 1 : 2); ++j) {
+            float x = left + 25 + j * 230;
+            bool over = button(j ? IntroExit : Intro, {x, 477, span, 59});
+            box(x, 477, span, 59, over ? accent : white);
+            center(x + span * .5f, 513, j ? (touch ? "EXIT" : "[ESC] EXIT") : (touch ? "AGAIN" : "[G] AGAIN"),
+                   20, over ? reversed : black);
+        }
+    } else if (stunt.active() && mode == Mode::Running) {
+        const auto cue = stunt.phase;
+        const bool board = cue == Stunt::Catch, flight = cue == Stunt::Coast;
+        const bool jump = cue == Stunt::Approach || cue == Stunt::Launch;
+        const bool waiting = (board || jump) && !stunt.queued;
+        const auto guide = board ? Settings::Board : Settings::Jump;
+        const float top = 32 - extra;
+        rect(edge, top, 216, 43, black);
+        text(edge + 16, top + 29, "MISSILE RIDE", 22, white);
+        const float exitWidth = touch ? 150 : 190;
+        box(width - edge - exitWidth, top, exitWidth, 56, white);
+        center(width - edge - exitWidth * .5f, top + 35, touch ? "SKIP" : "[ESC] SKIP", 21, black);
+        std::string action = cue == Stunt::Miss   ? "MISSED   /   TRY AGAIN"
+                             : flight               ? "LAND ON THE WING"
+                             : cue == Stunt::Riding ? "YOU'RE ON"
+                             : stunt.queued         ? (board ? "BOARDING" : "GET READY")
+                             : touch                ? (board ? "TAP USE TO BOARD" :
+                                                       cue == Stunt::Approach ? "TAP JUMP" : "JUMP TO THE WING")
+                             : key(guide) + (board ? "   RIDE THE MISSILE" :
+                                             cue == Stunt::Approach ? "   JUMP" : "   JUMP TO THE WING");
+        const float size = min(32.f, (width - 100) / (.63f * action.size()));
+        const float span = min(width - 100, max(320.f, 82 + .63f * size * action.size()));
+        float y = top + 94;
+        rect(cx - span / 2, y, span, 74, black);
+        center(cx, y + 47, action, size, white);
+        for (int n = 0; n < 3; ++n) {
+            const int beat = cue == Stunt::Approach ? 0 : board ? 1 : 2;
+            rect(cx - span / 2 + n * (span + 4) / 3, y + 74, (span - 8) / 3, 6, n <= beat ? accent : black);
+        }
+        if (touch) {
+            pad.buttons(width, [&](int role, float x, float y, float rad, const std::string &name) {
+                if (role != Settings::Board && role != Settings::Jump)
+                    return;
+                const bool lit = pad.down(role) || (waiting && role == guide);
+                float r = rad * .91f;
+                box(x - r, y - r, r * 2, r * 2, lit ? accent : black);
+                center(x, y + 7, name, 23, lit ? reversed : white);
+            });
+        }
     } else if (r.ending >= 0) {
         const float t = r.ending;
         const char *line = t < 2.8f     ? "SOVA   /   You knew I'd make it."
@@ -428,6 +497,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         tool(Quit, fromRookfall ? "RETURN" : "QUIT");
         const float sc = min(1.05f, (810 + 2 * extra) * .00073f);
         mark(edge + 6, top + 64 + 141 * sc, sc);
+        introButton(edge, base - (updateNotice.empty() ? 75 : 118), span, 61);
         if (!updateNotice.empty()) {
             rect(edge, base - 42, span, 31, black);
             center(cx, base - 21, updateNotice, min(17.f, (span - 20) / (.61f * updateNotice.size())), white);
@@ -529,6 +599,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             caption(76, settings.rules.peaceful ? "Pause to buy gear or hide the HUD." : limit ? "Beacons at 05/10/15/20/25 save and recharge."
                               : "Beacons at 05/10/15/20/25 save your progress.", legible);
         }
+        if (hasSave && best > 0)
+            introButton(right - 219, 574, 219, 42);
+        else
+            introButton(edge + 340, hasSave ? 685 : 439, 219, 39);
         float bw = 326;
         rect(edge, 441, 326, 33, black);
         const auto parts = g.run.book.parts;
@@ -1046,6 +1120,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             std::string call;
             if (g.clinging || g.mantle >= 0 || g.pulling || g.nearBox() || snag || scrap)
                 call = "";
+            else if (g.reel.latched)
+                call = jump + "   RELEASE EARLY";
+            else if (g.hasTanker() && g.last == 4 && g.ride < 0 && !g.reel.rest &&
+                     g.p.z > g.hose(0).z - 1 && g.p.z < g.hose(0).z + 32)
+                call = dash + "   BURST THROUGH THE BASKET";
             else if (g.inCabin())
                 call = "";
             else if (g.onMissile() && !c.airburst)
@@ -1317,13 +1396,13 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             }
         }
     }
-    if (!modal && mode == Mode::Running && r.opening < 0 && !g.dead) {
+    if (!modal && !stunt.active() && mode == Mode::Running && r.opening < 0 && !g.dead) {
         if (r.rewindPhase >= 0)
             rewindHUD(g, r);
         else
             flightHUD(g, r);
     }
-    if (!modal && mode == Mode::Running && r.opening < 0 && g.hitCue.remaining > 0)
+    if (!modal && !stunt.active() && mode == Mode::Running && r.opening < 0 && g.hitCue.remaining > 0)
         damageHUD(g, r);
     if (!online && resetProgress > 0)
         resetMeter(r);
@@ -1344,7 +1423,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             rect(mid-58,top,116,26,black);
             center(mid,top+18,"PRACTICE",15,legible);
         }
-    if (!modal && pad.enabled && mode == Mode::Running && !wires.open && !console.open && r.opening < 0 && !g.dead &&
+    if (!modal && !stunt.active() && pad.enabled && mode == Mode::Running && !wires.open && !console.open && r.opening < 0 && !g.dead &&
         r.rewindPhase < 0)
         pad.draw(*this, r.theme(), g);
     if (online && !modal && mode == Mode::Running && !wires.open && !g.dead && r.rewindPhase < 0)

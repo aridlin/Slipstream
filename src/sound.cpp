@@ -627,7 +627,7 @@ void Sound::battle(const Game &game) {
         mixer->edit([&] { mixer->movement.contact(game); });
     }
     if (!mixer || muted ||
-        !(flags & (Blast | Pulse | Fire | Spring | Impact | Board | Volley | Contact | Snap | Stress | Detonation | Slide | Flyby | Katana)))
+        !(flags & (Blast | Pulse | Fire | Spring | Impact | Board | Volley | Contact | Snap | Stress | Detonation | Slide | Flyby | Katana | Couple | Uncouple)))
         return;
     mixer->edit([&] {
         if (flags & Flyby) {
@@ -640,6 +640,12 @@ void Sound::battle(const Game &game) {
         }
         if (flags & Slide)
             mixer->targetBurst = .24f;
+        if (flags & Couple) {
+            mixer->hit(w_latch, .28f, .81f, -.11f);
+            mixer->hit(w_ratchet, .31f, 1.28f, .24f, .039f);
+        }
+        if (flags & Uncouple)
+            mixer->hit(w_haul, .25f, 1.47f, .17f);
         if (flags & Volley)
             mixer->volley(game);
         const bool fracture = (flags & (Stress | Snap | Detonation)) && mixer->hull.event(game, mixer->duck);

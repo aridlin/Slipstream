@@ -76,6 +76,12 @@ struct AirAudio {
                 for (float x : {-5.28f, 5.28f})
                     jets.add(m.world({x, -2.64f, 2.8f}) - ear, relative, right, forward, m.throttle);
         }
+        if (g.hasTanker()) {
+            const vec3 plane = g.tankerOrigin();
+            for (float x : {-7.1f,7.1f})
+                jets.add(plane + vec3(x,-3.9f,-1.4f) - ear, -motion, right, forward, .95f);
+            jets.add(plane + vec3(g.tankerSide()*17.15f,-10.7f,35.86f) - ear, -motion, right, forward, .72f);
+        }
         // The old proximity inputs include wrecks and count compact planes as
         // full-size jets. Gate those layers against surviving engine groups.
         jetMixGoal = sat(4 * jets.level + .22f * fans.level);

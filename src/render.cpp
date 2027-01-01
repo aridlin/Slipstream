@@ -92,6 +92,7 @@ void quad(std::vector<Vertex> &v, vec3 a, vec3 b, vec3 c, vec3 d, float tone, fl
         v.push_back({p, {0, 1, 0}, {tone, pattern, 0}});
 }
 } // namespace
+#include "refuel_render.inc"
 void Renderer::init() {
     sky.init();
     district.init();
@@ -569,6 +570,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             }
         }
         renderSections(*this, g);
+        renderTanker(*this, g);
         // Keep the pressure wave in world space while the aircraft move through it.
         auto ribbon = [&](vec3 a, vec3 b, float w, float tone) {
             vec3 n = glm::cross(b - a, eye - a);

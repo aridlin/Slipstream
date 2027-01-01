@@ -88,6 +88,16 @@ void saveTheme() {
         std::cerr << "Could not save settings\n";
 }
 void runKey(SDL_Keycode k) {
+    if (hud.stunt.active()) {
+        const auto key = hud.settings.match(k);
+        if (key == Settings::Restart) {
+            playIntro();
+            return;
+        }
+        if (key != Settings::Jump && key != Settings::Board && key != Settings::Camera &&
+            key != Settings::Pause && key != Settings::Grab && key != Settings::Dash)
+            return;
+    }
     switch (hud.settings.match(k)) {
     case Settings::Jump:
         input.jump = true;

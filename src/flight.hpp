@@ -129,7 +129,9 @@ enum Event {
     Slide = 2097152,
     Flyby = 4194304,
     Katana = 8388608,
-    Stress = 16777216
+    Stress = 16777216,
+    Couple = 33554432,
+    Uncouple = 67108864
 };
 enum Threat { Hornet, Kite, Dart, Splitter, Gunship, Harrier, Winch, Scythe, Relay, Mortar, Cathedral };
 struct Enemy {
@@ -238,7 +240,8 @@ struct Game {
     void crewMotion();
     void raceDraft();
     static Weather forecast(int leg);
-    float gust() const;
+    float gustAt(float seconds) const;
+    float gust() const { return gustAt(weatherClock()); }
     float lightning() const;
     void airflow();
     void hazards();
@@ -412,6 +415,16 @@ struct Game {
     void wreckCraft(int id);
     std::array<Section, 12> sections{};
     int section = -1;
+    struct Reel {
+        vec3 offset{};
+        float u = 0, age = 0, rest = 0, releasedAt = 0;
+        bool latched = false;
+    } reel;
+    bool hasTanker() const { return !convoy.active && run.stage == 15 && fleet.size() > 7; }
+    float tankerSide() const;
+    vec3 tankerOrigin() const;
+    vec3 hose(float u) const;
+    bool refuelTick(const Input &i);
     bool stressCraft(int id, int side = 0, float warning = 1.35f);
     void shed(int id);
     void advanceSections();

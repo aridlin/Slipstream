@@ -27,6 +27,13 @@ bool touchEvent(SDL_Event &e) {
             keydown(SDLK_SPACE);
         return true;
     }
+    if (hud.stunt.active() && mode == Mode::Running && down) {
+        const float x = w - w * .046f - 150;
+        if (Hit{x, 32 - canvas.extra, 150, 56}.has(pos.x, pos.y)) {
+            act(IntroExit);
+            return true;
+        }
+    }
     auto &c = hud.console;
     const bool menu = (mode == Mode::Menu || mode == Mode::Paused) &&
                       !hud.settings.open && !hud.atm.open && !hud.wires.open;
@@ -39,7 +46,7 @@ bool touchEvent(SDL_Event &e) {
             pad.pressing = false;
             c.pressed = -1;
             cancelReset();
-            if (pad.count == 4 && !rewind.active && !hud.room.active())
+            if (pad.count == 4 && !hud.stunt.active() && !rewind.active && !hud.room.active())
                 terminalToggle();
             return true;
         }
@@ -64,7 +71,7 @@ bool touchEvent(SDL_Event &e) {
             return true;
         pad.cursor = {finger.x, finger.y};
         if ((down || up) && world.h > 0) {
-            hud.draw(game, world, mode, finger.x, finger.y, muted, scores[key()]);
+            hud.draw(game, world, mode, finger.x, finger.y, muted, hud.stunt.active() ? 0.f : scores[key()]);
             if (down) {
                 pad.pointer = finger.fingerId;
                 pad.pressing = true;
@@ -102,7 +109,7 @@ bool touchEvent(SDL_Event &e) {
         }
         // A tap need not have been preceded by a hover frame.
         if (down && !hud.wires.open && !hud.atm.open && !hud.settings.open && world.h > 0)
-            hud.draw(game, world, mode, finger.x, finger.y, muted, scores[key()]);
+            hud.draw(game, world, mode, finger.x, finger.y, muted, hud.stunt.active() ? 0.f : scores[key()]);
         return false;
     }
     if (rewind.active || game.dead)
@@ -122,6 +129,8 @@ bool touchEvent(SDL_Event &e) {
             continue;
         if (down) {
             int role = pad.roleAt(pos, w, &game);
+            if (hud.stunt.active() && role != Settings::Jump && role != Settings::Board && role != TouchPad::Move)
+                role = TouchPad::Look;
             if (pad.down(role))
                 return true;
             point = {finger.fingerId, role, pos};

@@ -69,7 +69,10 @@ struct Ordnance {
             pull = sat(glm::distance(g.p, tip) / 30.f);
             pan = bearing(g, tip) * .6f + (g.harpoonRight ? .22f : -.22f);
         }
-        cable.follow(.21f * pull, 1.15f - .5f * pull, pan);
+        if (live && g.reel.latched)
+            cable.follow(.21f, .63f + 1.52f * g.reel.age, bearing(g,g.hose(1)) * .64f);
+        else
+            cable.follow(.21f * pull, 1.15f - .5f * pull, pan);
 
         // A fast airburst can begin and end in one game frame. Never loop
         // a launch hiss or start a ghost trail after the explosion.
