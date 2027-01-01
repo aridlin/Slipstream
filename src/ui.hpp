@@ -3,6 +3,7 @@
 #include "reel_panel.hpp"
 #include "wardrobe.hpp"
 #include "school.hpp"
+#include "briefing.hpp"
 #include "slots.hpp"
 #include "trial.hpp"
 #include "dialogue.hpp"
@@ -61,7 +62,8 @@ enum Action {
     SuitFirst, SuitLast = SuitFirst + Wardrobe::count - 1,
     SchoolOpen, SchoolBack, SchoolHints, SchoolGo, SchoolRetry,
     SchoolFirst, SchoolLast=SchoolFirst+Lesson::Count-1,
-    SlotOpen, SlotBack, SlotChoose, SlotReplace, SlotGuest, SlotFirst, SlotLast=SlotFirst+2
+    SlotOpen, SlotBack, SlotChoose, SlotReplace, SlotGuest, SlotFirst, SlotLast=SlotFirst+2,
+    SchoolBriefing, OfferYes, OfferNo, OfferNext, OfferSkip
 };
 // Preserve 405 as the vertical centre of the original flight instruments.
 struct Canvas {
@@ -97,6 +99,8 @@ struct HUD {
     void flushDraw();
     CampaignSlots slots;
     void slotMenu(const Renderer &);
+    TrainingOffer offer;
+    void briefingView(const Renderer &);
     School school;
     void schoolView(const Game &, const Renderer &, Mode);
     Wardrobe wardrobe;

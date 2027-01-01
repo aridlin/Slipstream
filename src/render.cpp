@@ -16,6 +16,7 @@
 #include <cstring>
 #include <png.h>
 #include "room.hpp"
+#include "briefing.hpp"
 #include <random>
 #include <glm/gtc/quaternion.hpp>
 #include <stdexcept>
@@ -319,7 +320,7 @@ static bool chaseClear(const Game &g, vec3 origin, vec3 back) {
     }
     return true;
 }
-void Renderer::render(Game &g, int width, int height, float now, bool menu, float verticalFov) {
+void Renderer::render(Game &g, int width, int height, float now, bool menu, float verticalFov, const TrainingOffer *offer) {
     w = width;
     h = height;
     float ratio = float(w) / h, t = menu ? now : g.time;
@@ -505,7 +506,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
         relativeVP = shift * relativeVP;
     }
     vp = relativeVP * T(-eye);
-    const bool roomScene = room >= 0 || ending >= 11.4f;
+    const bool roomScene = offer || room >= 0 || ending >= 11.4f;
     sky.climate = menu || roomScene || opening >= 0 || g.shop ? 0 : int(g.weather);
     sky.flash = sky.climate ? g.lightning() * (sky.smooth() ? .24f : 1.f) : 0;
     const auto band = sky.climate == int(Weather::Storm) ? g.stormBand() : vec2(0);
@@ -522,7 +523,9 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (roomScene) {
         glDepthFunc(GL_LEQUAL);
-        drawRoom(*this, room >= 0 ? room : 6.45f * ease((15.9f - ending) / 4.3f));
+        if (offer && offer->inRoom()) drawSimulation(*this, *offer);
+        else if (offer) drawRoom(*this, offer->age, offer);
+        else drawRoom(*this, room >= 0 ? room : 6.45f * ease((15.9f - ending) / 4.3f));
         glDisable(GL_DEPTH_TEST);
         return;
     }

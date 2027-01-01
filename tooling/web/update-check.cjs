@@ -5,6 +5,7 @@ const {readFileSync} = require('node:fs');
 const {createServer} = require('node:http');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const offer = require('./warmup.cjs');
 
 async function run() {
     const file = name => readFileSync(resolve(process.argv[2] || 'dist', name));
@@ -103,17 +104,23 @@ async function run() {
         await page.keyboard.press('Escape');
         await page.waitForURL(base + '/slipstream/index.html?keep=1&slipstream-build=' + version);
         console.log('Ghost Race draft protected until close, then title can update');
-        await open('delay');
-        await page.keyboard.press('Enter');
-        await phase('opening');
-        await page.keyboard.press('Space');
-        await phase('flight');
-        resume();
-        await page.waitForTimeout(900);
-        assert.equal(pages, 1);
-        assert.equal(checks, 1);
-        await phase('flight');
-        console.log('Delayed update could not interrupt an active run');
+        for (const when of ['choice','flight']) {
+            await open('delay');
+            await page.keyboard.press('Enter');
+            const finishCheck = async () => {
+                resume();
+                await page.waitForTimeout(900);
+                assert.equal(pages, 1);
+                assert.equal(checks, 1);
+                await phase(when);
+            };
+            await offer(page, {onChoice:when === 'choice' ? finishCheck : undefined});
+            await phase('opening');
+            await page.keyboard.press('Space');
+            await phase('flight');
+            if (when === 'flight') await finishCheck();
+            console.log('Delayed update could not interrupt', when);
+        }
         for (const [test, path, expected] of [
             ['stale','/slipstream/index.html?slipstream-build=' + version, 1],
             ['bad','/slipstream/index.html', 1],

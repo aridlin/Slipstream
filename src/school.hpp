@@ -10,7 +10,7 @@ struct School {
     std::array<Record,Lesson::Count> records{};
     Lesson drill;
     int index=0;
-    bool open=false, flying=false, hints=true, improved=false, saveError=false;
+    bool guided=false, open=false, flying=false, mission=false, hints=true, improved=false, saveError=false;
     bool uses(int role) const {
         if(!flying || role==Settings::Camera || role==Settings::Pause || role<0) return true;
         switch(role) {

@@ -5,6 +5,7 @@ const {readFileSync} = require('node:fs');
 const {createServer} = require('node:http');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const offer = require('./warmup.cjs');
 
 async function run() {
     const dist = resolve(process.argv[2] || 'dist');
@@ -50,6 +51,54 @@ async function run() {
             assert.equal(await page.locator('#canvas').getAttribute('data-phase'), p);
             console.log('reached', p);
         };
+        if (process.argv.includes('--warmup')) {
+            if (touch) await page.setViewportSize({width:405,height:720});
+            const checkpoint = () => page.evaluate(() => Object.entries(localStorage)
+                .filter(([k]) => k.endsWith('/Slipstream/bko-v1.save')));
+            await open('');
+            await phase('menu');
+            if (touch) await page.touchscreen.tap(85,665);
+            else await page.keyboard.press('Enter');
+            let before;
+            await offer(page, {touch, accept:true, onChoice:async () => {
+                before = await checkpoint();
+                assert.equal(before.length,1);
+                await page.waitForTimeout(1400);
+                await phase('choice');
+            }});
+            if (touch) {
+                await page.touchscreen.tap(222,50);
+                await phase('hold');
+                await page.screenshot({path:'warmup-pause.png'});
+            } else {
+                // Use the ordinary forward+jump inputs. Completing the first
+                // drill may earn a medal but must not advance the campaign.
+                await page.keyboard.down('w');
+                await page.keyboard.press('Space');
+                await phase('hold');
+                await page.keyboard.up('w');
+                await page.screenshot({path:'warmup-grade.png'});
+                const score = await page.evaluate(() => Object.entries(localStorage)
+                    .find(([k]) => k.endsWith('/Slipstream/school-v1.txt'))?.[1]);
+                assert.match(score || '', /^SCHOOL1 [01]\n[123] [1-9]\d*\n/);
+            }
+            if (touch) await page.touchscreen.tap(105,454);
+            else await page.keyboard.press('Escape');
+            await phase('opening');
+            assert.deepEqual(await checkpoint(), before);
+            if (touch) await page.touchscreen.tap(200,350);
+            else await page.keyboard.press('Space');
+            await phase('flight');
+            await open('');
+            await phase('menu');
+            if (touch) await page.touchscreen.tap(85,665);
+            else await page.keyboard.press('Enter');
+            await phase('flight');
+            assert.deepEqual(await checkpoint(), before);
+            assert.deepEqual(errors, []);
+            console.log('Warm-up selected, training entered, campaign preserved and continued without another offer');
+            return;
+        }
         if (process.argv.includes('--portrait')) {
             const save = path => page.screenshot({path:'vertical-' + path + (touch ? '-touch' : '') + '.png'});
             const press = async (x,y) => {
@@ -210,6 +259,7 @@ async function run() {
             await open('');
             await phase('menu');
             await page.touchscreen.tap(137,424);
+            await offer(page, {touch});
             await phase('opening');
             await page.touchscreen.tap(381,376);
             await phase('flight');
@@ -287,6 +337,7 @@ async function run() {
         await open('');
         await phase('menu');
         await page.mouse.click(136,423);
+        await offer(page);
         await phase('opening');
         await page.keyboard.press('Space');
         await phase('flight');

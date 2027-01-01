@@ -145,6 +145,12 @@ void HUD::schoolView(const Game &g,const Renderer &r,Mode mode) {
     };
     if(mode==Mode::Running) {
         const float y=17-extra, w=min(width-48,704.f);
+        if(s.guided && s.hints) {
+            const float top=y+(pad.enabled?76:104);
+            rect(cx-w/2,top,w,32,ink);
+            rect(cx-w/2,top,6,32,p.accent);
+            label(cx,top+22,w-28,"AURELIA    /    "+route+"    "+Lesson::title(id),18,mark);
+        }
         // Keep the approach clear. The target follows the moving aircraft
         // and stays out of the missile sightline during the boarding phase.
         if(s.hints && g.fleet.size()>1 && id!=Lesson::Winch && id!=Lesson::Reel &&
@@ -170,7 +176,12 @@ void HUD::schoolView(const Game &g,const Renderer &r,Mode mode) {
             const float h=pad.enabled?76:104;
             rect(cx-w/2,y,w,h,ink,.95f);
             rect(cx-w/2,y,6,h,p.accent);
-            label(cx,y+(pad.enabled?28:39),w-32,s.drill.hint(),24,paper);
+            const char *cue=s.drill.hint();
+            if(s.guided && id==Lesson::Jump && g.floor==0)
+                cue=!s.drill.ticks ? "Run along the spine of this plane, Agent." :
+                    s.drill.ticks >= 12 ? "Jump now. Keep moving forward!" :
+                    "Keep running. Jump just before the nose.";
+            label(cx,y+(pad.enabled?28:39),w-32,cue,24,paper);
             label(cx,y+(pad.enabled?61:79),w-32,bindings(),20,mark);
         }
         if(pad.enabled) pad.draw(*this,p,g);
@@ -217,7 +228,7 @@ void HUD::schoolView(const Game &g,const Renderer &r,Mode mode) {
         if(!retry) control(SchoolRetry,{x+24,466,mid,64},tag("R","X")+"RETRY");
         control(SchoolGo,{retry?x+24:cx+7,466,retry?w-48:mid,64},
                 tag("ENTER","A")+(!s.graded() ? "RESUME" : retry ? "RETRY" : last ? "FINISH" : "NEXT DRILL"),true);
-        control(SchoolBack,{x+24,543,mid,58},tag("ESC","B")+"LESSONS");
+        control(SchoolBack,{x+24,543,mid,58},tag("ESC","B")+(s.mission ? "MISSION" : "LESSONS"));
         control(SchoolHints,{cx+7,543,mid,58},hints);
         return;
     }
@@ -266,8 +277,9 @@ void HUD::schoolView(const Game &g,const Renderer &r,Mode mode) {
         text(leftPad+150,a,tier==2?Lesson::silver(id):Lesson::medal(id),18,paper);
     }
     text(leftPad,low-22,s.saveError ? "RECORD NOT SAVED   /   CHECK FREE SPACE" : best,18,paper);
-    const float side=(w-60)*.3f;
+    const float side=(w-70)*.25f;
     control(SchoolBack,{x+17,bottom-72,side,56},tag("ESC","B")+"BACK");
     control(SchoolHints,{x+29+side,bottom-72,side,56},hints);
-    control(SchoolGo,{x+41+side*2,bottom-72,w-58-side*2,56},tag("ENTER","A")+"FLY",true);
+    control(SchoolBriefing,{x+41+side*2,bottom-72,side,56},tag("T","X")+"BRIEFING");
+    control(SchoolGo,{x+53+side*3,bottom-72,w-70-side*3,56},tag("ENTER","A")+"FLY",true);
 }

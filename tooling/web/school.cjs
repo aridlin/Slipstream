@@ -5,6 +5,7 @@ const {readFileSync} = require('node:fs');
 const {createServer} = require('node:http');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const offer = require('./warmup.cjs');
 
 async function run() {
     const dist = resolve(process.argv[2] || 'dist');
@@ -32,6 +33,7 @@ async function run() {
             executablePath: process.env.CHROME || undefined,
             args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader']
         });
+        const standalone = process.argv.includes('--standalone');
         const touch = true;
         const ctx = await browser.newContext({viewport:{width:960,height:540}, hasTouch:touch, isMobile:touch});
         await ctx.route('**/*', route => route.request().url().startsWith(base + '/')
@@ -55,26 +57,33 @@ async function run() {
             console.log(label,await page.locator('#canvas').getAttribute('data-phase'));
         };
         const tap=async(x,y)=>{ await page.touchscreen.tap(x,y); await page.waitForTimeout(510); };
+        const lessons=()=>standalone ? tap(202,508) : tap(321,618);
         const menu=async()=>{await open(''); await phase('menu'); await page.waitForTimeout(650); };
         const profile=async()=>page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.endsWith('/school-v1.txt')));
         const checkHints=async n=>{
             const entries=await profile();
             assert.equal(entries.length,1);
             const [[k,v]]=entries;
-            assert.ok(k.includes('Slipstream-095-test/'));
+            assert.ok(k.includes(standalone ? 'Slipstream/' : 'Slipstream-095-test/'));
             assert.ok(v.startsWith('SCHOOL1 '+n+'\n'));
         };
         const orientation=async(width,height)=>{await page.setViewportSize({width,height}); await page.waitForTimeout(660);};
         await orientation(405,720);
         await menu();
         await shot('01-title');
-        await tap(321,618); await shot('02-school');
+        await lessons(); await shot('02-school');
+        // A replay launched here must return to the lesson list. The next
+        // controls are only present there, and no campaign should be created.
+        await tap(248,618);
+        await offer(page, {touch});
+        await phase('menu');
+        await shot('02-return');
         await tap(164,205); await shot('03-glide');
-        await tap(183,618); await shot('04-off');
+        await tap(156,618); await shot('04-off');
         await checkHints(0);
-        await tap(183,618);
+        await tap(156,618);
         await checkHints(1);
-        await tap(300,617); await shot('05-flying');
+        await tap(340,617); await shot('05-flying');
         await phase('flight');
         await tap(222,50); await shot('06-pause');
         await phase('hold');
@@ -95,7 +104,7 @@ async function run() {
                 return save.call(this,name,value);
             };
         });
-        await tap(321,618); await tap(183,618);
+        await lessons(); await tap(156,618);
         await shot('10-storage');
         await checkHints(1);
         await menu(); await checkHints(1);

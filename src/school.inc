@@ -43,10 +43,15 @@ void schoolAction(int id) {
         beforeSchool.reset();
         world.chase=schoolChase;
         notes=0;
+        s.guided=false;
         s.flying=false;
-        setMode(Mode::Menu);
+        if(s.mission) {
+            s.open=s.mission=false;
+            departMission();
+        } else setMode(Mode::Menu);
         return;
     }
+    if(id==SchoolBriefing && !s.flying) { startOffer(false); return; }
     if(id==SchoolHints) {
         s.hints=!s.hints;
         saveSchool();
@@ -77,6 +82,7 @@ void schoolKey(SDL_Keycode k) {
     }
     if(k==SDLK_ESCAPE || k==SDLK_BACKSPACE) schoolAction(SchoolBack);
     else if(k==SDLK_RETURN || k==SDLK_KP_ENTER || k==SDLK_SPACE) schoolAction(SchoolGo);
+    else if(k==SDLK_t && !s.flying) schoolAction(SchoolBriefing);
     else if(k==SDLK_h) schoolAction(SchoolHints);
     else if(s.flying) {
         if(k==SDLK_r || hud.settings.match(k)==Settings::Restart) schoolStart();

@@ -106,6 +106,13 @@ void closeSlots() {
 }
 
 void startSelectedFlight() {
+    // Resume, retries, Endless, the Rookfall reveal and returning pilots
+    // keep their direct paths. Only offer practice on a fresh first flight.
+    if(!testing && !skipWarmUp && hud.offerIntro && !hud.console.practice &&
+       !game.rules.peaceful && !game.run.book.bestStage && !hud.school.cleared()) {
+        startOffer(true);
+        return;
+    }
     if(!testing) world.opening=0;
     if(!hud.console.practice) telemetry.start(game);
     setMode(Mode::Running);

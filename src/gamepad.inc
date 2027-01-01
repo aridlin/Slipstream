@@ -25,7 +25,7 @@ void releasePad(bool removed) {
             setMode(Mode::Paused);
     }
     if (nav.open) saveTheme();
-    if (!testing && nav.active && (mode!=Mode::Running || hud.wires.open)) SDL_ShowCursor(SDL_ENABLE);
+    if (!testing && nav.active && (mode!=Mode::Running || hud.wires.open || hud.offer.active())) SDL_ShowCursor(SDL_ENABLE);
     nav={};
     if (removed) {
         flightPad.close();
@@ -41,7 +41,7 @@ void takePad() {
 }
 void padContext() {
     auto &nav=hud.controller;
-    const unsigned scope=1+int(mode)+16*(hud.slots.open ? (hud.slots.confirm?33:32) : hud.school.open ? 31 : hud.reel.open ? 1 : hud.wardrobe.open ? 2 : hud.planner.numberPad || hud.trial.numberPad ? 3 :
+    const unsigned scope=1+int(mode)+16*(hud.offer.active() ? (hud.offer.choice()?35:34) : hud.slots.open ? (hud.slots.confirm?33:32) : hud.school.open ? 31 : hud.reel.open ? 1 : hud.wardrobe.open ? 2 : hud.planner.numberPad || hud.trial.numberPad ? 3 :
         hud.planner.open ? 4 : hud.trial.open || (hud.trial.active && mode==Mode::Paused) ? 5 :
         hud.settings.open ? 6 : hud.console.open ? 7 : hud.wires.open ? 8 : hud.atm.open ? 9 :
         hud.room.overlay() ? 10+int(hud.room.state) : world.opening>=0 || world.ending>=0 ? 30 : 0);
@@ -176,6 +176,13 @@ bool padButton(SDL_Event &e,PadKey::Button b,bool down) {
         }
         return true;
     }
+    if(hud.offer.active()) {
+        if(b==C::B || b==C::Start) offerKey(SDLK_ESCAPE);
+        else if(b==C::A) offerKey(SDLK_RETURN);
+        else if(b==C::Left || b==C::Up) offerKey(SDLK_LEFT);
+        else if(b==C::Right || b==C::Down) offerKey(SDLK_RIGHT);
+        return true;
+    }
     if(world.opening>=0 || world.ending>=0) {
         if(b==C::A || b==C::Start || b==C::B) keydown(SDLK_SPACE);
         return true;
@@ -245,7 +252,7 @@ bool padButton(SDL_Event &e,PadKey::Button b,bool down) {
         if(b==C::A || b==C::Start) schoolAction(SchoolGo);
         if(b==C::B) schoolAction(SchoolBack);
         if(b==C::Y) schoolAction(SchoolHints);
-        if(b==C::X) schoolAction(SchoolRetry);
+        if(b==C::X) schoolAction(hud.school.flying ? SchoolRetry : SchoolBriefing);
         return true;
     }
     bool title=mode==Mode::Menu && !hud.wardrobe.open && !hud.planner.open && !hud.trial.open &&
@@ -342,7 +349,7 @@ bool padEvent(SDL_Event &e) {
             return true;
         }
         if(nav.open) saveTheme();
-        if (!testing && nav.active && (mode!=Mode::Running || hud.wires.open)) SDL_ShowCursor(SDL_ENABLE);
+        if (!testing && nav.active && (mode!=Mode::Running || hud.wires.open || hud.offer.active())) SDL_ShowCursor(SDL_ENABLE);
         nav.active=nav.pointer=nav.waiting=nav.open=false;
         p.direction=C::Unknown;
     }

@@ -42,6 +42,18 @@ static void coldBoot(const std::string &kind, bool load) {
     assert(a.checkpointFile==file);
     if(!load) assert(!fs::exists(savefile::path(file)));
     a.act(a.hud.hasSave?ContinueRun:Play);
+    // Only the standalone profile's first fresh campaign gets a briefing.
+    // Neither host mode nor a cold resume may interpose it.
+    assert(a.hud.offer.active()==(!load && !story));
+    if(a.hud.offer.active()) {
+        const auto created=bytes(file);
+        a.keydown(SDLK_ESCAPE);
+        assert(a.hud.offer.choice());
+        a.keydown(SDLK_n);
+        assert(a.hud.offer.active() && !a.hud.offer.choice());
+        a.keydown(SDLK_ESCAPE);
+        assert(!a.hud.offer.active() && bytes(file)==created);
+    }
     assert(a.mode==Mode::Running && !a.hud.saveFailed && a.hud.hasSave);
     assert(a.savedRun.run.root==uint32_t(8100+slot) && a.savedRun.revision==1);
     if(!load) {

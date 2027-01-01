@@ -64,8 +64,9 @@ EM_BOOL drawFrame(double now, void *data) {
         game.frame();
         EM_ASM({
             const canvas = Module['canvas'];
-            canvas.dataset.phase = $0 ? 'room' : $1 ? 'opening' : $2 ? 'ending' :
-                $3 ? 'flight' : $4 ? 'menu' : 'hold';
+            canvas.dataset.phase = $6 ? ($7 ? 'choice' : $8 ? 'simulation' : 'briefing') :
+                $0 ? 'room' : $1 ? 'opening' : $2 ? 'ending' :
+                $3 ? ($9 ? 'drill' : 'flight') : $4 ? 'menu' : 'hold';
             document.getElementById('wait').hidden = true;
             Module['titleFrame'](canvas.dataset.phase === 'menu' && !!$5);
         }, game.world.room >= 0, game.world.opening >= 0, game.world.ending >= 0,
@@ -74,7 +75,8 @@ EM_BOOL drawFrame(double now, void *data) {
             !game.hud.trial.open && !game.hud.reel.open &&
             !game.hud.slots.open && !game.hud.school.open && !game.hud.wardrobe.open &&
             !game.hud.console.open && !game.hud.atm.open &&
-            !game.hud.wires.open && !game.hud.room.active() && game.hud.command.empty());
+            !game.hud.wires.open && !game.hud.room.active() && game.hud.command.empty(),
+            game.hud.offer.active(), game.hud.offer.choice(), game.hud.offer.inRoom(), game.hud.school.mission);
         return EM_TRUE;
     } catch (const std::exception &e) {
         reportError(e.what());
@@ -101,12 +103,13 @@ int main(int argc, char **argv) {
                 game.preview = true;
         }
         game.init(game.seeds(), 1, false, story);
+        const bool freshReveal = reveal && !game.hud.hasSave;
         if (story && (!menu || reveal)) {
             game.act(game.hud.hasSave ? ContinueRun : Play);
             game.entryWipe = .45f;
         }
         if (reveal && game.mode!=Mode::Menu)
-            game.blackSun();
+            game.blackSun(freshReveal);
         emscripten_request_animation_frame_loop(drawFrame, &browser);
         return 0;
     } catch (const std::exception &e) {

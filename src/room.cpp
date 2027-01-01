@@ -1,4 +1,5 @@
 #include "room.hpp"
+#include "briefing.hpp"
 #include "packed.hpp"
 #include "materials.hpp"
 #include "itemgeometry.hpp"
@@ -301,7 +302,15 @@ void main(){
         };
         return greet ? sample(orders) : sample(aboard);
     }
-    void perform(Renderer &r, const mat4 &base, float t, bool greet) {
+    static vec3 briefingMouth(const TrainingOffer &o) {
+        if(o.speaking() && o.visible()) {
+            const char c=o.page().words[o.visible()-1];
+            const bool round=c=='u' || c=='o';
+            if(c>='A') return {round?.67f:1.f,.31f+.25f*sinf(o.elapsed*31.f),round?.85f:.07f};
+        }
+        return {1,0,0};
+    }
+    void perform(Renderer &r, const mat4 &base, float t, bool greet, const TrainingOffer *scene=nullptr) {
         float wake = greet ? ramp(t, 4.55f, 5.25f) : 1.f;
         float glance = greet ? beat(t, 8.35f, 9.23f, 9.8f, 10.48f) : 0;
         float look = greet ? beat(t, 8.03f, 8.23f, 9.48f, 9.75f) : beat(t, 5.35f, 5.61f, 7.03f, 7.34f);
@@ -326,7 +335,33 @@ void main(){
             blink += beat(t, 10.01f, 10.08f, 10.12f, 10.27f) + beat(t, 13.77f, 13.87f, 13.96f, 14.13f) +
                      beat(t, 16.23f, 16.31f, 16.35f, 16.47f);
         float wink = greet ? beat(t, 6.62f, 6.78f, 7.12f, 7.31f) : 0.f;
-        const vec3 mouth = speech(t, greet);
+        vec3 mouth = speech(t, greet);
+        if(scene) {
+            using B=TrainingOffer;
+            const auto &o=*scene;
+            const float a=o.elapsed;
+            const float rest=o.choice()?1.f:beat(a,0,.32f,o.page().seconds-.32f,o.page().seconds);
+            const bool concerned=o.line>=B::Refuse && o.line<=B::Farewell;
+            const float nodTime=a+(o.line==B::Respect?.2f:0.f);
+            wake=1.f;
+            hip=.63f;
+            glance=0;
+            wink=o.line==B::Exactly ? beat(a,.11f,.25f,.54f,.72f) : 0;
+            blink=beat(fmodf(t,3.83f),1.1f,1.19f,1.22f,1.32f);
+            look=.11f*sinf(t*1.05f);
+            query=(o.line==B::Training || o.line==B::Session)?.78f*rest:0;
+            grin=concerned?.07f:.47f+.44f*wink;
+            lift=o.line==B::Greeting?beat(a,.37f,.93f,2.1f,2.69f):0;
+            windup=flick=0;
+            offer=(o.line==B::WarmUp || o.line==B::Rewind || o.line==B::Offer || o.choice())?.88f*rest:0;
+            insist=(o.line==B::Mission || o.line==B::PartWays)?.78f*rest:0;
+            emphasis=o.line==B::Rewind?beat(a,.42f,.77f,.88f,1.31f):0;
+            nod=(o.line==B::Wonderful || o.line==B::Respect || o.line==B::Farewell)
+                ?.12f*beat(nodTime,.1f,.42f,.5f,.88f):0;
+            // Keep the mouth aligned with the actual caption pace, including
+            // punctuation holds and player fast-forward.
+            mouth=briefingMouth(o);
+        }
         const float talk = mouth.y;
         auto bend = [&](int child, int parent, mat4 turn) {
             pose[child] = pose[parent] * T(joint[child]) * turn * T(-joint[child]);
@@ -356,6 +391,7 @@ void main(){
         // Her knuckles settle under her chin while Sova is speaking. Lead
         // with the elbow and release the fingers before the next gesture.
         float listen = greet ? beat(t, 7.88f, 8.65f, 9.96f, 10.64f) : beat(t, 5.63f, 6.37f, 7.19f, 7.86f);
+        if(scene) listen=scene->page().sova ? beat(scene->elapsed,0,.45f,scene->page().seconds-.39f,scene->page().seconds) : 0;
         bend(9, 8,
              Y(glm::mix(.21f + .24f * offer, 1.31f, listen)) *
                  Z(glm::mix(.74f - .32f * offer, .40f, listen)));
@@ -389,6 +425,57 @@ void main(){
             bend(leg + 2, leg + 1, Y(.21f * side) * Z(-.08f * side));
             pose[leg + 3] = pose[leg + 2];
         }
+        submit(r,base,blink,wink,listen,grin,look,offer,query,mouth);
+    }
+    // The instructor has her own blocking. Keep the two story performances
+    // and their dialogue keys independent of the simulator's timeline.
+    void lead(Renderer &r, const mat4 &base, float t, float steps, float walk, float start, const TrainingOffer &scene) {
+        const float arrive = ramp(t,2.52f,3.21f);
+        const float swing = sinf(pi*steps)*walk, breathe = sinf(2.61f*t);
+        const float point = beat(t,.02f,.36f,.51f,.97f) + beat(start,-.01f,.51f,1.63f,2.13f);
+        const float shift = .044f*swing + .025f*arrive;
+        auto bend = [&](int k,int parent,mat4 rot) {
+            pose[k]=pose[parent]*T(joint[k])*rot*T(-joint[k]);
+        };
+        std::fill_n(pose,40,mat4(1));
+        bend(2,1,Z(shift)*Y(.14f*swing));
+        bend(3,2,X(.08f*walk+.016f*breathe)*Y(-.21f*point));
+        bend(4,3,Y(.11f*arrive));
+        bend(5,4,Y(-.42f*beat(t,.08f,.32f,.48f,.78f)+.74f*beat(t,2.27f,2.62f,2.82f,3.3f)+.22f*point)
+             *Z(.069f*arrive-.036f*swing)*X(.06f+.023f*breathe+.14f*beat(start,0,.2f,.25f,.53f)));
+        for(int k:{6,7}) bend(k,5,Z(.044f*sinf(t*5.f)-.062f*swing));
+        for(int side:{-1,1}) {
+            const int arm=side<0?8:20, leg=side<0?32:36;
+            const float reach=side>0?point:0.f;
+            const float gait=side*cosf(pi*steps)*walk;
+            bend(arm,3,Z(.019f*breathe));
+            bend(arm+1,arm,X(.41f*gait-.43f*reach)*Z(side*(-.89f+.67f*reach)));
+            bend(arm+2,arm+1,X(-.26f-.26f*reach)*Z(.13f*side));
+            bend(arm+3,arm+2,X(-.29f)*Z(.10f*side*reach));
+            for(int j=0;j<4;++j){
+                int k=arm+4+2*j;
+                bend(k,arm+3,Z(-.22f*side*(1-reach)));
+                bend(k+1,k,Z(-.18f*side*(1-reach)));
+            }
+
+            // Solve each knee from its ankle. Travel backwards at deck
+            // speed during support, lifting the boot only on the return.
+            float u=fmodf(steps+(side<0?1.f:0.f),2.f);
+            float lift=u<1?0.f:sinf(pi*(u-1));
+            float z=(u<1?.5f-u:ease(u-1)-.5f)*1.43f*walk;
+            float down=2.06f-walk*(.156f+.32f*lift);
+            float k=acosf(std::clamp((down*down+z*z-.98f*.98f-1.08f*1.08f)/(2*.98f*1.08f),-1.f,1.f));
+            float thigh=-atan2f(z,down)-atan2f(1.08f*sinf(k),.98f+1.08f*cosf(k));
+            bend(leg,1,Z(side*.075f)*X(thigh));
+            bend(leg+1,leg,X(k));
+            bend(leg+2,leg+1,X(-thigh-k+.14f*lift*walk)*Z(-side*.075f)*Y(side*.12f));
+            pose[leg+3]=pose[leg+2];
+        }
+        float blink=beat(fmodf(t+.73f,3.43f),.88f,.95f,.99f,1.09f);
+        submit(r,base,blink,0,0,.59f,0,point,0,briefingMouth(scene));
+    }
+    void submit(Renderer &r, const mat4 &base, float blink, float wink, float listen, float grin,
+                float look, float offer, float query, vec3 mouth) {
         glUseProgram(program);
         bindMaterials();
         glActiveTexture(GL_TEXTURE1);
@@ -876,11 +963,25 @@ void drawAurelia(Renderer &r, const mat4 &base, float t) {
     aurelia().perform(r, base, t, false);
 }
 
-void drawRoom(Renderer &r, float t) {
+void drawRoom(Renderer &r, float t, const TrainingOffer *scene) {
     static Quarters room;
     // A second visit reuses the context but has its own final board.
     if (!board.empty())
         room.updateBoard();
+    if(scene) {
+        // A face-to-face conversation at the desk. Push in on the decision,
+        // keeping her eyes clear of the dialogue area in both orientations.
+        const float aspect=r.w/float(r.h);
+        const float narrow=1-ramp(aspect,.6f,1.31f);
+        const float push=.08f*ramp(t,0,5)+.027f*sinf(t*.43f);
+        r.eye={.041f+push,1.46f+.006f*sinf(t*2.7f),1.018f+.044f*sinf(t*.51f)};
+        const vec3 focus(1.43f,1.388f-.15f*narrow,1.13f);
+        r.vp=glm::perspective(1.015f+.205f*narrow,aspect,.015f,12.f)*glm::lookAt(r.eye,focus,vec3(0,1,0));
+        room.draw(r,7,1);
+        aurelia().perform(r,T({1.43f,0,1.13f})*Y(-1.662f),t,false,scene);
+        glDisable(GL_DEPTH_TEST);
+        return;
+    }
     float pull = ramp(t, .32f, 3.35f), startle = beat(t, 3.55f, 3.76f, 3.76f, 4.04f);
     float turn = ramp(t, 3.8f, 4.94f), settle = ramp(t, 4.89f, 5.31f);
     float listen = ramp(t, 7.88f, 10.43f), lean = ramp(t, 11.9f, 16.3f);
@@ -900,3 +1001,5 @@ void drawRoom(Renderer &r, float t) {
     aurelia().perform(r, T({1.43f, 0, 1.13f}) * Y(-1.662f), t, true);
     glDisable(GL_DEPTH_TEST);
 }
+
+#include "simulation.inc"

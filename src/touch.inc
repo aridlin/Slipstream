@@ -7,7 +7,7 @@ bool touchEvent(SDL_Event &e) {
     const bool mouse = e.type==SDL_MOUSEMOTION ? e.motion.which!=SDL_TOUCH_MOUSEID &&
                        (e.motion.xrel || e.motion.yrel) :
                        e.type==SDL_MOUSEBUTTONDOWN && e.button.which!=SDL_TOUCH_MOUSEID;
-    if (mouse && mode!=Mode::Running && !pad.count && !pad.pressing)
+    if (mouse && (mode!=Mode::Running || hud.offer.active()) && !pad.count && !pad.pressing)
         pad.enabled=false;
     if ((e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) ||
         e.type == SDL_APP_WILLENTERBACKGROUND) {
@@ -29,6 +29,13 @@ bool touchEvent(SDL_Event &e) {
     const float w = canvas.width;
     pad.extra = canvas.extra;
     vec2 pos = canvas.at(finger.x, finger.y);
+    if (hud.offer.active()) {
+        if(down) {
+            pad.cursor={finger.x,finger.y};
+            offerPointer(finger.x,finger.y);
+        }
+        return true;
+    }
     if (world.opening >= 0 || world.ending >= 0) {
         if (down)
             keydown(SDLK_SPACE);

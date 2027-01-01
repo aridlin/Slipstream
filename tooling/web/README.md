@@ -34,5 +34,8 @@ For local verification use Node and Playwright's Chromium. Set `CHROME` to an in
 ```sh
 node /path/to/Slipstream/tooling/web/check.cjs /path/to/build/dist /path/to/node_modules/playwright
 node /path/to/Slipstream/tooling/web/check.cjs /path/to/build/dist /path/to/node_modules/playwright --touch
+node /path/to/Slipstream/tooling/web/check.cjs /path/to/build/dist /path/to/node_modules/playwright --warmup
+node /path/to/Slipstream/tooling/web/check.cjs /path/to/build/dist /path/to/node_modules/playwright --warmup --touch
+node /path/to/Slipstream/tooling/web/school.cjs /path/to/build/dist /path/to/node_modules/playwright --standalone
 node /path/to/Slipstream/tooling/web/update-check.cjs /path/to/build/dist /path/to/node_modules/playwright
 ```

@@ -34,6 +34,7 @@ inline vec3 channels(unsigned c) {
     return vec3(c >> 16, (c >> 8) & 255, c & 255);
 }
 enum class Avatar { Sova, Peregrine, Sonic };
+struct TrainingOffer;
 struct Renderer;
 struct District {
     struct Band {
@@ -88,7 +89,8 @@ struct Renderer {
     void draw(Mesh &m, const mat4 &model);
     void jet(int id, const mat4 &model, float t, float flap, float turn, float power, float seizure = 0);
     void rotorcraft(const mat4 &model, float t);
-    void render(Game &g, int width, int height, float now, bool menu, float verticalFov);
+    void render(Game &g, int width, int height, float now, bool menu, float verticalFov,
+                const TrainingOffer *offer = nullptr);
     void trail(Craft &d, float t);
     void screenshot(std::string path);
 };

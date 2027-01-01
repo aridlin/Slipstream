@@ -6,6 +6,7 @@ const {readFileSync} = require('node:fs');
 const {createServer} = require('node:http');
 const {resolve} = require('node:path');
 const assert = require('node:assert/strict');
+const offer = require('./warmup.cjs');
 
 async function run() {
     const dist = resolve(process.argv[2] || 'dist');
@@ -58,6 +59,7 @@ async function run() {
         await title();
         await shot('01-title');
         await tap(85,665);
+        await offer(page);
         await phase('opening');
         const match = (await records()).filter(([k])=>k.endsWith('/'+bank(1)));
         assert.equal(match.length,1);
@@ -80,6 +82,7 @@ async function run() {
         await selected(2);
         await title();
         await tap(85,665);
+        await offer(page);
         await phase('opening');
         const second = await get(bank(2));
         assert.match(second,/^SLIP-BKO 1 1 /);
@@ -88,6 +91,7 @@ async function run() {
         await tap(308,665);
         await shot('05-new');
         await tap(289,607);
+        await offer(page);
         await phase('opening');
         await selected(3);
         const third = await get(bank(3));
@@ -148,6 +152,7 @@ async function run() {
         for (const key of ['j','1','Enter']) await press(key);
         await other.bringToFront();
         for (const key of ['j','1','Enter','y']) await press(key,other);
+        await offer(other);
         await phase('opening',other);
         const newer=await get(bank(1));
         assert.match(newer,/^SLIP-BKO 1 2 /);

@@ -231,6 +231,7 @@ bool HUD::button(Action id, Hit b) {
 #include "planner_ui.inc"
 #include "wardrobe_ui.inc"
 #include "school_ui.inc"
+#include "briefing_ui.inc"
 #include "slots_ui.inc"
 #include "trial_ui.inc"
 #include "reel_ui.inc"
@@ -240,7 +241,7 @@ Canvas HUD::layout(int w, int h, Mode mode) const {
     if (w < h && (room.overlay() || (room.active() && mode == Mode::Paused)))
         minimum = 720;
     if (!console.open && !room.overlay() && !(room.active() && mode == Mode::Paused)) {
-        if (school.open)
+        if (school.open || offer.active())
             minimum = w<h ? 720.f : 1080.f;
         else if (wardrobe.open || planner.open || reel.open || trial.open || (trial.active && mode==Mode::Paused))
             minimum = 672;
@@ -281,6 +282,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     mouseX = mx * width;
     mouseY = canvas.at(mx, my).y;
     const bool slotAccess = !console.practice && !slots.disabled;
+    if (offer.active()) {
+        briefingView(r);
+        flushDraw();
+        return;
+    }
     if (slots.open && slotAccess) {
         slotMenu(r);
         flushDraw();

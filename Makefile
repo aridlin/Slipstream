@@ -15,7 +15,7 @@ work/banks/samples.inc: tooling/pack.py $(wildcard assets/*.bin assets/band/*.pc
 	python3 -B tooling/pack.py work/banks
 work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/threats.o work/obj/carrier.o: work/banks/samples.inc
 work/obj/render.o: src/thermal_render.inc src/echo_visual.inc src/refuel_render.inc src/fracture_render.inc src/itemgeometry.hpp src/weather.inc assets/press.png assets/rig.bin assets/airframes.bin
-work/obj/room.o: assets/aurelia.xz assets/rookfall.png
+work/obj/room.o: src/simulation.inc assets/aurelia.xz assets/rookfall.png
 work/obj/runner.o: assets/runner.bin
 work/obj/combat.o: src/echo.inc src/raids.inc src/pursuit.inc src/boarding.inc src/crew.inc src/lift.inc src/convoy.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc src/cathedral.inc
 work/obj/flight.o: src/thermal.inc src/airbattle.inc src/refuel.inc src/fracture.inc src/crossing.inc src/panel.inc src/climbing.inc src/airflow.inc
@@ -23,7 +23,7 @@ work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katan
 work/obj/threats.o: src/gunship.inc src/heavymodels.inc src/coredeck.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/boss work/obj/main.o: src/siegetest.inc
-work/obj/main.o: src/slots.inc src/gamepad.inc src/school.inc src/wardrobe.inc src/crewtest.inc src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
+work/obj/main.o: src/briefing.inc src/slots.inc src/gamepad.inc src/school.inc src/wardrobe.inc src/crewtest.inc src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
 work/obj/main.o: src/trial.inc src/reel.inc src/reel_export.inc src/reeltest.inc src/plannertest.inc src/planner.inc src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
@@ -33,7 +33,7 @@ work/obj/render.o: src/blackout_render.inc
 work/obj/sound.o: src/replay.hpp src/blackout_audio.inc src/incoming_audio.inc src/echo_audio.inc
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
-work/obj/ui.o: src/slots_ui.inc src/gamepad_ui.inc src/school_ui.inc src/wardrobe_ui.inc src/trial_ui.inc src/reel_ui.inc src/planner_ui.inc src/room_ui.inc assets/mono.ttf assets/display.ttf
+work/obj/ui.o: src/briefing_ui.inc src/slots_ui.inc src/gamepad_ui.inc src/school_ui.inc src/wardrobe_ui.inc src/trial_ui.inc src/reel_ui.inc src/planner_ui.inc src/room_ui.inc assets/mono.ttf assets/display.ttf
 work/refuel work/stunt work/lift work/journey work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out %.inc,$^) -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
@@ -128,20 +128,23 @@ work/trial: tests/trial.cpp tests/campaign.cpp $(PLAYTEST_OBJECTS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST tests/trial.cpp $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
 work/flight_radio: tests/flight_radio.cpp $(filter-out work/obj/main.o,$(OBJECTS)) work/obj/main.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/main.o work/obj/sound.o,$^) $(LDLIBS) -o $@
-work/slots work/school work/gamepad work/wardrobe: work/%: tests/%.cpp $(PLAYTEST_OBJECTS)
+work/briefing work/slots work/school work/gamepad work/wardrobe: work/%: tests/%.cpp $(PLAYTEST_OBJECTS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST $< $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
 work/suit_mesh: tests/suit_mesh.cpp work/obj/suit.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(LDLIBS) -o $@
 
 .PHONY: test-pilots
-work/gamepad work/school work/slots: tests/virtual_pad.hpp
+work/briefing work/gamepad work/school work/slots: tests/virtual_pad.hpp
+.PHONY: test-briefing
+test-briefing: work/briefing
+	SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy work/briefing
 .PHONY: test-slots
 test-slots: work/slots
 	SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy work/slots
 	python3 -B tests/slots_boot.py
-work/school: tests/lessons.cpp
+work/school work/briefing: tests/lessons.cpp
 .PHONY: test-school
-test-school: work/school work/school_sound work/lessons
+test-school: test-briefing work/school work/school_sound work/lessons
 	work/lessons
 	work/school_sound
 	SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy work/school

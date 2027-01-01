@@ -254,7 +254,7 @@ struct App {
             SDL_SetWindowTitle(window, "Slipstream 0.95 playtest");
 #endif
         hud.fromRookfall = storyMenu;
-        hud.offerIntro = !preview && !inheritedDisplay && !storyMenu;
+        hud.offerIntro = !preview && !inheritedDisplay && !storyMenu && !story;
         if (!sound.open())
             std::cerr << "Audio unavailable, will retry: " << SDL_GetError() << "\n";
         if (!check) {
@@ -313,6 +313,7 @@ struct App {
             game.run.restock();
     }
 #include "wardrobe.inc"
+#include "briefing.inc"
 #include "school.inc"
 #include "settings.inc"
 #include "online.inc"
@@ -416,8 +417,9 @@ struct App {
         hud.command.clear();
         game.shop = m == Mode::Shop || m == Mode::Supplies || m == Mode::Finish;
         if (!testing) {
-            SDL_SetRelativeMouseMode(m == Mode::Running && !hud.pad.enabled ? SDL_TRUE : SDL_FALSE);
-            SDL_ShowCursor(m == Mode::Running || hud.controller.active ? SDL_DISABLE : SDL_ENABLE);
+            const bool captured=m==Mode::Running && !hud.offer.active();
+            SDL_SetRelativeMouseMode(captured && !hud.pad.enabled ? SDL_TRUE : SDL_FALSE);
+            SDL_ShowCursor(captured || hud.controller.active ? SDL_DISABLE : SDL_ENABLE);
             SDL_GetRelativeMouseState(nullptr, nullptr);
         }
     }
@@ -506,8 +508,11 @@ struct App {
         notes = 0;
         setMode(Mode::Menu);
         // Existing saves are only resumed explicitly from the title.
-        if (start && !hud.hasSave)
+        if (start && !hud.hasSave) {
+            skipWarmUp=true;
             act(Play);
+            skipWarmUp=false;
+        }
     }
     void introTick() {
         auto &lesson = hud.stunt;
@@ -525,6 +530,7 @@ struct App {
             setMode(Mode::Paused);
     }
     void act(int id) {
+        if(hud.offer.active() && id!=Mute) { offerAction(id); return; }
         if(hud.slots.open || id==SlotOpen) { slotAction(id); return; }
         if(hud.school.open || id==SchoolOpen) { schoolAction(id); return; }
         if (hud.wardrobe.open || id == SuitOpen) { suitAction(id); return; }
@@ -752,7 +758,9 @@ struct App {
         }
         return true;
     }
-    void blackSun() {
+    bool trainAfterRoom = false;
+    void blackSun(bool fresh = false) {
+        trainAfterRoom = fresh && !game.rules.peaceful && !hud.console.practice && !hud.school.cleared();
         // Keep a returning player's current flight or shop intact.
         // The movie borrows the camera without advancing the simulation.
         world.room = 0;
@@ -794,6 +802,11 @@ struct App {
     void skipOpening() {
         if (world.room >= 0) {
             world.room = -1;
+            if (trainAfterRoom) {
+                trainAfterRoom = false;
+                startOffer(true);
+                return;
+            }
             world.opening = 0;
             return;
         }
@@ -805,6 +818,7 @@ struct App {
         SDL_GetRelativeMouseState(nullptr, nullptr);
     }
     void advanceOpening(float dt) {
+        if(hud.offer.active()) { advanceOffer(min(dt,.095f)); return; }
         if (world.room >= 0) {
             float was = world.room;
             world.room += min(dt, .095f);
@@ -889,6 +903,7 @@ struct App {
 #endif
     }
     void keydown(SDL_Keycode k) {
+        if(hud.offer.active()) { offerKey(k); return; }
         if(hud.slots.open) { slotKey(k); return; }
         if(hud.school.open) { schoolKey(k); return; }
         if (hud.wardrobe.open) { suitKey(k); return; }
@@ -1051,7 +1066,7 @@ struct App {
                 continue;
             }
             if(e.type==SDL_DROPFILE || e.type==SDL_DROPTEXT) {
-                if(!hud.slots.open && !hud.school.open && e.type==SDL_DROPFILE && e.drop.file) trialDrop(e.drop.file);
+                if(!hud.offer.active() && !hud.slots.open && !hud.school.open && e.type==SDL_DROPFILE && e.drop.file) trialDrop(e.drop.file);
                 SDL_free(e.drop.file);
                 continue;
             }
@@ -1067,6 +1082,11 @@ struct App {
             if (e.type == SDL_QUIT)
                 running = false;
             if (world.opening >= 0 || world.ending >= 0) {
+                if (hud.offer.active() && e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_LEFT) {
+                    int w,h;
+                    SDL_GetWindowSize(window,&w,&h);
+                    if(w>0 && h>0) offerPointer(float(e.button.x)/w,float(e.button.y)/h);
+                }
                 if (e.type == SDL_KEYDOWN && !e.key.repeat)
                     keydown(e.key.keysym.sym);
                 continue;
@@ -1357,7 +1377,7 @@ struct App {
                 turb = n;
             }
         }
-        if (world.room >= 0 || world.ending >= 11.4f) {
+        if (hud.offer.active() || world.room >= 0 || world.ending >= 11.4f) {
             sound.volumes(hud.settings.master, 0, hud.settings.effects, 0, hud.settings.mix);
             sound.quietRoom();
         } else {
@@ -1416,7 +1436,8 @@ struct App {
             world.chase = true;
             world.suitDesign = world.partnerDesign;
         }
-        world.render(watch ? online.peer.model : game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov);
+        world.render(watch ? online.peer.model : game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov,
+                     hud.offer.active() ? &hud.offer : nullptr);
         world.suitDesign = pilotDesign;
         world.chase = chase;
         hud.echoReturn = rewind.active && !rewind.take.empty();
@@ -2145,12 +2166,13 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.crewDrill(drill == "pilot" ? Game::Team::Pilot : Game::Team::Gunner);
         }
         // The unlocked Rookfall title shortcut uses the same profile as the ending.
+        const bool freshReveal = reveal && !a.hud.hasSave;
         if ((story && (!menu || reveal)) || record == "story") {
             a.act(a.hud.hasSave ? ContinueRun : Play);
             a.entryWipe = .45f;
         }
         if (reveal && a.mode!=Mode::Menu)
-            a.blackSun();
+            a.blackSun(freshReveal);
         if (record == "cathedral") {
             a.setMode(Mode::Running);
             auto shot = [&](const char *id) {
