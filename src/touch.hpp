@@ -68,12 +68,13 @@ struct TouchPad {
         return names[id];
     }
     static float scale(float width) { return clamp(width / 1370.f, .77f, 1.f); }
-    static vec2 stick(float width) { return {145 * scale(width), 571}; }
+    float extra = 0;
+    vec2 stick(float width) const { return {145 * scale(width), 571 + extra}; }
     template <class F> void buttons(float width, F button) const {
         using S = Settings;
         float k = scale(width);
         auto face = [&](S::Bind role, float x, float y, float radius) {
-            button(role, x < 0 ? width + k * x : k * x, y, radius * k, label(role));
+            button(role, x < 0 ? width + k * x : k * x, y + extra, radius * k, label(role));
         };
         // A central sightline stays clear even with the two hands active.
         // USE and GRIP can be held by opposite thumbs at the power box.
@@ -89,8 +90,8 @@ struct TouchPad {
         face(S::Dive, 312, 619, 55);
         face(S::TimeSlip, 205, 357, 54);
         face(S::Contracts, 78, 357, 49);
-        button(S::Camera, width - 421, 132, 43, label(S::Camera));
-        button(S::Pause, width - 318, 132, 43, label(S::Pause));
+        button(S::Camera, extra ? width * .5f - 52 : width - 421, 132 - extra, 43, label(S::Camera));
+        button(S::Pause, extra ? width * .5f + 52 : width - 318, 132 - extra, 43, label(S::Pause));
     }
     static bool visible(int role, const Game &g) {
         if (role == Settings::Contracts && g.convoy.active) return false;
@@ -104,7 +105,7 @@ struct TouchPad {
         return true;
     }
     int roleAt(vec2 pos, float w, const Game *g = nullptr) const {
-        int result = pos.x < 275.f * scale(w) && pos.y > 408 ? Move : Look;
+        int result = pos.x < 275.f * scale(w) && pos.y > 408 + extra ? Move : Look;
         float best = 1.f;
         buttons(w, [&](int role, float x, float y, float radius, const std::string &) {
             if (g && !visible(role, *g))

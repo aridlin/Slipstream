@@ -18,8 +18,10 @@ bool touchEvent(SDL_Event &e) {
     SDL_GetWindowSize(window, &width, &height);
     auto finger = e.tfinger;
     const bool down = e.type == SDL_FINGERDOWN, up = e.type == SDL_FINGERUP;
-    const float w = 810.f * width / std::max(1, height);
-    vec2 pos{finger.x * w, finger.y * 810.f};
+    auto canvas = hud.layout(width, height, mode);
+    const float w = canvas.width;
+    pad.extra = canvas.extra;
+    vec2 pos = canvas.at(finger.x, finger.y);
     if (world.opening >= 0 || world.ending >= 0) {
         if (down)
             keydown(SDLK_SPACE);
@@ -150,7 +152,7 @@ bool touchEvent(SDL_Event &e) {
             return true;
         }
         if (point.role == TouchPad::Move) {
-            vec2 d = (pos - TouchPad::stick(w)) / (85.f * TouchPad::scale(w));
+            vec2 d = (pos - pad.stick(w)) / (85.f * TouchPad::scale(w));
             pad.thumb = glm::length(d) < .12f ? vec2(0) : d / max(1.f, glm::length(d));
         } else if (point.role == TouchPad::Look || point.role == Settings::Fire ||
                    point.role == Settings::Grab || point.role == Settings::Rocket) {

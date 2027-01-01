@@ -22,6 +22,19 @@ EM_BOOL drawFrame(double now, void *data) {
     }else browser.deadline=0;
     browser.previous = now;
     try {
+        double cssW = 0, cssH = 0;
+        if (emscripten_get_element_css_size("#canvas", &cssW, &cssH) == EMSCRIPTEN_RESULT_SUCCESS &&
+            cssW > 0 && cssH > 0) {
+            int w, h;
+            SDL_GetWindowSize(game.window, &w, &h);
+            // Bound fill rate on phones while retaining a real portrait buffer.
+            const double scale = std::min({emscripten_get_device_pixel_ratio(), 2160. / std::max(cssW, cssH),
+                                           std::sqrt(2359296. / (cssW * cssH))});
+            const int x = std::max(1, int(std::round(cssW * scale)));
+            const int y = std::max(1, int(std::round(cssH * scale)));
+            if (w != x || h != y)
+                SDL_SetWindowSize(game.window, x, y);
+        }
         game.events();
         if (!game.running) {
             SDL_Quit();

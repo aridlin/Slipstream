@@ -21,6 +21,7 @@ enum Action {
     New,
     Mute,
     Full,
+    Portrait,
     Quit,
     Home,
     Retry,
@@ -42,6 +43,14 @@ enum Action {
     OpenMultiplayer, HostRace, HostCoop, JoinRoom, RoomBack, RoomConfirm, RoomErase,
     RoomDigit0, RoomDigit1, RoomDigit2, RoomDigit3, RoomDigit4, RoomDigit5,
     RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave
+};
+// Preserve 405 as the vertical centre of the original flight instruments.
+struct Canvas {
+    float width, extra;
+    Canvas(int w, int h, float minimum = 1080)
+        : width(std::max(minimum, 810.f * w / std::max(1,h))),
+          extra(std::max(0.f, (width * h / std::max(1,w) - 810.f) * .5f)) {}
+    vec2 at(float x, float y) const { return {x * width, y * (810 + 2 * extra) - extra}; }
 };
 struct HUD {
     dialogue::Caption speech;
@@ -72,9 +81,16 @@ struct HUD {
     };
     std::vector<Pt> rows;
     GLuint prog{}, font{}, vao{}, vbo{};
+    Canvas layout(int w, int h, Mode mode) const;
+    float extra = 0;
+    void dock(size_t first, float offset) {
+        if (offset)
+            for (; first < rows.size(); ++first)
+                rows[first].xy.y += offset;
+    }
     float width = 1440, mouseX = 0, mouseY = 0;
     int hot = 0;
-    bool quiet = false;
+    bool quiet = false, canResize = false, portraitLock = false;
     std::string command;
     std::string updateNotice;
     void init();

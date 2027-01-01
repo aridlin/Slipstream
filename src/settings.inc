@@ -278,10 +278,11 @@ bool settingsEvent(const SDL_Event &e) {
         int w, h;
         SDL_GetWindowSize(window, &w, &h);
         if (h > 0) {
-            float scale = 810.f / h;
+            auto canvas = hud.layout(w, h, mode);
+            auto at = canvas.at(float(press ? e.button.x : e.motion.x) / w,
+                                float(press ? e.button.y : e.motion.y) / h);
             const auto previous = s.rules;
-            s.pointer(world, w * scale, (press ? e.button.x : e.motion.x) * scale,
-                      (press ? e.button.y : e.motion.y) * scale, press, press ? e.button.button : 0);
+            s.pointer(world, canvas.width, at.x, at.y, press, press ? e.button.button : 0);
             if (s.rules != previous)
                 applyRules();
             if (press && s.dragging == Settings::Idle) {

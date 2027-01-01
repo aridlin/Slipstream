@@ -19,7 +19,7 @@
             <meta-data android:name="android.app.lib_name" android:value="rookfall" />
         </activity>
         <activity android:name=".FlightActivity" android:exported="false"
-            android:screenOrientation="sensorLandscape" android:process=":flight"
+            android:screenOrientation="fullSensor" android:process=":flight"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density" />
     </application>
 </manifest>

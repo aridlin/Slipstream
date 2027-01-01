@@ -50,6 +50,61 @@ async function run() {
             assert.equal(await page.locator('#canvas').getAttribute('data-phase'), p);
             console.log('reached', p);
         };
+        if (process.argv.includes('--portrait')) {
+            const save = path => page.screenshot({path:'vertical-' + path + (touch ? '-touch' : '') + '.png'});
+            const press = async (x,y) => {
+                if (touch) await page.touchscreen.tap(x,y);
+                else await page.mouse.click(x,y);
+                await page.waitForTimeout(360);
+            };
+            const shape = async (aspect) => {
+                await page.waitForFunction(a => {
+                    const el = document.getElementById('canvas'), b = el.getBoundingClientRect();
+                    return Math.abs(el.width / el.height - a) < .003 && Math.abs(b.width / b.height - a) < .003;
+                },aspect,{timeout:8000});
+            };
+            await open('?portrait=1');
+            await phase('menu');
+            await save('locked');
+            await shape(9/16);
+            await page.setViewportSize({width:405,height:720});
+            await open('');
+            await phase('menu');
+            await shape(9/16);
+            await save('menu');
+            await press(161,26);
+            await save('options');
+            await press(269,168);
+            await save('rules');
+            await press(340,219);
+            await press(258,555);
+            await save('chosen');
+            assert.ok(await page.evaluate(() => Object.values(localStorage).some(v => v.includes('RULES 4 '))), 'Portrait Peaceful selection');
+            await press(74,618);
+            await phase('flight');
+            await save('flight');
+            if (touch) await press(222,50);
+            else await page.keyboard.press('Escape');
+            await phase('hold');
+            await save('pause');
+            await press(309,332);
+            await press(203,395);
+            await phase('flight');
+            await save('clean');
+            await page.setViewportSize({width:720,height:405});
+            await shape(16/9);
+            await phase('flight');
+            await save('landscape');
+            if (!touch) {
+                await page.keyboard.press('F9');
+                await shape(9/16);
+                await page.keyboard.press('F9');
+                await shape(16/9);
+            }
+            assert.deepEqual(errors, []);
+            console.log('WebGL 9:16, Peaceful, clean HUD and rotation passed');
+            return;
+        }
         if (process.argv.includes('--peaceful')) {
             const packets = [];
             await ctx.route('https://aridlin.pl/slipstream/rooms/', route => {

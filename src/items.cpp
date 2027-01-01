@@ -459,9 +459,9 @@ void drawItemIcon(Renderer &r, int upgrade, float cx, float cy, float size) {
         return;
     auto &mesh = product(upgrade).mesh;
     auto uniform = [&](const char *name) { return glGetUniformLocation(r.prog, name); };
-    float scale = float(r.h) / 810.f;
+    float scale = min(float(r.h) / 810.f, float(r.w) / 1080.f);
     int side = max(1, int(roundf(scale * size)));
-    int x = int(roundf(cx * scale - .5f * side)), y = int(roundf(r.h - cy * scale - .5f * side));
+    int x = int(roundf(cx * scale - .5f * side)), y = int(roundf(r.h * .5f + (405 - cy) * scale - .5f * side));
     glViewport(x, y, side, side);
     glEnable(GL_SCISSOR_TEST);
     glScissor(x, y, side, side);

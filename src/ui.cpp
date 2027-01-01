@@ -111,6 +111,10 @@ void HUD::quad(vec2 a, vec2 b, vec2 c, vec2 d, unsigned rgb, float alpha) {
         rows.push_back({v, {-1, -1}, rgba(rgb, alpha)});
 }
 void HUD::rect(float x, float y, float a, float b, unsigned c, float alpha) {
+    if (x == 0 && y == 0 && a == width && b == 810) {
+        y -= extra;
+        b += 2 * extra;
+    }
     quad({x, y}, {x + a, y}, {x + a, y + b}, {x, y + b}, c, alpha);
 }
 void HUD::line(vec2 a, vec2 b, float w, unsigned c) {
@@ -218,15 +222,32 @@ bool HUD::button(Action id, Hit b) {
 }
 #include "room_ui.inc"
 
+Canvas HUD::layout(int w, int h, Mode mode) const {
+    float minimum = 1080;
+    if (!console.open && !room.overlay() && !(room.active() && mode == Mode::Paused)) {
+        if (settings.open)
+            minimum = settings.view == Settings::Controls ? 820 : 620;
+        else if (wires.open)
+            minimum = 720;
+        else if (!atm.open && (mode == Mode::Paused || mode == Mode::Lost))
+            minimum = 590;
+        else if (mode == Mode::Menu && w < h)
+            minimum = 720;
+    }
+    return {w, h, minimum};
+}
+
 void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, float best) {
     speech = {};
     const auto &[themeName, black, shadow, accent, white, disabled] = r.theme();
     rows.clear();
     hot = None;
-    width = 810.f * r.w / r.h;
-    pixelScale = r.h / 810.f;
+    auto canvas = layout(r.w, r.h, mode);
+    width = canvas.width;
+    extra = pad.extra = canvas.extra;
+    pixelScale = r.w / width;
     mouseX = mx * width;
-    mouseY = my * 810.f;
+    mouseY = canvas.at(mx, my).y;
     float cx = width / 2, edge = width * .046f;
     const auto legible = legibleAccent(r.theme()), reversed = accentText(r.theme());
     const bool touch = pad.enabled;
@@ -265,6 +286,21 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(tip.x-48,tip.y-4,33,8,paint);
         for(float sign : {-1.f,1.f})
             quad(tip,tip+vec2(-21,17*sign),tip+vec2(-26,11*sign),tip+vec2(-12,0),paint);
+    };
+    auto mark = [&](float x, float y, float sc) {
+        text(x, y, "SLIP", 192 * sc, black, true, -.065f);
+        for (int j = 0; j < 3; j++) {
+            float a = x + (295 - 4 * j) * sc, b = y - (86 - j * 22) * sc;
+            quad({a, b}, {a + (119 - 33 * j) * sc, b - 8 * sc}, {a + (94 - 33 * j) * sc, b + 10 * sc},
+                 {a - 4 * sc, b + 16 * sc}, black);
+        }
+        y += 151 * sc;
+        for (int i = 0; i < 14; i++) {
+            float a = i * .4488f;
+            text(x + 4 * sc * cosf(a), y + 5 * sc + 8 * sc * sinf(a), "STREAM", 190 * sc, black, true,
+                 -.065f);
+        }
+        text(x, y, "STREAM", 190 * sc, accent, true, -.065f);
     };
     auto themeSelector = [&](float x, float y) {
         const bool back = button(PrevTheme, {x, y, 34, 37});
@@ -308,7 +344,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     };
     const bool online = room.active();
     const bool modal = room.overlay() || (online && mode == Mode::Paused);
-    if (modal) {
+    if (width < 1080 && (settings.open || console.open || wires.open) && !modal) {
+        rect(0, 0, width, 810, black, .35f);
+    } else if (modal) {
         roomUI(r, mode);
     } else if (r.ending >= 0) {
         const float t = r.ending;
@@ -367,6 +405,56 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             rect(0, 0, width, 810, black, 1 - ease(t / .42f));
         if (t >= 12.28f)
             rect(0, 0, width, 810, black, ease((t - 12.28f) / .48f));
+    } else if (mode == Mode::Menu && r.w < r.h) {
+        const float span = width - 2 * edge, half = (span - 12) * .5f;
+        const float top = 27 - extra, base = 810 + extra - 331;
+        auto tab = [&](Action a, float x, float y, float w, float h, const std::string &name, float size) {
+            bool over = button(a, {x, y, w, h});
+            box(x, y, w, h, over ? accent : white);
+            center(x + w * .5f, y + h * .5f + .32f * size, name, size, over ? reversed : black);
+        };
+        themeSelector(edge, top);
+        const bool resize = canResize && !touch;
+        float slot = (span - 226) / (resize ? 5 : 4);
+        int i = 0;
+        auto tool = [&](Action a, const std::string &label) {
+            tab(a, edge + 234 + slot * i++, top, slot - 8, 37, label, 15);
+        };
+        tool(OpenSettings, "SETTINGS");
+        tool(ToggleMusic, quiet ? "NO MUSIC" : "MUSIC");
+        tool(Mute, mute ? "UNMUTE" : "MUTE");
+        if (resize)
+            tool(Portrait, portraitLock ? "RESTORE" : "9:16");
+        tool(Quit, fromRookfall ? "RETURN" : "QUIT");
+        const float sc = min(1.05f, (810 + 2 * extra) * .00073f);
+        mark(edge + 6, top + 64 + 141 * sc, sc);
+        if (!updateNotice.empty()) {
+            rect(edge, base - 42, span, 31, black);
+            center(cx, base - 21, updateNotice, min(17.f, (span - 20) / (.61f * updateNotice.size())), white);
+        }
+        rect(edge, base, span, 40, black);
+        text(edge + 13, base + 27, "PARTS  " + two(g.run.book.parts) + "/24", 18, white);
+        text(edge + 200, base + 27, "ESCAPES  " + two(g.run.book.convoys), 18, white);
+        if (hasSave)
+            text(width - edge - 174, base + 27, "STAGE  " + two(savedStage) + " / " + two(stages), 17, legible);
+        tab(Prev, edge, base + 50, 55, 55, "<", 26);
+        tab(Next, edge + half - 55, base + 50, 55, 55, ">", 26);
+        rect(edge + 55, base + 50, half - 110, 55, black);
+        center(edge + half * .5f, base + 84, labels[g.difficulty], 20, white);
+        tab(New, edge + half + 12, base + 50, half, 55, "SEED  " + serial(g.seed) + "   /  NEW", 18);
+        const float third = (span - 24) / 3;
+        tab(Endless, edge, base + 117, third, 65, "ENDLESS", 24);
+        tab(Daily, edge + third + 12, base + 117, third, 65, "DAILY", 24);
+        tab(OpenMultiplayer, edge + 2 * (third + 12), base + 117, third, 65, "MULTIPLAYER", 21);
+        if (hasSave) {
+            primary(edge, base + 194, half, ContinueRun, "CONTINUE");
+            tab(Play, edge + half + 12, base + 194, half, 73, "NEW RUN", 25);
+        } else
+            primary(edge, base + 194, span, Play, "START RUN");
+        rect(0, base + 285, width, 46, black);
+        center(cx, base + 314, settings.rules.peaceful ? "PEACEFUL    /    PAUSE FOR GEAR AND HUD"
+                              : touch ? "DRAG TO LOOK    /    HOLD JUMP TO GLIDE"
+                                      : "HOLD JUMP TO GLIDE    /    [ESC] PAUSE", 18, white);
     } else if (mode == Mode::Menu) {
         float sc = std::min(width / 1440.f, 1.f);
         rect(edge, 36, 212, 34, white);
@@ -376,9 +464,16 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         }
         text(edge + 67, 59, "AIRBORNE ROGUE", 16, black);
         float right = width - edge;
-        const bool compact = right - edge < 925;
-        if (!compact)
-            rect(edge + 235, 52, right - edge - 908, 2, black);
+        const bool compact = right - edge < (canResize && !touch ? 1000 : 925);
+        const bool resize = canResize && !touch;
+        if (resize) {
+            bool over = button(Portrait, {edge + 223, 35, 101, 37});
+            box(edge + 223, 35, 101, 37, over ? accent : white);
+            center(edge + 273, 59, portraitLock ? "RESTORE" : "9:16  F9", 16, over ? reversed : black);
+        }
+        const float lead = resize ? 341 : 235;
+        if (!compact && right - edge > lead + 673)
+            rect(edge + lead, 52, right - edge - lead - 673, 2, black);
         themeSelector(compact ? right - 226 : right - 538, compact ? 83 : 35);
         float sx = compact ? right - 343 : right - 655, sy = compact ? 83.f : 35.f;
         bool opts = button(OpenSettings, {sx, sy, 109, 37});
@@ -411,19 +506,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                  min(15.f, (length - 22.f) / (.61f * updateNotice.size())), white);
         }
         float x = edge + 8, y = 263;
-        text(x, y, "SLIP", 192 * sc, black, true, -.065f);
-        for (int j = 0; j < 3; j++) {
-            float a = x + (295 - 4 * j) * sc, b = y - (86 - j * 22) * sc;
-            quad({a, b}, {a + (119 - 33 * j) * sc, b - 8 * sc}, {a + (94 - 33 * j) * sc, b + 10 * sc},
-                 {a - 4 * sc, b + 16 * sc}, black);
-        }
-        y += 151 * sc;
-        for (int i = 0; i < 14; i++) {
-            float a = i * .4488f;
-            text(x + 4 * sc * cosf(a), y + 5 * sc + 8 * sc * sinf(a), "STREAM", 190 * sc, black, true,
-                 -.065f);
-        }
-        text(x, y, "STREAM", 190 * sc, accent, true, -.065f);
+        mark(x, y, sc);
         // Keep the machine's rewind charges distinct from its renewable
         // in-flight meter and from the permanent salvage milestones.
         const bool stacked = width < 1220;
@@ -791,6 +874,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 quad(b, b + v + n, b + 1.6f * v, b + v - n, j % 3 ? white : accent, .77f);
             }
         }
+        const auto topStart = rows.size();
         rect(30, 26, 287, 51, black);
         rect(30, 26, 6, 51, accent);
         text(50, 60, timeText(g.elapsed), 23, white);
@@ -818,6 +902,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     box(a + j * 312.f / length - 6, 43, 12, 20, j <= g.last ? accent : white);
             }
         }
+        dock(topStart, -extra);
+        const auto bottomStart = rows.size();
         rect(30, 733, 144, 46, black);
         center(102, 763, std::to_string(int(g.speed * 3.6f + .5f)) + " KM/H", 20, white);
         const bool canBurst = g.charged || g.extra;
@@ -855,6 +941,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 center(width-90,761,emp,min(15.f,156.f/emp.size()),legible);
             }
         }
+        dock(bottomStart, extra);
         if (!g.dead) {
             rect(cx - 4, 401, 8, 8, black);
             rect(cx - 2, 403, 4, 4, white);
@@ -885,7 +972,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 auto q = r.vp * glm::vec4(at, 1);
                 if (q.w <= 0)
                     return vec2(-999, -999);
-                return vec2(cx + cx * q.x / q.w, 405 - 405 * q.y / q.w);
+                return vec2(cx + cx * q.x / q.w, 405 - (405 + extra) * q.y / q.w);
             };
             bool grab = false, lock = false, snag = false;
             for (int j = 0; j < int(g.foes.size()); j++) {
@@ -899,7 +986,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 if (e.locked && e.deck >= 0 && (g.floor == e.deck || g.mantle == e.deck) &&
                     g.canWreck(e, e.deck))
                     lock = true;
-                if (q.x < 0 || q.x > width || q.y < 0 || q.y > 810) {
+                if (q.x < 0 || q.x > width || q.y < -extra || q.y > 810 + extra) {
                     if (e.kind == Dart || (e.kind >= Gunship && e.locked)) {
                         vec3 local = glm::transpose(mat3(Y(g.yaw) * X(g.pitch))) * (e.pos - r.eye);
                         vec2 v(local.x, -local.y);
@@ -983,7 +1070,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                        : c.beacon()      ? "BOARD THE BEACON TRANSPORT"
                                          : "BOARD THE CARGO PLANE";
                 auto q = projection(g.fleet.back().pose.world({0, 1.3f, 4.2f}));
-                if (q.x >= 0 && q.x <= width && q.y > 0 && q.y < 810) {
+                if (q.x >= 0 && q.x <= width && q.y > -extra && q.y < 810 + extra) {
                     q.y -= 18 + 6 * sinf(7 * g.time);
                     for(float edge : {6.f,3.f})
                         for(float k:{1.f,-1.f})
@@ -1273,6 +1360,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     }
     if (!modal && settings.graph && !console.open && !settings.open)
         history.plot(*this, r.theme());
+    if (extra)
+        for (auto &point : rows)
+            point.xy.y = 405 + (point.xy.y - 405) * (405 / (405 + extra));
     glUseProgram(prog);
     glUniform1f(glGetUniformLocation(prog, "width"), width);
     glActiveTexture(GL_TEXTURE0);

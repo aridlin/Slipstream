@@ -542,7 +542,7 @@ void drawSupplies(Renderer &r, Bay &b, const mat4 &space, const Game &game) {
     // pallet sits alongside the clock on the two beacon supply flights.
     // The hold camera uses a 63-degree vertical field of view, or 661 px
     // focal length in HUD space. Leave clearance for the open case latches.
-    float width = 810.f * r.w / max(1, r.h);
+    float width = max(1080.f, 810.f * r.w / max(1, r.h));
     float right = width - min(543.f, .475f * width) - 48.f;
     float left = run.beacon() ? width * .5f - 273.f : 20.f;
     constexpr float z = -1.85f, distance = 1.7f - z;

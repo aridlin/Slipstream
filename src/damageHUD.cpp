@@ -85,8 +85,8 @@ void HUD::damageHUD(const Game &g, const Renderer &r) {
         for (int i = 0; i < 4; ++i) {
             vec2 outward(i == 0 ? -1 : i == 2 ? 1 : 0, i == 1 ? -1 : i == 3 ? 1 : 0);
             vec2 tangent(outward.y, -outward.x);
-            vec2 edge = vec2(cx, 405) * (vec2(1) + outward);
-            float span = i % 2 ? cx : 405;
+            vec2 edge = vec2(cx, 405) + vec2(cx, 405 + extra) * outward;
+            float span = i % 2 ? cx : 405 + extra;
             float facing = max(0.f, glm::dot(outward, dir));
             float depth = (calm ? 9 : 26) * (.8f + 2.55f * facing) * pressure * (hit.armor ? .72f : 1.f);
             auto at = [&](float u, float v) { return edge + tangent * (span * u) - outward * depth * v; };

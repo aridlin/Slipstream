@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.6.1**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.6.2**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -31,6 +31,12 @@ Press **E** in the menu for Endless or **D** for the daily course. The daily see
 The distance counter tracks your best progress through the formation. A parked runner earns no metres from the aircraft’s cruising speed. Your best run becomes a local ghost. Both modes leave your campaign beacon and bank alone.
 
 The game checks the world record at launch and submits your distance and elapsed time when the run ends. Only the highest distance is stored for each course, route and preset. Assist, Standard and Expert each have their own records. Custom runs are local. Settings changes apply on the next attempt.
+
+### Vertical recording
+
+Click **9:16** on the title screen or press **F9** to fit a portrait window on your display. Press **F9** again to restore the previous window. Desktop builds also accept `--portrait`. If you already bound F9 to a game action, use the title button. In a browser open `?portrait=1` for a fixed portrait frame or resize the tab freely. On a phone, turn the screen upright.
+
+For clean footage, choose **Peaceful**, launch **Endless**, then pause and choose **HUD → Hide**. Resume and press **V** for a chase shot. On touchscreens the pause button still works in its usual spot even while hidden. Record the game window or canvas with your capture software.
 
 ### Recording in Peaceful
 

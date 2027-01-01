@@ -122,9 +122,9 @@ void HUD::gripHUD(Game &g, Renderer &r) {
     float cx = width / 2;
     vec2 target{cx, 479};
     if (clip.w > .04f)
-        target = {cx + cx * clip.x / clip.w, 405 - 405 * clip.y / clip.w};
+        target = {cx + cx * clip.x / clip.w, 405 - (405 + extra) * clip.y / clip.w};
     bool visible =
-        clip.w > .04f && target.x > 14 && target.x < width - 14 && target.y > 110 && target.y < 692;
+        clip.w > .04f && target.x > 14 && target.x < width - 14 && target.y > 110 - extra && target.y < 692 + extra;
     if (!visible && !hold.ready)
         return;
     // Keep the glove off the aiming point. The leader ends on the grabbable
@@ -136,9 +136,9 @@ void HUD::gripHUD(Game &g, Renderer &r) {
     float edge = hint.size() * 4.6f + 9;
     float direction = target.x > cx + 130 ? -1.f : 1.f;
     float x = visible ? clamp(target.x + direction * max(70.f, edge + 23.f), 140.f, width - 140.f) : cx;
-    float y = visible ? clamp(target.y - 48, 158.f, 577.f) : 533.f;
-    if (x < 540 && y < 285)
-        y = 295;
+    float y = visible ? clamp(target.y - 48, 158.f - extra, 577.f + extra) : 533.f;
+    if (x < 540 && y < 285 - extra)
+        y = 295 - extra;
     if (abs(x - cx) < 65 && abs(y - 405) < 65)
         y = 326;
     if (pad.enabled && y >= 270) {
