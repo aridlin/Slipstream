@@ -324,6 +324,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     mat4 camera(1);
     float fov = 48;
     following = false;
+    const bool reel = reelCamera && !menu && !g.shop && opening < 0 && room < 0 && ending < 0;
     if (opening >= 0)
         prologueCamera(*this, camera, fov);
     else if (menu) {
@@ -349,6 +350,20 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             camera = mat4(hold.rot) * mat4(glm::transpose(mat3(glm::lookAt(local, gaze, vec3(0, 1, 0)))));
             fov = (ending < 0 ? 55.f : 51.f - 15.f * dolly) + max(0.f, 1.55f - ratio) * 18.f;
         }
+    } else if (reel) {
+        feet = g.p;
+        following = true;
+        eye = reelEye;
+        fov = verticalFov;
+        // Build only the rotation here. The world shader subtracts the eye
+        // before projection, including on long routes with a moving origin.
+        const vec3 delta = reelAim - eye;
+        const vec3 sight = glm::dot(delta, delta) > 1e-10f ? glm::normalize(delta) : vec3(0, 0, -1);
+        // Keep screen right along +X for a vertical shot in either direction.
+        const vec3 up = sight.x * sight.x + sight.z * sight.z < 1e-10f
+                            ? vec3(0, 0, sight.y > 0 ? 1.f : -1.f)
+                            : vec3(0, 1, 0);
+        camera = glm::transpose(glm::lookAt(vec3(0), sight, up));
     } else {
         feet = g.p;
         float motion = sky.smooth() ? .36f : 1.f;
@@ -444,7 +459,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             camera *= Z(motion * (.009f * kick + .003f * g.rotorHeat * sinf(g.spin)));
         }
     }
-    if (!menu && !g.shop && !sky.smooth()) {
+    if (!reel && !menu && !g.shop && !sky.smooth()) {
         // Roll about the sightline. Never move the reticle off its target.
         if (g.hitCue.remaining > 0 && rewindPhase < 0) {
             float side = glm::dot(g.hitCue.direction, vec3(camera[0]));
@@ -466,14 +481,14 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
         fov += 4.6f * kick;
         camera = camera * X(.033f * kick * sinf(46 * age)) * Z(.018f * kick * sinf(72 * age));
     }
-    if (rewindPhase >= 0 && !sky.smooth())
+    if (!reel && rewindPhase >= 0 && !sky.smooth())
         fov += 10 * sinf(3.14159265f * rewindPhase);
     // Open the vertical view gradually on a narrow sensor. Keep the centre
     // ray, angular input and all world projections on the same camera.
     if (g.shop && !menu && g.run.stage != stages && ratio < 4.f / 3) {
         // Match the hold's 661-unit focal length to the fitted shop UI.
         fov = glm::degrees(2 * atanf(tanf(.5f * glm::radians(fov)) * (4.f / 3) / ratio));
-    } else if (ratio < 1.2f && !menu) {
+    } else if (!reel && ratio < 1.2f && !menu) {
         const float span = powf(1.2f / max(.4f, ratio), .68f);
         fov = min(121.f, glm::degrees(2 * atanf(tanf(.5f * glm::radians(fov)) * span)));
     }

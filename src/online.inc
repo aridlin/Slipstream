@@ -16,6 +16,7 @@ void leaveRoom(RoomView::State next = RoomView::Off, const std::string &message 
     v.state = next;
     v.message = message;
     notes = 0;
+    review.clear(hud.reel);
     rewind.reset();
 }
 void readyRoom() {
@@ -129,6 +130,7 @@ void receiveRoom(const flightroom::Frame &f) {
         if (!m.round) titleGame = game;
         setMode(Mode::Paused);
         m.start(game, v, f);
+        review.clear(hud.reel);
         rewind.reset();
         entryWipe = 0;
         world.opening = world.ending = -1;

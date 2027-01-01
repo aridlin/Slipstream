@@ -195,6 +195,7 @@ struct Distance {
 } distanceRun;
 bool cameraBeforePlan = false;
 void startDistance(bool daily, const EndlessPlan *setup = nullptr) {
+    review.clear(hud.reel);
     rewind.reset();
     telemetry.leave();
     int day = daily ? Distance::utcDay() : 0;

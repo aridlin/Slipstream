@@ -10,6 +10,7 @@
 #include "online.hpp"
 #include "room_http.hpp"
 #include <SDL.h>
+#include "reel.hpp"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -49,6 +50,7 @@ struct App {
     // Cap presentation only. Physics and scrap consumption stay at 144 Hz.
     int frameLimit() const {
         int limit = hud.settings.limit();
+        if (hud.reel.open) return limit;
         if (world.opening < 0 && world.room < 0 && world.ending < 0 && mode != Mode::Running)
             return 30;
         return limit;
@@ -123,7 +125,7 @@ struct App {
     FlightGraphics *shared = nullptr;
     const char *profileName(bool story) const {
 #ifdef SLIPSTREAM_PLAYTEST
-        return preview ? "Slipstream-08-test-preview" : story ? "Slipstream-08-test-story" : "Slipstream-08-test";
+        return preview ? "Slipstream-09-test-preview" : story ? "Slipstream-09-test-story" : "Slipstream-09-test";
 #else
         return preview ? "Slipstream-preview" : story ? "Slipstream-story" : "Slipstream";
 #endif
@@ -236,7 +238,7 @@ struct App {
 
 #ifdef SLIPSTREAM_PLAYTEST
         if (!host)
-            SDL_SetWindowTitle(window, "Slipstream 0.8 playtest");
+            SDL_SetWindowTitle(window, "Slipstream 0.9 playtest");
 #endif
         hud.fromRookfall = storyMenu;
         hud.offerIntro = !preview && !inheritedDisplay && !storyMenu;
@@ -288,6 +290,7 @@ struct App {
         if (!changed)
             return;
         rewind.reset();
+        review.tape.cut();
         game.echo = {};
         game.syncHands();
         game.scrapTicks = 0;
@@ -307,6 +310,8 @@ struct App {
 #include "online.inc"
 #include "distance.inc"
 #include "planner.inc"
+#include "reel.inc"
+#include "reeltest.inc"
 #include "plannertest.inc"
 #include "checkpoint.inc"
 #include "bank.inc"
@@ -364,10 +369,14 @@ struct App {
         r.startGear(account.upgrades);
         game.rules = hud.settings.rules;
         updateLoadout(r);
+        review.clear(hud.reel);
         game.stage(r, diff);
         game.attempt = attempt;
     }
     void setMode(Mode m) {
+        if (hud.reel.open) reviewAction(ReelClose);
+        if (m == Mode::Menu || hud.room.active() || (m == Mode::Running && !game.started))
+            review.clear(hud.reel);
         if (m == Mode::Menu)
             hud.cleanFlight = false;
         cancelReset();
@@ -487,6 +496,7 @@ struct App {
             setMode(Mode::Paused);
     }
     void act(int id) {
+        if (hud.reel.open || id == ReelOpen) { reviewAction(id); return; }
         if (hud.planner.open || id == EditEndless) {
             if (mode == Mode::Menu && !hud.room.active() && !hud.settings.open && !hud.console.open)
                 planAction(id);
@@ -619,6 +629,7 @@ struct App {
             int attempt = game.attempt;
             game.rules = hud.settings.rules;
             updateLoadout(r);
+            review.clear(hud.reel);
             game.stage(r, game.difficulty);
             telemetry.next(game);
             game.attempt = attempt;
@@ -835,6 +846,8 @@ struct App {
 #endif
     }
     void keydown(SDL_Keycode k) {
+        if (hud.reel.open) {reviewKey(k);return;}
+        if (k == SDLK_F8 && reviewAllowed()) {reviewAction(ReelOpen);return;}
         if (hud.stunt.active()) {
             if (k == SDLK_ESCAPE)
                 act(IntroExit);
@@ -979,6 +992,7 @@ struct App {
     void events() {
         SDL_Event e;
         while (running && SDL_PollEvent(&e)) {
+            if (hud.reel.open) {reviewEvent(e);continue;}
             if (touchEvent(e))
                 continue;
             if ((e.type == SDL_KEYUP && hud.settings.match(e.key.keysym.sym) == Settings::Restart) ||
@@ -1086,7 +1100,8 @@ struct App {
         if (!hud.room.active() && (!game.convoy.active || game.rules.peaceful || game.convoy.custom))
             rewind.record(game);
         rewind.play(game);
-        game.step(input);
+        if (hud.room.active()) game.step(input);
+        else review.record(game,input,hud.reel);
         if (game.convoy.active)
             distanceRun.tick(game, testing || hud.console.practice);
         else if (!hud.room.active())
@@ -1127,6 +1142,7 @@ struct App {
             if (!game.convoy.active && !game.rules.peaceful && !hud.console.practice && !spendLife())
                 std::cerr << "Could not save life count\n";
             hud.pad.clear();
+            review.tape.cut();
             rewind.start(game);
             notes = 0;
             acc = 0;
@@ -1144,6 +1160,11 @@ struct App {
             finish();
     }
     void advance(float delta) {
+        if (hud.reel.open) {
+            if (!testing) review.move(hud.reel,delta);
+            review.play(hud.reel,delta);
+            return;
+        }
         tm += delta;
         distanceRun.poll(game);
         if (hud.room.active()) {
@@ -1224,6 +1245,7 @@ struct App {
         }
     }
     void frame(const std::string &path = "") {
+        if (hud.reel.open) {reviewFrame(path);return;}
         float prox = 0, throttle = 0, turb = 0;
         for (auto &d : game.fleet) {
             float n = sat(1.f - glm::length(game.p - d.pose.p) / 45);
@@ -1924,7 +1946,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
     }
 #ifdef SLIPSTREAM_PLAYTEST
     if (!host && argc == 2 && std::string(argv[1]) == "--version") {
-        std::cout << "Slipstream 0.8 playtest (offline)\n";
+        std::cout << "Slipstream 0.9 playtest (offline)\n";
         return 0;
     }
 #elif defined(SLIPSTREAM_DESKTOP_UPDATER)
@@ -1980,7 +2002,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         int originalW = 0, originalH = 0;
         if (host)
             SDL_GetWindowSize(host, &originalW, &originalH);
-        a.portraitCheck = record == "planner" || record == "tempest" || record == "thermal" || record == "ace" || record == "rigs" || record == "echo" || record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
+        a.portraitCheck = record == "reel" || record == "planner" || record == "tempest" || record == "thermal" || record == "ace" || record == "rigs" || record == "echo" || record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
         a.init(seed, diff, !record.empty(), story, host);
         if (portrait)
             a.togglePortrait();
@@ -2056,6 +2078,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.verifyDamage();
         else if (record == "rigs")
             a.verifyRigs();
+        else if (record == "reel")
+            a.verifyReel();
         else if (record == "planner")
             a.verifyPlanner();
         else if (record == "tempest")

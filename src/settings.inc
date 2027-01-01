@@ -125,6 +125,7 @@ void runKey(SDL_Keycode k) {
         if (!hud.room.active() && !hud.stunt.active() &&
             (hud.settings.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip)) &&
             rewind.fork(game)) {
+            review.tape.cut();
             notes = 0;
             acc = 0;
             input = {};

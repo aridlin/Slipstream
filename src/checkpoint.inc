@@ -178,6 +178,7 @@ void resumeCheckpoint() {
     game.rules = hud.settings.rules;
     updateLoadout(s.run);
     game.stage(s.run, s.difficulty);
+    review.clear(hud.reel);
     rewind.reset();
     game.attempt = s.attempt;
     notes = 0;

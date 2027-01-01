@@ -103,6 +103,7 @@ void executeCommand() {
     r.begin(game.run.root, log);
     r.tender = game.run.tender;
     r.stage = stage;
+    review.clear(hud.reel);
     rewind.reset();
     updateLoadout(r);
     game.stage(r, game.difficulty);

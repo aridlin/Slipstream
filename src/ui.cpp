@@ -223,11 +223,12 @@ bool HUD::button(Action id, Hit b) {
 }
 #include "room_ui.inc"
 #include "planner_ui.inc"
+#include "reel_ui.inc"
 
 Canvas HUD::layout(int w, int h, Mode mode) const {
     float minimum = 1080;
     if (!console.open && !room.overlay() && !(room.active() && mode == Mode::Paused)) {
-        if (planner.open)
+        if (planner.open || reel.open)
             minimum = 672;
         else if (settings.open)
             minimum = settings.view == Settings::Controls ? 820 : 620;
@@ -252,6 +253,13 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     pixelScale = r.w / width;
     mouseX = mx * width;
     mouseY = canvas.at(mx, my).y;
+    if (reel.open) {
+        if (!reel.clean) {
+            drawReel(r.theme());
+            flushDraw();
+        }
+        return;
+    }
     float cx = width / 2, edge = width * .046f;
     const auto legible = legibleAccent(r.theme()), reversed = accentText(r.theme());
     const bool touch = pad.enabled;
@@ -1523,6 +1531,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     } else {
         rect(0, 0, width, 810, black, .55f);
         bool lost = mode == Mode::Lost;
+        if (reel.available && !online && !stunt.active() && !g.shop) {
+            bool over = button(ReelOpen, {cx-258,65,516,55});
+            rect(cx-258,65,516,55,over ? accent : black);
+            center(cx,101,touch ? "FLIGHT REPLAY" : "[F8]   FLIGHT REPLAY",20,over ? reversed : legible);
+        }
         float a = cx - 258;
         rect(a + 7, 138, 516, 556, black);
         box(a, 131, 516, 556, white);
@@ -1702,6 +1715,23 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     }
     if (!modal && settings.graph && !console.open && !settings.open)
         history.plot(*this, r.theme());
+    flushDraw();
+    auto icon = [&](int id, float x, float y, float side) {
+        const vec2 at = tillOffset + vec2(x,y) * counterZoom;
+        drawItemIcon(r, id, at.x, at.y, side * counterZoom);
+    };
+    if (!modal && mode == Mode::Supplies && !settings.open && !atm.open && !console.open && r.opening < 0) {
+        for (int j = 0; j < 3; j++)
+            icon(cargoIcons[j], cargoX, cargoY + j * cargoStep, 72);
+    } else if (!modal && mode == Mode::Shop && !settings.open && !atm.open && !console.open && r.opening < 0) {
+        float x = width - (stacked ? 543.f : min(543.f, width * .475f)) - 10;
+        for (int j = 0; j < 3; j++)
+            if (g.run.offers[j] >= 0)
+                icon(g.run.offers[j], x + 78, 321 + j * 101, 69);
+    }
+}
+
+void HUD::flushDraw() {
     if (extra)
         for (auto &point : rows)
             point.xy.y = 405 + (point.xy.y - 405) * (405 / (405 + extra));
@@ -1717,17 +1747,4 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     glDrawArrays(GL_TRIANGLES, 0, rows.size());
     glDisable(GL_BLEND);
     glBindVertexArray(0);
-    auto icon = [&](int id, float x, float y, float side) {
-        const vec2 at = tillOffset + vec2(x,y) * counterZoom;
-        drawItemIcon(r, id, at.x, at.y, side * counterZoom);
-    };
-    if (!modal && mode == Mode::Supplies && !settings.open && !atm.open && !console.open && r.opening < 0) {
-        for (int j = 0; j < 3; j++)
-            icon(cargoIcons[j], cargoX, cargoY + j * cargoStep, 72);
-    } else if (!modal && mode == Mode::Shop && !settings.open && !atm.open && !console.open && r.opening < 0) {
-        float x = width - (stacked ? 543.f : min(543.f, width * .475f)) - 10;
-        for (int j = 0; j < 3; j++)
-            if (g.run.offers[j] >= 0)
-                icon(g.run.offers[j], x + 78, 321 + j * 101, 69);
-    }
 }

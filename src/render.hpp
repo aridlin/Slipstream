@@ -61,6 +61,9 @@ struct Renderer {
     float rewindPhase = -1, rewindSeconds = 0;
     Avatar avatar = Avatar::Sova;
     bool chase = false, following = false;
+    // Render-only replay view, in the same rebased world coordinates as Game::p.
+    bool reelCamera = false;
+    vec3 reelEye{}, reelAim{};
     Theme custom = themes[0];
     bool customActive = false;
     void applyTheme();
