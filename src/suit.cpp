@@ -262,8 +262,19 @@ struct Suit {
               {b - .011f, .059f, .054f, black},
               {b, .055f, .046f, rubber}},
              true);
+        // The cinch rides on the arm, so it travels with the cuff
+        // through a grab. Two keeper loops secure the folded webbing.
+        Frame strap = breakRoll(sleeve.shifted(0, 0, b - .038f), side * .51f);
+        strap = strap.shifted(0, .057f, 0);
+        loft<8>(strap, {{-.026f,.012f,.004f,black}, {-.021f,.02f,.009f,black},
+                        {-.018f,.02f,.011f,tape}, {.016f,.02f,.011f,web},
+                        {.021f,.019f,.009f,black}, {.025f,.016f,.003f,rubber}}, true);
+        for (float end : {-1.f,1.f})
+            rib(strap.shifted(.012f * end, .009f, 0), .003f, .003f, -.014f, .014f, tape);
+        rib(strap.shifted(0, .0105f, 0), .008f, .003f, -.012f, .012f, rust);
+        rib(strap.shifted(0, .013f, 0), .009f, .002f, -.005f, -.001f, black);
     }
-    void glove(Frame h, float curl, float spread, float side, bool armed = false) {
+    void glove(Frame h, float curl, float spread, float side, bool armed = false, float squeeze = 0) {
         loft(h,
              {{-.029f, .030f, .026f, black},
               {-.006f, .049f, .035f, rubber},
@@ -285,6 +296,17 @@ struct Suit {
         for (float a : {-1.f, 1.f})
             quad(h.at(0, .0425f, .054f), h.at(a * .029f, .041f, .029f), h.at(a * .029f, .041f, .016f),
                  h.at(0, .0425f, .04f), black);
+        // Reinforced knuckle seams. Keep a clean negative space
+        // between the chevron and the two rows of tack stitching.
+        for (float sign : {-1.f, 1.f}) {
+            for (int row = 0; row < 3; ++row) {
+                float z = .034f + row * .011f;
+                quad(h.at(sign*.034f,.038f,z), h.at(sign*.037f,.037f,z),
+                     h.at(sign*.038f,.037f,z+.007f), h.at(sign*.035f,.038f,z+.007f), tape);
+            }
+            quad(h.at(0,.043f,.068f), h.at(sign*.02f,.041f,.052f),
+                 h.at(sign*.02f,.041f,.046f), h.at(0,.043f,.061f), tape);
+        }
         for (int k = 0; k < 4; k++) {
             float radius = .0157f - k * .00083f;
             float ratio = k == 3 ? .79f : k == 2 ? .96f : k == 1 ? 1.f : .925f;
@@ -296,7 +318,7 @@ struct Suit {
             };
             float flex = curl * (.69f + k * .15f);
             if (armed)
-                flex = k == 0 ? .48f : 1.04f;
+                flex = k == 0 ? .435f + .137f * squeeze : 1.012f + .034f * squeeze + .022f * (k - 1);
             Frame finger = rotated(h.at(lateral, 0, .098f - .009f * abs(k - 1)), flex);
             float unitLen = .046f * ratio;
             loft<8>(finger,
@@ -316,6 +338,7 @@ struct Suit {
                      {.014f, .010f, .006f, rust},
                      {.015f, 0, 0, black}},
                     true);
+            rib(knuckle.shifted(0, .009f, 0), .009f, .002f, -.006f, -.002f, black);
             Frame mid = rotated(finger.at(0, 0, unitLen), flex * 2.15f + .077f);
             float length = .027f * ratio;
             loft<8>(mid, {{-.01f, radius * .68f, radius * .67f, black},
@@ -334,6 +357,13 @@ struct Suit {
         vec3 root = h.at(-.035f, -.013f, .024f);
         vec3 joint = h.at(-.079f - .012f * spread, -.034f - .018f * curl, .07f);
         vec3 tip = h.at(-.082f + .051f * curl - .017f * spread, -.05f - .02f * curl, .122f - .013f * curl);
+        // Oppose the three wrapped fingers across the backstrap, with
+        // the thumb pad braced under the breech rather than inside it.
+        if (armed) {
+            root = h.at(-.022f, -.018f, .001f);
+            joint = h.at(-.049f, -.078f, .016f);
+            tip = h.at(-.058f - squeeze * .0035f, -.081f, .073f);
+        }
         float d = glm::distance(root, joint), l = glm::distance(joint, tip);
         loft<10>(bone(root, joint, h.y * side), {{-.011f, .023f, .019f, rubber},
                                                  {.02f, .025f, .022f, web},
@@ -342,7 +372,9 @@ struct Suit {
                                                  {d + .01f, .009f, .01f, rubber}});
         loft<10>(bone(joint, tip, h.y * side), {{-.011f, .015f, .014f, rubber},
                                                 {0, .018f, .018f, rubber},
-                                                {l * .34f, .017f, .017f, flare},
+                                                {l * .28f, .018f, .017f, flare},
+                                                {l * .38f, .018f, .017f, tape},
+                                                {l * .53f, .017f, .017f, rust},
                                                 {l * .8f, .016f, .016f, black},
                                                 {l, .012f, .012f, rubber},
                                                 {l + .005f, 0, 0, black}});
@@ -413,23 +445,37 @@ struct Suit {
     void discharge(Frame muzzle, const Game &g, vec3 eye, int kind, float shotFX) {
         float flash = ease((shotFX - .072f) / .075f);
         if (flash > 0 && kind != Shotgun) {
-            auto tip = muzzle.shifted(0, 0, .082f);
-            vec3 view = unit(eye - tip.p);
-            vec3 x = unit(glm::cross(muzzle.y, view)), y = glm::cross(view, x);
-            for (int layer = 0; layer < 3; layer++) {
-                vec3 pos = tip.p + view * (.002f * layer);
-                float scale = layer == 0 ? 1.f : layer == 1 ? .88f : .63f;
-                float size = flash * scale;
-                for (int k = 0; k < 10; k++) {
-                    float angle = k * tau / 10 + g.time * 2;
-                    auto spoke = [&](float t, float len) {
-                        return pos + (x * cosf(t) + y * sinf(t)) * len * size;
-                    };
-                    float len = .122f + .058f * sinf(k * 2.7f);
-                    quad(pos, spoke(angle - .31416f, .046f), spoke(angle, len), spoke(angle + .31416f, .046f),
-                         layer == 0   ? black
-                         : layer == 1 ? stripe
-                                      : light);
+            // Lines leave the actual ports. A short pressure cone, then
+            // separating slivers, instead of a rotating screen-facing stamp.
+            const float age = sat((.16f - shotFX) / .088f);
+            const float expansion = ease(age * 3);
+            const bool electric = kind == ArcCaster || kind == RailLance;
+            const int count = kind == Flak ? 10 : electric ? 6 : kind == Harpoon ? 4 : 7;
+            const float throwLength = kind == Flak ? .36f : electric ? .31f : .226f;
+            const float width = kind == Flak ? .175f : kind == RailLance ? .075f : .109f;
+            const float offset = .019f + age * age * .43f;
+            const float throat = flash * (kind == Flak ? .068f : .03f);
+            loft<8>(muzzle, {{offset, .008f, .008f, web},
+                              {offset + .06f, throat, throat, electric ? light : stripe},
+                              {offset + throwLength * .73f, throat * .58f, throat * .58f, light},
+                              {offset + throwLength, 0, 0, tape}});
+            const float phase = g.time - (.16f - shotFX);
+            for (int k = 0; k < count; ++k) {
+                float a = tau * k / count + .13f * sinf(phase * 51 + 4 * k);
+                const vec3 radial = muzzle.x * cosf(a) + muzzle.y * sinf(a);
+                const vec3 root = muzzle.at(0, 0, offset) + radial * (throat * .42f + .134f * age * age);
+                const vec3 view = unit(eye - root);
+                const float taper = .82f + .29f * sinf(phase * 29 + 7.3f * k);
+                const vec3 tip = root + ((.51f + expansion) * width * radial +
+                                 muzzle.z * (throwLength * (k % 2 ? .46f : .85f))) * (taper * flash);
+                const vec3 edge = unit(glm::cross(view, tip - root), muzzle.y) * flash *
+                                  (electric ? .010f : kind == Flak ? .029f : .019f);
+                const vec3 mid = glm::mix(root, tip, .39f) + (electric ? 1.6f : 0.f) * edge;
+                for (int layer = 0; layer < 2; ++layer) {
+                    const vec3 lift = view * (.003f * layer);
+                    const vec3 rib = edge * (layer ? .61f : 1.f);
+                    quad(root + lift, mid + rib + lift, tip + lift, mid - rib + lift,
+                         layer ? (electric || kind == Harpoon || k % 2 ? light : stripe) : black);
                 }
             }
         }
@@ -461,8 +507,14 @@ struct Suit {
               {.203f, .03f, .039f, black, -.03f},
               {.203f, 0, 0, rubber, -.03f}},
              true);
-        rib(grip.shifted(0, .068f, 0), .007f, .006f, .02f, .098f, black);
-        rib(gun.shifted(0, -.094f, 0), .009f, .006f, .027f, .085f, black);
+        // Spring-loaded trigger and a single forged guard with a swept return.
+        loft<8>(gun, {{.026f,.009f,.006f,black,-.093f}, {.067f,.009f,.005f,web,-.1f},
+                      {.103f,.009f,.005f,tape,-.099f}, {.113f,.009f,.006f,web,-.088f},
+                      {.118f,.009f,.007f,black,-.046f}, {.118f,.009f,.006f,web,-.027f}});
+        Frame blade = breakPitch(grip.shifted(0,.068f,.034f), -.29f * ease((shotFX - .048f) / .059f));
+        loft<8>(blade, {{0,.009f,.008f,black}, {.019f,.007f,.005f,web,-.004f},
+                        {.039f,.007f,.004f,tape,-.007f}, {.049f,.006f,.005f,web},
+                        {.052f,0,0,black,.005f}});
         if (rotary) {
             // Door mount stripped down to the drive, six tubes and two bearings.
             loft<14>(gun,
@@ -501,10 +553,6 @@ struct Suit {
             beltDrive(gun, g);
             return;
         }
-        loft<8>(grip, {{.033f, .006f, .009f, web, .047f},
-                       {.059f, .006f, .005f, tape, .058f},
-                       {.073f, .005f, .006f, web, .055f},
-                       {.085f, 0, 0, rubber, .044f}});
         if (kind != Riveter) {
             Frame tip = gun;
             switch (kind) {
@@ -704,7 +752,14 @@ struct Suit {
         const bool rotary = g.rotorHeat > .01f && !g.inCabin() && !grab && !launcherVisible;
         const int rightKind = g.weapon ? g.run.rightGun() : 0;
         const int left = (!rightKind || g.run.leftGun()) ? g.weapon : 0;
-        for (float s : {-1.f, 1.f}) {
+        // Build the armed side first so a free hand can reach the exact
+        // shell rims on either side. No cached pose to go stale after a rewind.
+        ShellLoad assist{};
+        const bool canLoad = !third && !sonic && !grab && !riding && !g.clinging && !rotary &&
+                             !launcherVisible && slash >= 1 && form < .01f &&
+                             ((left == Shotgun && !rightKind) || (!left && rightKind == Shotgun));
+        const float first = canLoad && rightKind ? 1.f : -1.f;
+        for (float s : {first, -first}) {
             const bool reachHand = g.leftReach() ? s < 0 : s > 0;
             const bool braceHand = g.rightOnly() ? s < 0 : s > 0;
             const bool launcherHand = launcherVisible && s < 0;
@@ -714,7 +769,7 @@ struct Suit {
                                !g.clinging && focus < .05f && !g.dead && !g.won &&
                                (!grab || (g.hands == (s < 0 ? 2 : 1) && !g.pulling));
             Frame gun{};
-            float gripStrength = 1.f;
+            float gripStrength = 1.f, squeeze = 0.f;
             if (armed) {
                 const float shotFX = s > 0 && left ? g.altShotFX : g.shotFX;
                 // Obtain the live camera axes after bob, bank and pitch. The bore
@@ -723,18 +778,21 @@ struct Suit {
                 vec3 x = inverse * unit(vec3(rows[0])), y = inverse * unit(vec3(rows[1])),
                      f = inverse * unit(vec3(rows[3]));
                 const float age = .16f - shotFX;
+                const bool twin = kind == Shotgun && !launcherHand && !rotary;
+                const float push = stroke(age, 0, .018f, .022f, .116f);
+                const float settle = stroke(age, .07f, .113f, .117f, .16f);
+                const float strength = r.sky.smooth() && !third ? .5f : 1.f;
                 const float kick = rotary ? sova::rotaryKick(g)
                              : launcherHand ? ease((g.rocketFX - .245f) / .175f)
-                             : kind == 1 ? ease(age / .019f) * (1 - ease((age - .019f) / .101f))
-                                             : ease(shotFX / .16f);
-                vec3 origin =
-                    eye + x * (.29f * s - .014f * run * sinf(phase) + .035f * g.lean) +
-                    y * (-.166f + breath - .17f * vault + .011f * run * cosf(phase * 2) + .015f * kick) +
-                    f * (.494f - (rotary ? .054f : kind == 1 ? .069f : .031f) * kick);
+                             : third ? (kind == Riveter ? push : ease(shotFX / .16f))
+                             : twin ? 0.f : strength * (push - .16f * settle);
+                squeeze = rotary ? g.rotorHeat : launcherHand ? kick : ease((shotFX - .048f) / .059f);
+                vec3 origin;
                 if (!third) {
-                    // Show both shotgun flats beneath the sightline.
-                    if (kind == Shotgun && !launcherHand && !rotary)
-                        origin -= y * .034f + f * .052f;
+                    const vec3 offset = gripOffset(r, twin, s);
+                    origin = eye + x * (offset.x - .014f * run * sinf(phase) + .035f * g.lean) +
+                             y * (offset.y + breath - .17f * vault + .011f * run * cosf(phase * 2) + .015f * kick) +
+                             f * (-offset.z - (rotary ? .054f : kind == Riveter ? .069f : .031f) * kick);
                     origin += y * (.052f * g.weight - .051f * g.rush - .032f * g.tuck) +
                               f * (.032f * g.lean - .05f * g.rush);
                     if (g.hitCue.remaining > 0 && r.rewindPhase < 0) {
@@ -744,8 +802,7 @@ struct Suit {
                     }
                     if (grab)
                         origin -= f * .104f + y * .04f;
-                }
-                if (third)
+                } else
                     origin = chaseWeapon(g, sonic, s) + y * (.024f * kick) - f * ((rotary ? .081f : .04f) * kick);
                 const float stow = s < 0 ? stroke(slash, 0, .13f, .58f, .94f)
                                          : stroke(slash, 0, .056f, .862f, 1);
@@ -762,13 +819,25 @@ struct Suit {
                     gun = launcher(gun, g, eye, third);
                 else if (kind == Shotgun && !rotary) {
                     const float cycle = 1.f - sat((s > 0 ? g.altCool : g.cool) / g.primaryDuration(kind));
-                    doubleBarrel(gun, g, eye, s, shotFX, cycle, third, gripStrength);
+                    doubleBarrel(gun, g, eye, s, shotFX, cycle, third, gripStrength,
+                                 canLoad ? &assist : nullptr, strength);
                 }
                 else {
                     const float cycle = rotary ? 1.f :
                         1.f - sat((s > 0 ? g.altCool : g.cool) / g.primaryDuration(kind));
-                    if (!rotary)
+                    if (!rotary) {
+                        if (!third) {
+                            // Fast rear impulse, then rise at the wrist. The action
+                            // cycles independently and can carry over into recovery.
+                            const float arc = strength * (stroke(age, .006f, .036f, .041f, .137f)
+                                                        - .11f * stroke(age, .099f, .139f, .143f, .16f));
+                            const float weight = kind == Flak ? .159f : kind == RailLance ? .136f :
+                                                 kind == Harpoon ? .098f : kind == ArcCaster ? .055f : .024f;
+                            gun = breakPitch(breakRoll(gun, -s * weight * arc * .42f), weight * arc);
+                            gun.p -= gun.z * (.209f * weight * kick);
+                        }
                         gun = handle(gun, kind, cycle, s, third);
+                    }
                     else
                         gun = breakRoll(gun, .065f * g.rotorHeat * sinf(g.spin));
                     tool(gun, g, kick, eye, kind, shotFX, rotary, cycle, s);
@@ -1056,6 +1125,14 @@ struct Suit {
                 direction = unit(glm::mix(direction, dir, focus), forward);
                 normal = unit(glm::mix(normal, deck[0] * s + .24f * deck[1], focus), up);
             }
+            // Keep the glove on the shells until release. A simultaneous
+            // pulse radiates from this hand, a real ledge grab pre-empts it.
+            const float loading = !armed ? assist.weight : 0.f;
+            if (loading > 0) {
+                wrist = glm::mix(wrist, assist.wrist, loading);
+                direction = unit(glm::mix(direction, assist.fingertips, loading));
+                normal = unit(glm::mix(normal, assist.dorsal, loading));
+            }
             bool hold = armed;
             float close = launcherHand ? launcherGrip(g) : gripStrength;
             bool handle = hold && close > .55f;
@@ -1100,7 +1177,8 @@ struct Suit {
                     // Show the inflated leading edges below the wrists without
                     // clipping the eye when the player looks straight down.
                     auto at = [&](float x, float y, float z) { return eye + view * vec3(x * s, y, z); };
-                    airfoil(at(.207f,-.29f,-.359f), hold ? at(.596f,-.22f,-.56f) : wrist, at(.129f,-.387f,-.177f),
+                    airfoil(at(.207f,-.29f,-.359f), hold ? at(.596f,-.22f,-.56f)
+                                           : glm::mix(wrist, at(.596f,-.22f,-.56f), loading), at(.129f,-.387f,-.177f),
                             at(.617f,-.658f,-.434f), view * up, spreadWing, g.time, s);
                 }
             }
@@ -1147,11 +1225,13 @@ struct Suit {
             if (g.clinging && (reachHand || g.tearing))
                 curl = .86f;
             curl = std::lerp(curl, .49f + .37f * ease((g.panelProgress - .47f) / .16f), focus);
+            curl = std::lerp(curl, assist.curl, loading);
+            spread = std::lerp(spread, .07f, loading);
             if (sonic)
                 side.curl = hold ? .13f + close * 1.33f : std::lerp(.17f, 1.38f, curl);
             else
-                glove(palm, hold ? .06f + .87f * close : curl, hold ? 1.f - close : max(spread, pulse), s,
-                      handle);
+                glove(palm, hold ? .06f + .87f * close : curl,
+                      hold ? 1.f - close : max(spread, pulse * (1 - loading)), s, handle, squeeze);
             if (form > .01f) {
                 pinions(elbow, wrist, s, .05f + .91f * glide, form, g.time, false);
                 falconHand(palm, form, hold || grab);
@@ -1162,6 +1242,17 @@ struct Suit {
     }
 };
 } // namespace
+glm::vec3 gripOffset(const Renderer &r, bool twin, float side) {
+    // The FOV slider changes the real projection, including the portrait lift.
+    // Bring elbows in on a narrow film gate. Keep the muzzle below the horizon
+    // and the diameters unchanged instead of squeezing the weapon mesh.
+    const mat4 rows = glm::transpose(r.vp);
+    const float narrow = ease((1.08f - 1.f / glm::length(vec3(rows[0]))) / .62f);
+    const float tight = ease((.72f - 1.f / glm::length(vec3(rows[1]))) / .27f);
+    return {side * (.29f - .113f * narrow),
+            (twin ? -.173f : -.155f) + .049f * tight - .045f * narrow,
+            (twin ? -.488f : -.509f) - .058f * narrow - .033f * tight};
+}
 float barrelLength(int kind) {
     return kind == Shotgun ? Suit::breechZ + Suit::tubes : kind == RailLance ? .487f : kind == Harpoon ? .584f :
            kind == Flak ? .346f : kind == ArcCaster ? .414f : .405f;

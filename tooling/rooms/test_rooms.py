@@ -68,8 +68,8 @@ class Pilot:
             seq = self.seq
         msg = f"S1 P {self.code} {self.token} {seq} {stage_round} {action} {scrap} {revived} {pose}"
         _, reply = request(self.port, msg)
-        assert reply[:2] == ["S1", str(seq)] and len(reply) == 17, reply
-        names = "round stage phase ms winner down ready s0 s1 r0 r1 cost0 cost1 scrap pose".split()
+        assert reply[:2] == ["S1", str(seq)] and len(reply) == 19, reply
+        names = "round stage phase ms winner down ready s0 s1 r0 r1 cost0 cost1 scrap pose age accepted".split()
         return {k: v if k in ("phase", "pose") else int(v) for k, v in zip(names, reply[2:])}
 
     def leave(self):
@@ -180,6 +180,25 @@ class Rooms(unittest.TestCase):
         s = b.send("F", stage_round=2)
         self.assertEqual((s["phase"], s["winner"], s["s0"] + s["s1"]), ("I", 1, 2))
         self.assertEqual(b.send("F", stage_round=2)["s1"], s["s1"])
+
+    def test_pose_commit_and_heartbeat(self):
+        a, b = self.pair()
+        self.age(a, "until", 0)
+        first = a.send(pose="ready")
+        self.assertEqual(first["accepted"], a.seq)
+        # Repeated and delayed polls do not replace committed cargo.
+        self.assertEqual(a.send(pose="changed", seq=a.seq)["accepted"], first["accepted"])
+        self.assertEqual(b.send()["pose"], "ready")
+        self.age(a, "seen", [int(time.time() * 1000) - 3200, int(time.time() * 1000)])
+        self.assertGreaterEqual(b.send()["age"], 3000)
+        self.assertEqual(b.send("F")["phase"], "I")
+        self.assertEqual(a.send(pose="late")["accepted"], first["accepted"])
+        self.assertEqual(b.send("A")["pose"], "ready")
+        self.assertEqual(a.send("A")["accepted"], 0)
+        self.age(a, "until", 0)
+        self.assertEqual(a.send(pose="late", stage_round=1)["accepted"], 0)
+        self.assertEqual(b.send(stage_round=2)["pose"], "-")
+        self.assertEqual(a.send(stage_round=2, pose="fresh")["accepted"], a.seq)
 
     def test_revival_and_late_death(self):
         a, b = self.pair()

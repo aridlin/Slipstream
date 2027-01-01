@@ -122,7 +122,7 @@ void runKey(SDL_Keycode k) {
         interact();
         break;
     case Settings::Contracts:
-        if (!hud.room.active() && !hud.stunt.active() &&
+        if (!hud.room.active() && !hud.stunt.active() && !hud.trial.active &&
             (hud.settings.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip)) &&
             rewind.fork(game)) {
             review.tape.cut();
@@ -131,7 +131,7 @@ void runKey(SDL_Keycode k) {
             input = {};
             hud.contracts = false;
             hud.pad.clear();
-        } else if (!game.convoy.active)
+        } else if (!game.convoy.active && !hud.trial.active)
             hud.contracts = !hud.contracts;
         break;
     case Settings::Swap:

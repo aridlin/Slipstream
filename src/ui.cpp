@@ -223,12 +223,13 @@ bool HUD::button(Action id, Hit b) {
 }
 #include "room_ui.inc"
 #include "planner_ui.inc"
+#include "trial_ui.inc"
 #include "reel_ui.inc"
 
 Canvas HUD::layout(int w, int h, Mode mode) const {
     float minimum = 1080;
     if (!console.open && !room.overlay() && !(room.active() && mode == Mode::Paused)) {
-        if (planner.open || reel.open)
+        if (planner.open || reel.open || trial.open || (trial.active && mode==Mode::Paused))
             minimum = 672;
         else if (settings.open)
             minimum = settings.view == Settings::Controls ? 820 : 620;
@@ -258,6 +259,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             drawReel(r.theme());
             flushDraw();
         }
+        return;
+    }
+    if (trial.open || (trial.active && mode==Mode::Paused)) {
+        trialMenu(g,r.theme());
+        flushDraw();
         return;
     }
     float cx = width / 2, edge = width * .046f;
@@ -379,7 +385,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     const bool online = room.active();
     // A previous delivery opts the player out, including on a restarted campaign.
     // The existing Contracts action exposes the complete instruments at any time.
-    const bool onboarding = g.run.stage == 1 && !g.run.book.bestStage && !g.convoy.active &&
+    const bool onboarding = !trial.active && g.run.stage == 1 && !g.run.book.bestStage && !g.convoy.active &&
                             !online && !g.linked && !console.practice && !g.rules.peaceful &&
                             !contracts && !stunt.active();
     const bool firstGap = onboarding && !g.last;
@@ -527,7 +533,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         tool(Quit, fromRookfall ? "RETURN" : "QUIT");
         const float sc = min(1.05f, (810 + 2 * extra) * .00073f);
         mark(edge + 6, top + 64 + 141 * sc, sc);
-        introButton(edge, base - (updateNotice.empty() ? 75 : 118), span, 61);
+        float actionY=base-(updateNotice.empty()?75:118);
+        introButton(edge,actionY,console.practice?span:half,61);
+        if (!console.practice)
+            tab(TrialOpen,edge+half+12,actionY,half,61,touch?"GHOST RACE":"[V] GHOST RACE",21);
         if (!updateNotice.empty()) {
             rect(edge, base - 42, span, 31, black);
             center(cx, base - 21, updateNotice, min(17.f, (span - 20) / (.61f * updateNotice.size())), white);
@@ -710,7 +719,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                        key(Settings::Fire) + "/" + key(Settings::Grab) + " HANDS    " + key(Settings::Dash) +
                                        " BURST    " + key(Settings::Dive) + " SLIDE / DIVE    " +
                                        key(Settings::Contracts) + " CONTRACTS    [ESC] PAUSE";
-        center(cx, 780, keys, min(17.f, (width - 40) / (.61f * keys.size())), white);
+        float space=0;
+        if(!console.practice) {
+            space=212;
+            bool ghost=button(TrialOpen,{20,749,192,50});
+            box(20,749,192,50,ghost?accent:white);
+            center(116,780,touch?"GHOST RACE":"[V] GHOST RACE",18,ghost?reversed:black);
+        }
+        center(cx+space*.5f,780,keys,min(17.f,(width-space-40)/(.61f*keys.size())),white);
     } else if (atm.open && !online) {
         atm.draw(*this, g, r);
     } else if (g.shop) {
@@ -1020,10 +1036,17 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         if (!firstGap || g.started) {
             rect(30, 26, firstGap ? 150 : 287, 51, black);
             rect(30, 26, 6, 51, accent);
-            text(50, 60, timeText(g.elapsed), 23, white);
+            text(50, 60, trial.active?raceTime(trial.ticks):timeText(g.elapsed), 23, white);
         }
         const auto &cv = g.convoy;
-        if (cv.active) {
+        if(trial.active) {
+            text(198,58,"F "+two(c.stage),19,legible);
+            rect(width-342,26,312,51,black);
+            text(width-327,58,"PEAK "+std::to_string(trial.peak),18,white);
+            text(width-173,58,trial.rivalTicks?(trial.station?raceDelta(trial.split):"GHOST"):"SOLO",19,legible);
+            rect(cx-127,26,254,51,black);
+            center(cx,58,!trial.ticks?"MOVE TO START":"DECK  "+two(g.last+1)+" / "+two(length+1),18,white);
+        } else if (cv.active) {
             text(179, 58, std::to_string(cv.metres) + " M", 19, legible);
             rect(width - 342, 26, 312, 51, black);
             text(width - 326, 58, cv.day ? "DAILY" : "ENDLESS", 18, white);

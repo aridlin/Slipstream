@@ -214,9 +214,17 @@ struct Frame {
     int seq, round, stage, ms, winner, down, ready, scores[2], revivals[2], spent[2], scrap;
     char phase;
     std::string pose;
+    // Optional S1 tail. Legacy replies offer no proof a sent pose was rejected.
+    int peerAgeMs = 0, accepted = -1;
     bool parse(std::istream &in, int expected) {
         if (!(in >> seq >> round >> stage >> phase >> ms >> winner >> down >> ready >> scores[0] >>
               scores[1] >> revivals[0] >> revivals[1] >> spent[0] >> spent[1] >> scrap >> pose)) return false;
+        peerAgeMs = 0;
+        accepted = -1;
+        if (in >> peerAgeMs) {
+            if (!(in >> accepted) || peerAgeMs < 0 || peerAgeMs > 25000 || accepted < -1 || accepted > seq)
+                return false;
+        }
         return seq == expected && round >= 1 && stage >= 1 && stage <= stages &&
             std::string("WBGIEX").find(phase) != std::string::npos &&
             down >= 0 && down <= 3 && ready >= 0 && ready <= 3 && winner >= -1 && winner <= 1 &&
@@ -230,7 +238,9 @@ struct Match {
     int seq = 0, round = 0, paid = 0, received = 0, reserved = 0;
     char phase = 'W', sent = 0;
     bool ready = false, revive = false, reported = false;
-    float after = 0, outage = 0;
+    float after = 0, outage = 0, peerAge = 0;
+    int posted = 0, firstPost = 0;
+    static constexpr float stale = 1.5f;
     Run entry;
     Wingman peer;
     void start(Game &g, RoomView &v, const Frame &f) {
@@ -247,6 +257,8 @@ struct Match {
         // A wipe replays the original inventory, never a post-wipe wallet.
         round = f.round;
         paid = received = reserved = 0;
+        posted = firstPost = 0;
+        peerAge = 0;
         ready = revive = reported = v.ready = v.pending = v.peerDown = v.peerReady = false;
         peer = {};
         v.peerDeck = 0;
@@ -261,6 +273,19 @@ struct Match {
     }
     bool stop(Game &g, RoomView &v, const Frame &f) {
         if (f.winner < 0) return false;
+        // A throw immediately removes cargo. A partner can finish before
+        // the next upload reaches the relay. Return only a provably missing
+        // throw. A lost reply or delayed peer acknowledgement isn't proof.
+        auto &a = g.team;
+        if (a.sent > a.ack && (posted < a.sent || (f.accepted >= 0 && f.accepted < firstPost))) {
+            if (a.kind == Game::Team::Scrap)
+                ++g.run.scrap;
+            else if (a.kind == Game::Team::Gun) {
+                g.run.unlock(a.item);
+                g.syncHands();
+            }
+            a.ack = a.sent;
+        }
         g.receiveGift();
         bool mine = f.winner == v.seat;
         // Don't award a gold time to someone still on the starting deck.

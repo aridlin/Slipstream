@@ -285,8 +285,12 @@ void powderFlash(Frame bore, vec3 eye, float sign, float age, bool third) {
     }
 }
 
+struct ShellLoad {
+    vec3 wrist{}, fingertips{}, dorsal{};
+    float weight = 0, curl = 0;
+};
 void doubleBarrel(Frame &gun, const Game &g, vec3 eye, float side, float shotFX, float cycle, bool third,
-                  float &close) {
+                  float &close, ShellLoad *assist = nullptr, float strength = 1.f) {
     auto ramp = [](float t, float lo, float hi) { return ease((t - lo) / (hi - lo)); };
     struct Action {
         Frame stock, breech;
@@ -298,8 +302,8 @@ void doubleBarrel(Frame &gun, const Game &g, vec3 eye, float side, float shotFX,
     auto pose = [&](float t) -> Action {
         auto rise = [&](float lo, float hi) { return ramp(t, lo, hi); };
         // The slide back reaches the wrist before the long barrels flip up.
-        const float kick = rise(0, .019f) - rise(.033f, .165f);
-        const float recoil = rise(.003f, .047f) - rise(.063f, .198f);
+        const float kick = strength * (rise(0, .012f) - rise(.018f, .112f));
+        const float recoil = strength * (rise(.003f, .027f) - rise(.043f, .166f));
         const float open = rise(.09f, .215f) - rise(.75f, .825f);
         const float cant = rise(.034f, .208f) - rise(.721f, .916f);
         const float release = rise(.19f, .308f) - rise(.31f, .423f);
@@ -308,15 +312,19 @@ void doubleBarrel(Frame &gun, const Game &g, vec3 eye, float side, float shotFX,
         const float settle = rise(.842f, .927f) - rise(.927f, 1.f);
         const float flightTime = sat((t - .33f) / .395f);
         const float toss = 4.f * flightTime * (1.f - flightTime);
-        const float throwHeight = third ? .159f : .133f;
+        // With a spare hand, draw the breech in across the chest and
+        // keep hold of the stock. Dual wield still uses the airborne catch.
+        const float throwHeight = assist ? .039f : third ? .159f : .133f;
         Frame gunBody = aim.shifted(side * (third ? .11f * cant + .069f * toss
-                                                  : -.015f * cant + .006f * toss + .013f * catchDown),
+                                                  : (assist ? -.08f : -.015f) * cant +
+                                                    .006f * toss + .013f * catchDown),
                                     -.006f * cant + .037f * recoil - .035f * release + throwHeight * toss -
                                         .022f * catchDown + .035f * snap - .009f * settle,
-                                    -.090f * kick - .021f * cant - .002f * toss - .022f * catchDown);
+                                    -.082f * kick - .021f * cant - .002f * toss - .022f * catchDown);
         gunBody = breakTurn(gunBody, side * (.058f * cant + .055f * toss + .042f * kick));
-        const float bank = third ? .034f : .45f;
-        gunBody = breakRoll(gunBody, -side * (std::lerp(bank, .685f, cant) - .285f * toss - .14f * snap));
+        const float bank = third ? .034f : .265f;
+        gunBody = breakRoll(gunBody, -side * (std::lerp(bank, assist ? .18f : .685f, cant)
+                                                  - (assist ? 0.f : .285f) * toss - .14f * snap));
         gunBody = breakPitch(gunBody, .402f * recoil + .159f * cant - .121f * release + .21f * toss -
                                           .159f * catchDown + .161f * snap - .041f * settle);
         Frame hinge = gunBody.shifted(0, -.044f, .166f);
@@ -332,7 +340,7 @@ void doubleBarrel(Frame &gun, const Game &g, vec3 eye, float side, float shotFX,
     for (float sign : {-1.f, 1.f}) {
         const float x = sign * chamber;
         // The shot has already left the bore when the hinge starts moving.
-        Frame blast = breakRoll(aim, -side * (third ? .034f : .45f)).shifted(sign * choke, 0, breechZ + tubes);
+        Frame blast = breakRoll(aim, -side * (third ? .034f : .265f)).shifted(sign * choke, 0, breechZ + tubes);
         if (shotFX > 0) {
             Frame puff = blast;
             float follow = .72f * (1 - rise(.029f, .109f));
@@ -355,6 +363,8 @@ void doubleBarrel(Frame &gun, const Game &g, vec3 eye, float side, float shotFX,
             // In chase view the discarded pair falls behind the runner.
             if (third)
                 hull.p -= aim.z * (42.f * flight * flight);
+            else if (assist)
+                hull.p += aim.x * side * (1.33f * flight);
             hull = breakPitch(breakTurn(hull, sign * 10.f * flight), (21.f + outward * 6.f) * flight);
             breakShell(hull, true);
         }
@@ -364,6 +374,28 @@ void doubleBarrel(Frame &gun, const Game &g, vec3 eye, float side, float shotFX,
     // both rounds, pushes on the heads, then falls back onto the grip.
     gun = stock;
     close = 1.f;
+    if (assist) {
+        const float present = rise(.294f, .464f);
+        const float drive = rise(.475f, .594f);
+        const float release = rise(.594f, .654f);
+        const float reach = rise(.199f, .308f) - rise(.62f, .772f);
+        // Keep both fingertips on the rim plane while seating the pair.
+        // On the return stroke release the fingers before the action closes.
+        Frame pair = breech.shifted(0, 0, -.119f * (1.f - drive));
+        pair.p += (aim.x * (-.285f * side) - aim.y * .71f + aim.z * .036f) * (1.f - present);
+        pair = breakTurn(breakPitch(pair, .48f * (1.f - present)), side * .25f * (1.f - present));
+        if (cycle >= .294f && cycle < .844f)
+            for (float sign : {-1.f, 1.f})
+                breakShell(pair.shifted(sign * chamber, 0, 0), false);
+        assist->weight = reach;
+        assist->curl = .29f - .17f * release;
+        assist->fingertips = unit(aim.y * .77f + aim.x * side * .625f +
+                                  aim.z * (.08f + .14f * drive));
+        assist->dorsal = -aim.z;
+        assist->wrist = pair.p - .183f * assist->fingertips - .048f * aim.z
+                       - (aim.y * .137f + aim.x * side * .112f) * release;
+        return;
+    }
     if (cycle < .297f)
         return;
     const float align = rise(.362f, .465f);

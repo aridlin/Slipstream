@@ -24,16 +24,16 @@ work/obj/threats.o: src/heavymodels.inc src/coredeck.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/boss work/obj/main.o: src/siegetest.inc
 work/obj/main.o: src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
-work/obj/main.o: src/reel.inc src/reel_export.inc src/reeltest.inc src/plannertest.inc src/planner.inc src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
+work/obj/main.o: src/trial.inc src/reel.inc src/reel_export.inc src/reeltest.inc src/plannertest.inc src/planner.inc src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
 work/obj/threats.o: src/airbattle_render.inc src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
 work/obj/flight.o: src/blackout.inc
 work/obj/render.o: src/blackout_render.inc
-work/obj/sound.o: src/blackout_audio.inc src/incoming_audio.inc src/echo_audio.inc
+work/obj/sound.o: src/replay.hpp src/blackout_audio.inc src/incoming_audio.inc src/echo_audio.inc
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
-work/obj/ui.o: src/reel_ui.inc src/planner_ui.inc src/room_ui.inc assets/mono.ttf assets/display.ttf
+work/obj/ui.o: src/trial_ui.inc src/reel_ui.inc src/planner_ui.inc src/room_ui.inc assets/mono.ttf assets/display.ttf
 work/refuel work/stunt work/journey work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out %.inc,$^) -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
@@ -58,6 +58,8 @@ work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work
 MIX_DEPS = work/obj/sound.o work/obj/music.o work/obj/packed.o work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
+work/replay_sound: tests/replay_sound.cpp src/sound.cpp src/replay.hpp src/reel.hpp $(MIX_DEPS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out work/obj/sound.o,$(MIX_DEPS)) $(LDLIBS) -o $@
 work/sfx: tests/audio.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
 work/score: tests/score.cpp work/obj/music.o work/obj/packed.o
@@ -99,6 +101,10 @@ outputs/Slipstream-playtest: $(PLAYTEST_OBJECTS)
 work/replay_export: tests/replay_export.cpp src/replay_export.hpp
 	@mkdir -p work
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< -o $@
+work/trial_routes: tests/trial_routes.cpp tests/campaign.cpp src/flight.hpp src/replay.hpp src/trial.hpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/trial_routes.cpp $(filter %.o,$^) -o $@
+work/trial: tests/trial.cpp tests/campaign.cpp $(PLAYTEST_OBJECTS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST tests/trial.cpp $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
 work/replay_movie: tests/replay_movie.cpp tests/campaign.cpp $(PLAYTEST_OBJECTS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST tests/replay_movie.cpp $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
 
@@ -111,11 +117,12 @@ test-cargo: outputs/Slipstream work/campaign
 	outputs/Slipstream --verify cargo --difficulty 1 --portrait
 
 .PHONY: test
-test: outputs/Slipstream work/replay work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
+test: outputs/Slipstream work/replay work/replay_sound work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
 	work/crossing
 	work/airbattle
 	work/airbattle_audio
 	work/replay
+	work/replay_sound
 	work/tempest
 	work/thermal
 	work/ace
@@ -183,3 +190,9 @@ install: outputs/Slipstream
 	install -Dm644 -t "$(DESTDIR)$(PREFIX)/share/doc/Slipstream/assets/band" assets/band/*.txt
 	install -Dm644 assets/Slipstream.png "$(DESTDIR)$(PREFIX)/share/icons/hicolor/256x256/apps/Slipstream.png"
 	install -Dm644 assets/Slipstream.desktop "$(DESTDIR)$(PREFIX)/share/applications/Slipstream.desktop"
+
+work/room_client: tests/room_client.cpp tests/campaign.cpp src/main.cpp src/online.inc src/online.hpp $(filter-out work/obj/main.o,$(OBJECTS))
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter %.o,$^) $(LDLIBS) -o $@
+test-room-network: work/room_client
+	python3 -B tooling/rooms/check_network.py
+.PHONY: test-room-network

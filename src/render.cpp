@@ -712,8 +712,9 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             // Keep the tracer with the weapon as it draws back on a catch.
             const float tuck = g.mantle >= 0 ? 1.f : 0.f;
             const bool twin = kind == Shotgun && !g.spinning;
-            return eye + mat3(camera) * vec3(side * .285f, (twin ? -.195f : -.161f) - .04f * tuck + .045f * kick,
-                                              (twin ? -.442f : -.494f) - length + .104f * tuck + .054f * kick);
+            const vec3 offset = gripOffset(*this, twin, side);
+            return eye + mat3(camera) * (offset + vec3(0, -.04f * tuck + .045f * kick,
+                                                        -length + .104f * tuck + .054f * kick));
         };
         auto trace = [&](int kind, float side, float shot, vec3 hit) {
             if (!kind || shot <= .075f || (kind == Harpoon && g.harpoonFX) ||
@@ -904,7 +905,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             following = true;
             avatar = Avatar::Sova;
             form = 0;
-            glUniform1i(glGetUniformLocation(prog,"ghostPass"),g.convoy.active);
+            glUniform1i(glGetUniformLocation(prog,"ghostPass"),g.convoy.active || trialGhost);
             drawSuit(*this, *partner);
             glUniform1i(glGetUniformLocation(prog,"ghostPass"),0);
             form = transform;

@@ -136,6 +136,7 @@ void receiveRoom(const flightroom::Frame &f) {
         world.opening = world.ending = -1;
         v.state = R::Countdown;
     }
+    m.peerAge = .001f * f.peerAgeMs;
     const int me = v.seat;
     v.score[0] = f.scores[0]; v.score[1] = f.scores[1];
     v.peerDown = (f.down & (1 << (1 - me))) != 0;
@@ -193,6 +194,7 @@ void pollRoom(float delta) {
     using R = RoomView;
     if (v.state == R::Lobby || v.state == R::Join || v.state == R::Error || v.state == R::End) return;
     m.after -= delta;
+    m.peerAge += delta;
     v.countdown = max(0.f, v.countdown - delta);
     if (v.reconnecting) m.outage += delta;
     int status;
@@ -239,7 +241,10 @@ void pollRoom(float delta) {
         }
     }
     if (m.peer.seen && m.phase == 'G') m.peer.blend(game, delta);
-    game.peerLive = m.peer.seen && m.phase == 'G' && !v.peerDown && !v.reconnecting;
+    // A disconnected pilot must not keep supplying draft, steering or
+    // reach targets while the relay waits for their heartbeat to resume.
+    game.peerLive = m.peer.seen && m.phase == 'G' && !v.peerDown && !v.reconnecting &&
+                    m.peerAge < flightroom::Match::stale;
     if (game.peerLive) {
         const auto &other = m.peer.model;
         game.peerPos = other.p;
@@ -257,6 +262,10 @@ void pollRoom(float delta) {
         wire << "S1 P " << v.code << ' ' << m.token << ' ' << ++m.seq << ' ' << max(1, m.round)
              << ' ' << m.sent << ' ' << (m.round ? game.run.scrap + m.reserved : 0)
              << ' ' << m.received << ' ' << (m.phase == 'G' ? flightroom::pose(game) : "-");
+        if (m.phase == 'G' && game.team.sent > m.posted) {
+            m.posted = game.team.sent;
+            m.firstPost = m.seq;
+        }
         m.packet = wire.str();
     }
     http.post(m.packet);

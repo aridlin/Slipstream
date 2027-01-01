@@ -37,6 +37,7 @@ void startClip() {
     c.audio.volumes(muted?0.f:hud.settings.master,0,hud.settings.effects);
     c.pixels.resize(4*c.width*c.height);
     c.count=int(std::ceil((v.last+1)*60./(ReplayTape::hz*v.speeds[v.rate])));
+    if(c.count>14400) {v.message="OVER 4 MIN   /   INCREASE SPEED";return;}
     c.samples.resize(size_t(c.count)*800*2);
     if (!c.writer.open(dir,c.width,c.height,c.count)) {
         v.message=c.writer.message;

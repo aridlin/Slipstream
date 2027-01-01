@@ -56,6 +56,7 @@ struct District {
 #define SLIP_FLIGHT_DEPTH "float flightDepth(){return inversesqrt(640.0*gl_FragCoord.w);}\n"
 
 struct Renderer {
+    bool trialGhost=false;
     const Game *partner = nullptr;
     float opening = -1, room = -1, ending = -1;
     float rewindPhase = -1, rewindSeconds = 0;

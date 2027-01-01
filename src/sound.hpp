@@ -5,6 +5,7 @@ const char *slipstreamAudioCredits();
 
 // SDL owns the playback thread. No audio device is touched before open().
 struct Game;
+class ReplayTape;
 namespace dialogue {struct Caption;}
 class Sound {
   public:
@@ -17,6 +18,9 @@ class Sound {
     // then render interleaved stereo floats at 48 kHz, one block per game tick.
     bool openBounce();
     void bounce(const Game &step, float *stereo, int frames);
+    // Use the current device for the viewer. Position is a fractional tape tick.
+    void preview(const ReplayTape &, float position, float speed, bool playing, float master, float effects);
+    void endPreview();
     void volumes(float master, float music, float effects, float reverse = 0);
     void mute(bool muted);
     void update(float dt, float speed, bool airborne, float heliProximity01, bool active);

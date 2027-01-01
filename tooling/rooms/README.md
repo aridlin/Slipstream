@@ -20,7 +20,7 @@ S1 J code
   S1 code token seat mode seed
 
 S1 P code token seq round action scrap revived pose
-  S1 seq round stage phase ms winner down ready s0 s1 revive0 revive1 cost0 cost1 peerScrap peerPose
+  S1 seq round stage phase ms winner down ready s0 s1 revive0 revive1 cost0 cost1 peerScrap peerPose [peerAgeMs acceptedPoseSeq]
 
 S1 L code token
   S1 OK
@@ -31,6 +31,7 @@ S1 L code token
 - Action `P` reports state, `D` reports death, `V` revives a downed partner in Co-op with five or more scrap, `F` reports a finish and `A` readies a pilot for departure. A pose is one 1–380 character word from `A-Za-z0-9_,.:-`, or `-` while unavailable.
 - The server orders events, freezes the first finish and credits one point in Race. Both pilots have to ready up for the next countdown. A wipe advances the round and repeats the same stage. The down and ready masks use bits 1 and 2 for seats 0 and 1. The winner is a seat number or −1 on a wipe or unfinished flight.
 - Revival counters are per recipient. Send the count your client has applied to prevent a delayed death or stale pose from undoing a revive. Costs are cumulative per payer. Deduct each increase exactly once. Counters and costs reset each round.
+- The optional last two numbers let clients detect an absent peer and settle a throw at the finish. Peer age is milliseconds since their most recent poll. At 1,500 ms, the client suppresses interaction until a fresh heartbeat. The final number is the sender's last poll sequence **accepted into the current flight**, reset each round. The relay can acknowledge a repeated poll after a finish without accepting the throw. A missing sequence or −1 gives no proof of rejection and never triggers a refund for a transmitted throw. Earlier clients ignore the suffix.
 - Clients simulate movement, collisions, scrap acquisition and completion. The relay arbitrates the reports and does not independently replay a pilot's flight.
 
 ### Co-op poses

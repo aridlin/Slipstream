@@ -1,5 +1,6 @@
 #include "packed.hpp"
 #include "sound.hpp"
+#include "replay.hpp"
 #include "dialogue_mix.hpp"
 #include "music.hpp"
 #include "flight.hpp"
@@ -261,7 +262,48 @@ struct DamageCue {
 } // namespace aircraft_audio
 using namespace aircraft_audio;
 
+// One producer on the game thread, one consumer in the SDL callback. Only
+// the game thread touches the tape, advances physics, or builds a mixer.
+struct ReplayAudio {
+    static constexpr int capacity = 8192, ahead = rate / 10;
+    static constexpr int maxBlock = (8 * rate + ReplayTape::hz - 1) / ReplayTape::hz;
+    static_assert(ahead + maxBlock < capacity);
+    ReplayTape::Cursor cursor;
+    std::unique_ptr<Sound> source;
+    int next = 0, made = 0;
+    float speed = 0, gain = 0, position = 0;
+    std::array<float, 2 * maxBlock> block{};
+    std::array<float, 2 * capacity> ring{};
+
+    // Both cursors are in output frames, not physics ticks. Publish a
+    // completed span under the device lock. Never wait here for a render.
+    int read = 0, end = 0;
+    float last[2]{}, tail[2]{};
+    static constexpr int ramp = rate / 400;
+    int fade = 0;
+    void flush(int at) {
+        read = end = at;
+        fade = ramp;
+        tail[0] = last[0];
+        tail[1] = last[1];
+    }
+    void output(float *out, int frames) {
+        for (int i = 0; i < frames; ++i) {
+            const bool available = read < end;
+            const float edge = float(fade) / ramp;
+            for (int c = 0; c < 2; ++c) {
+                const float v = available ? ring[2 * (read % capacity) + c] : 0.f;
+                *out++ = last[c] = v + edge * (tail[c] - v);
+            }
+            if (fade) --fade;
+            if (available && ++read == end)
+                flush(end); // Short release on underrun or end of tape.
+        }
+    }
+};
+
 struct Sound::Mixer {
+    std::unique_ptr<ReplayAudio> preview;
     Movement movement;
     Music music;
     dialogue::Reader reader;
@@ -440,6 +482,13 @@ struct Sound::Mixer {
         }
     }
     void render(float *out, int frames) {
+        if (preview) {
+            if (enabled)
+                preview->output(out, frames);
+            else
+                std::fill_n(out, size_t(frames) * 2, 0.f);
+            return;
+        }
         auto *start = out;
         const float goal = enabled && inGame ? .83f : 0.f;
         if (!goal && master < .00001f) {
@@ -610,6 +659,75 @@ void Sound::bounce(const Game &g, float *stereo, int frames) {
     mixer->effectTarget = mixer->bounceGain * (1 - .22f * mixer->rewindTarget);
     update(fresh ? timestep : 0.f, g.speed, g.floor < 0, rotor, true);
     mixer->render(stereo, frames);
+}
+
+void Sound::preview(const ReplayTape &tape, float position, float speed, bool playing,
+                    float master, float effects) {
+    if (!mixer || mixer->bouncing)
+        return;
+    if (!mixer->preview) {
+        auto stream = std::make_unique<ReplayAudio>();
+        mixer->edit([&] { mixer->preview = std::move(stream); });
+    }
+    auto &p = *mixer->preview;
+    const float gain = master * effects;
+    if (!playing || muted || gain <= 0 || tape.empty()) {
+        if (p.speed) {
+            mixer->edit([&] { p.flush(0); });
+            p.speed = 0;
+        }
+        return;
+    }
+    speed = clamp(speed, .125f, 1.f);
+    position = clamp(position, 0.f, float(tape.size() - 1));
+    const auto sample = [speed](double tick) {
+        return int(std::lround(tick * rate / (ReplayTape::hz * speed)));
+    };
+    const int at = sample(position);
+    int read = 0;
+    bool reset = speed != p.speed || gain != p.gain || position < p.position;
+    mixer->edit([&] {
+        // Follow the picture after a dropped frame, without chasing the
+        // small clock differences between video frames and SDL callbacks.
+        reset |= std::abs(at - p.read) > rate / 30;
+        if (reset) p.flush(at);
+        read = p.read;
+    });
+    if (reset) {
+        // Prime moving engines and short tails without playing the skipped
+        // events. A fresh mixer also drops the old shot on a seek or rewind.
+        p.next = max(0, int(position) - int(.25f * speed * ReplayTape::hz));
+        p.made = sample(p.next);
+        p.source.reset();
+        p.speed = speed;
+        p.gain = gain;
+    }
+    p.position = position;
+    if (p.made >= read + ReplayAudio::ahead || p.next >= int(tape.size()))
+        return;
+    // The unpublished span never wraps onto the part being read. Even a
+    // slow tick fits between the target lead and the end of the ring.
+    while (p.made < read + ReplayAudio::ahead && p.next < int(tape.size())) {
+        if (!p.source || tape.cutBefore(p.next)) {
+            p.source = std::make_unique<Sound>();
+            if (!p.source->openBounce()) { p.speed = 0; return; }
+            p.source->volumes(master, 0, effects);
+        }
+        if (!tape.seek(p.next, p.cursor)) break;
+        const int to = sample(++p.next);
+        p.source->bounce(p.cursor.game(), p.block.data(), to - p.made);
+        for (int i = max(read, p.made); i < to; ++i)
+            std::copy_n(&p.block[2 * (i - p.made)], 2, &p.ring[2 * (i % ReplayAudio::capacity)]);
+        p.made = to;
+    }
+    mixer->edit([&] { p.end = p.made; });
+}
+
+void Sound::endPreview() {
+    if (!mixer || !mixer->preview)
+        return;
+    std::unique_ptr<ReplayAudio> finished;
+    mixer->edit([&] { finished = std::move(mixer->preview); });
 }
 
 Sound::~Sound() {

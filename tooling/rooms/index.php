@@ -102,6 +102,7 @@ function startRound(array &$r, int $now): void {
     $r['down'] = $r['ready'] = 0;
     $r['revived'] = $r['spent'] = $r['scrap'] = [0, 0];
     $r['pose'] = ['-', '-'];
+    $r['accepted'] = [0, 0];
 }
 
 function lobby(int $code, string $token, int $seat, array $r): string {
@@ -156,6 +157,9 @@ function play(array &$r, int $seat, array $p, int $now): void {
         (int)$p[8] !== $r['revived'][$seat]) return;
     $r['scrap'][$seat] = (int)$p[7];
     $r['pose'][$seat] = $p[9];
+    // Distinguish the last accepted pose from the last poll. A poll
+    // reaching us after a finish cannot commit a new throw.
+    $r['accepted'][$seat] = (int)$p[4];
     if ($action === 'D') {
         $r['down'] |= $bit;
         if ($r['down'] === 3) $r['phase'] = 'I';
@@ -250,7 +254,8 @@ function relay(string $root, string $body): string {
         $ms = $r['phase'] === 'B' ? $r['until'] - $now : 0;
         return implode(' ', ['S1', $p[4], $r['round'], $r['stage'], $r['phase'], $ms, $r['winner'],
                              $r['down'], $r['ready'], ...$r['score'], ...$r['revived'], ...$r['spent'],
-                             $r['scrap'][$peer], $r['pose'][$peer]]);
+                             $r['scrap'][$peer], $r['pose'][$peer],
+                             min(TIMEOUT, max(0, $now - $r['seen'][$peer])), $r['accepted'][$seat] ?? -1]);
     });
 }
 

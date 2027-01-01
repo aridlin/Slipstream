@@ -315,6 +315,7 @@ struct App {
 #include "online.inc"
 #include "distance.inc"
 #include "planner.inc"
+#include "trial.inc"
 #include "reel_export.inc"
 #include "reel.inc"
 #include "reeltest.inc"
@@ -339,7 +340,7 @@ struct App {
 #include "stunttest.inc"
 #include "refuelflight.inc"
     void interact() {
-        if (game.mantle == game.boxCraft && game.atBox && !game.pulling &&
+        if (!hud.trial.active && game.mantle == game.boxCraft && game.atBox && !game.pulling &&
             !(game.run.completed & Run::Power)) {
             hud.wires.begin(game.seed);
             input = {};
@@ -446,6 +447,7 @@ struct App {
         return route;
     }
     void restartRun() {
+        if(hud.trial.active) {trialStart();return;}
         if (game.convoy.active) {
             startDistance(game.convoy.day != 0, game.convoy.custom ? &game.convoy.plan : nullptr);
             return;
@@ -503,6 +505,10 @@ struct App {
     }
     void act(int id) {
         if (hud.reel.open || id == ReelOpen) { reviewAction(id); return; }
+        if (hud.trial.open || hud.trial.active || id == TrialOpen) {
+            trialAction(id);
+            return;
+        }
         if (hud.planner.open || id == EditEndless) {
             if (mode == Mode::Menu && !hud.room.active() && !hud.settings.open && !hud.console.open)
                 planAction(id);
@@ -895,6 +901,7 @@ struct App {
             }
             return;
         }
+        if (trialKey(k)) return;
         if (planKey(k))
             return;
         if (roomKey(k))
@@ -998,6 +1005,11 @@ struct App {
     void events() {
         SDL_Event e;
         while (running && SDL_PollEvent(&e)) {
+            if(e.type==SDL_DROPFILE || e.type==SDL_DROPTEXT) {
+                if(e.type==SDL_DROPFILE && e.drop.file) trialDrop(e.drop.file);
+                SDL_free(e.drop.file);
+                continue;
+            }
             if (hud.reel.open) {reviewEvent(e);continue;}
             if (touchEvent(e))
                 continue;
@@ -1103,14 +1115,15 @@ struct App {
                 setMode(Mode::Lost);
             return;
         }
-        if (!hud.room.active() && (!game.convoy.active || game.rules.peaceful || game.convoy.custom))
+        if(hud.trial.active && !trialCapture()) return;
+        if (!hud.trial.active && !hud.room.active() && (!game.convoy.active || game.rules.peaceful || game.convoy.custom))
             rewind.record(game);
         rewind.play(game);
         if (hud.room.active()) game.step(input);
         else review.record(game,input,hud.reel);
         if (game.convoy.active)
             distanceRun.tick(game, testing || hud.console.practice);
-        else if (!hud.room.active())
+        else if (!hud.room.active() && !hud.trial.active)
             telemetry.step(game);
         notes |= game.flags;
         sound.battle(game);
@@ -1127,6 +1140,7 @@ struct App {
             sound.dash();
         if (game.flags & Catch)
             sound.grab();
+        if(hud.trial.active) {trialProgress();return;}
         if (hud.room.active()) {
             if (game.dead || game.won) {
                 online.after = 0;
@@ -1169,10 +1183,15 @@ struct App {
         if (hud.reel.open) {
             if (hud.reel.exporting) return;
             if (!testing) review.move(hud.reel,delta);
-            review.play(hud.reel,delta);
+            if (hud.reel.playing) {
+                review.play(hud.reel,delta);
+                // Let the final block drain even when play reaches the last tick.
+                reviewAudio(!hud.reel.playing);
+            }
             return;
         }
         tm += delta;
+        if (hud.trial.checking) { trialValidate(); return; }
         distanceRun.poll(game);
         if (hud.room.active()) {
             pollRoom(delta);
@@ -1307,9 +1326,11 @@ struct App {
             y = hh * hud.pad.cursor.y;
         }
         hud.history.begin(hud.settings.graph);
-        bool peerVisible = online.phase == 'G' && online.peer.seen && !hud.room.peerDown;
+        bool peerVisible = game.peerLive;
         bool watch = peerVisible && hud.room.state == RoomView::Down;
         world.partner = peerVisible && !watch ? &online.peer.model : nullptr;
+        world.trialGhost=hud.trial.active && hud.trial.ticks>0 && hud.trial.ticks<=hud.trial.rivalTicks;
+        if(world.trialGhost) world.partner=&race.rival;
         if (game.convoy.active)
             world.partner = hud.cleanFlight ? nullptr : distanceRun.play(game);
         bool chase = world.chase;
@@ -1318,7 +1339,7 @@ struct App {
         world.chase = chase;
         hud.echoReturn = rewind.active && !rewind.take.empty();
         hud.echoBranch = hud.echoReturn && rewind.intentional;
-        hud.echoPrimed = !hud.stunt.active() && !hud.room.active() && rewind.canFork(game);
+        hud.echoPrimed = !hud.trial.active && !hud.stunt.active() && !hud.room.active() && rewind.canFork(game);
         hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted,
                  hud.stunt.active() ? 0.f : scores[key()]);
         sound.speak(hud.speech);
@@ -1977,7 +1998,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         uint32_t seed = a.seeds();
         int diff = 1;
         bool story = false, reveal = false, menu = false, portrait = false;
-        std::string record;
+        std::string record,challengeFile;
         for (int i = 1; i < argc; i++) {
             std::string arg = argv[i];
             if (arg == "--from-rookfall")
@@ -1996,10 +2017,14 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                 seed = std::stoul(argv[++i], nullptr, 16);
             else if (arg == "--difficulty" && i + 1 < argc)
                 diff = std::stoi(argv[++i]);
+            else if (arg == "--ghost" && i + 1 < argc)
+                challengeFile = argv[++i];
+            else if (arg.ends_with(".slip"))
+                challengeFile = arg;
             else if (arg == "--verify" && i + 1 < argc)
                 record = argv[++i];
             else {
-                std::cout << "Slipstream [--portrait] [--seed hex] [--difficulty 0|1|2] [--verify input-file]\n";
+                std::cout << "Slipstream [--portrait] [--seed hex] [--difficulty 0|1|2] [--ghost race.slip] [--verify input-file]\n";
                 return 0;
             }
         }
@@ -2013,6 +2038,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         a.init(seed, diff, !record.empty(), story, host);
         if (portrait)
             a.togglePortrait();
+        if (!story && !host && record.empty() && !challengeFile.empty()) a.trialDrop(challengeFile);
         // The unlocked Rookfall title shortcut uses the same profile as the ending.
         if ((story && (!menu || reveal)) || record == "story") {
             a.act(a.hud.hasSave ? ContinueRun : Play);
@@ -2128,7 +2154,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                     continue;
                 }
 #ifdef SLIPSTREAM_DESKTOP_UPDATER
-                if (!notices.empty() && a.mode == Mode::Menu && current >= pollUpdates) {
+                if (!notices.empty() && !a.hud.trial.open && a.mode == Mode::Menu && current >= pollUpdates) {
                     slipUpdate::refresh(notices, a.hud.updateNotice);
                     pollUpdates = current + std::chrono::seconds(3);
                 }

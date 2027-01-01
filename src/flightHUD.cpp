@@ -353,7 +353,7 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
         float distance = glm::distance(g.p, r.partner->p);
         if (distance > 2 && q.y > 156 && q.y < 730 && q.x >= 40 && q.x <= width - 40) {
             ribbon(q.x, q.y - 20,
-                   (g.convoy.active ? "GHOST "
+                   ((g.convoy.active || trial.active) ? "GHOST "
                     : room.coop     ? "ALLY "
                                     : "RIVAL ") +
                        std::to_string(int(distance + .5f)) + " M",
@@ -404,11 +404,13 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
             vec2 p{lifeX + 8 + j * step, topRow + 14};
             quad(p, p + vec2(step - 1, -7), p + vec2(step - 1, 7), p, j < c.lives ? mark : t.shadow);
         }
-        if (c.peaceful || g.convoy.infinite())
+        if (trial.active)
+            text(lifeX+10,topRow+19,"ONE TAKE",14,mark);
+        else if (c.peaceful || g.convoy.infinite())
             text(lifeX + 10, topRow + 19, "REWIND  INF", 14, mark);
         else
             text(lifeX + 41, topRow + 19, c.rewindLimit ? "REWIND " + std::to_string(c.lives) + "/" + std::to_string(c.rewindLimit) : "REWIND OFF", 14, paper);
-        std::string destination = g.convoy.active   ? "NO STOP"
+        std::string destination = trial.active ? "3 MIN LIMIT" : g.convoy.active   ? "NO STOP"
                                   : c.sector() == 6 ? "EXIT 30"
                                                     : "BEACON " + std::string(c.sector() == 1 ? "0" : "") +
                                                           std::to_string(c.sector() * interval);
@@ -476,7 +478,13 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
     const auto number = "#" + std::to_string(deck + 1);
     const float y = ((g.weapon || c.stage>=3) && g.floor >= 0 && g.fleet[g.floor].weak()) ? 120.f : 84.f;
     const float w = contracts && !g.convoy.active ? 446.f : 287.f;
-    if (g.convoy.active) {
+    if (trial.active) {
+        if (trial.rivalTicks) {
+            rect(30,y,287,68,ink,.95f);
+            text(43,y+25,"GHOST    "+timeText(trial.rivalTicks/144.f),17,paper);
+            text(43,y+51,"STYLE    "+std::to_string(trial.rivalPeak),17,mark);
+        }
+    } else if (g.convoy.active) {
         const auto &cv = g.convoy;
         rect(30, y, 287, 68, ink, .95f);
         text(43, y + 25, c.peaceful ? "SCRAP   " + std::to_string(c.scrap)

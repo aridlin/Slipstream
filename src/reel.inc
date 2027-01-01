@@ -1,9 +1,16 @@
 ReplaySession review;
 
+void reviewAudio(bool finishing = false) {
+    const auto &v = hud.reel;
+    sound.preview(review.tape, review.position, v.speeds[v.rate],
+                  (v.playing || finishing) && !v.exporting && !review.scrubbing, hud.settings.master, hud.settings.effects);
+}
+
 bool reviewAllowed() const {
     return hud.reel.available && !hud.room.active() && !hud.stunt.active() && !hud.settings.open &&
            !hud.atm.open && !hud.console.open && !hud.wires.open && hud.command.empty() &&
-           ((mode==Mode::Paused && resume==Mode::Running) || mode==Mode::Lost);
+           ((mode==Mode::Paused && resume==Mode::Running) || mode==Mode::Lost ||
+            (hud.trial.open && race.watch && !hud.trial.checking));
 }
 void reviewAction(int id) {
     auto &v=hud.reel;
@@ -17,7 +24,7 @@ void reviewAction(int id) {
         const char *dir=std::getenv("SLIPSTREAM_CLIP_DIR");
         v.canSave=dir && *dir;
 #endif
-        sound.mute(true);
+        reviewAudio();
         return;
     }
     hud.hot=None;
@@ -26,13 +33,19 @@ void reviewAction(int id) {
         if (id==ReelExport || id==ReelClose) stopClip("SAVE CANCELLED");
         return;
     }
-    if (id==ReelExport) {startClip();return;}
+    if (id==ReelExport && v.canSave) {
+        v.playing=false;
+        reviewAudio();
+        startClip();
+        return;
+    }
 #endif
     v.message.clear();
     if (id==ReelClose) {
         v.open=false;
         hud.pad.clear();
-        sound.mute(muted);
+        sound.endPreview();
+        return;
     } else if (id==ReelPlay) {
         if (v.tick==v.last) review.seek(v,0);
         if (v.camera==2 && v.playing) review.lens=review.sample(v);
@@ -56,6 +69,7 @@ void reviewAction(int id) {
         v.playing=false;
         review.seek(v,to);
     }
+    reviewAudio();
 }
 void reviewKey(SDL_Keycode k) {
     auto &v=hud.reel;
@@ -76,6 +90,7 @@ void reviewKey(SDL_Keycode k) {
         v.playing=false;
         review.seek(v,k==SDLK_HOME ? 0 : k==SDLK_END ? v.last :
             v.tick + (k==SDLK_LEFT?-144:k==SDLK_RIGHT?144:k==SDLK_COMMA?-1:1));
+        reviewAudio();
         break;
     default:break;
     }
@@ -86,6 +101,7 @@ void reviewEvent(const SDL_Event &e) {
     if (e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
         v.playing=false;
         review.dragging=review.scrubbing=false;
+        reviewAudio();
     }
     if (e.type==SDL_KEYDOWN && (!e.key.repeat || e.key.keysym.sym==SDLK_LEFT ||
         e.key.keysym.sym==SDLK_RIGHT || e.key.keysym.sym==SDLK_COMMA || e.key.keysym.sym==SDLK_PERIOD))
@@ -119,6 +135,7 @@ void reviewEvent(const SDL_Event &e) {
         v.playing=false;
         float span=min(hud.width-30,964.f)-42;
         review.seek(v,int(std::lround(sat(.5f+(x-.5f)*hud.width/span)*v.last)));
+        reviewAudio();
     } else if (review.dragging && move) {
         if (v.camera<2) review.view(v,2);
         auto &l=review.lens;

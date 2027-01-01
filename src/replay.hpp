@@ -25,6 +25,14 @@ class ReplayTape {
     std::size_t size() const { return std::size_t(next - first); }
     float seconds() const { return float(size()) / hz; }
     bool empty() const { return next == first; }
+    // A verified, finite shared race can be longer than the rolling buffer.
+    // It uses the same seekable timeline and releases surplus memory on exit.
+    void window(std::size_t count = capacity) {
+        clear();
+        auto ticks=std::clamp(count,capacity,capacity*6);
+        if (ticks!=retained) std::vector<Sample>().swap(samples);
+        retained=ticks;
+    }
     void clear() {
         // Keep the serial monotonic so a cursor cannot resume a previous run.
         first = next;
@@ -44,7 +52,7 @@ class ReplayTape {
         if (g.dead || g.won)
             return; // Freeze the final playable tick while the result is visible.
         if (samples.empty())
-            samples.resize(capacity + stride);
+            samples.resize(retained + stride);
         const bool branch = !empty() && (pending || live != &g || edge != Edge(g));
         const auto &c = g.convoy;
         samples[next % samples.size()] = {input, g.echo, g.yaw, g.pitch, g.yb, g.run.handsOut, g.weapon,
@@ -60,11 +68,11 @@ class ReplayTape {
         live = &g;
         edge = Edge(g);
         pending = false;
-        if (next - first > capacity)
-            first = next - capacity;
+        if (next - first > retained)
+            first = next - retained;
         // Hold one anchor immediately before the window, and its inputs. An
         // extreme burst of cuts evicts old segments instead of growing RAM.
-        while (keys.size() > 1 && (keys[1].number <= first || keys.size() > maxKeys)) {
+        while (keys.size() > 1 && (keys[1].number <= first || keys.size() > retained / stride + 24)) {
             keys.pop_front();
             first = std::max(first, keys.front().number);
         }
@@ -167,7 +175,8 @@ class ReplayTape {
         bool cut;
         Game state;
     };
-    static constexpr std::size_t maxFleet = 64, maxKeys = capacity / stride + 24;
+    static constexpr std::size_t maxFleet = 64;
+    std::size_t retained=capacity;
     std::vector<Sample> samples;
     std::deque<Key> keys;
     const Game *live = nullptr;

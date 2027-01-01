@@ -1,6 +1,7 @@
 #pragma once
 #include "render.hpp"
 #include "reel_panel.hpp"
+#include "trial.hpp"
 #include "dialogue.hpp"
 #include "settings.hpp"
 #include "frame_history.hpp"
@@ -47,6 +48,8 @@ enum Action {
     PlanMinus, PlanLast = PlanMinus + EndlessPlan::pageSize * 2 - 1,
     PlanSeedInput, PlanErase, PlanAccept, PlanDigit0, PlanDigit9 = PlanDigit0 + 9,
     ReelExport, ReelOpen, ReelClose, ReelPlay, ReelRate, ReelSeek, ReelPrev, ReelNext, ReelKey, ReelHide, ReelView,
+    TrialOpen, TrialBack, TrialLaunch, TrialCopy, TrialSave, TrialRead, TrialMine, TrialWatch, TrialRematch, TrialRoll,
+    TrialMinus, TrialLast=TrialMinus+TrialCourse::Count*2-1,
     OpenMultiplayer, HostRace, HostCoop, JoinRoom, RoomBack, RoomConfirm, RoomErase,
     RoomDigit0, RoomDigit1, RoomDigit2, RoomDigit3, RoomDigit4, RoomDigit5,
     RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave
@@ -77,6 +80,8 @@ struct FlightPlanner {
     }
 };
 struct HUD {
+    TrialPanel trial;
+    void trialMenu(const Game &,const Theme &);
     ReelPanel reel;
     void drawReel(const Theme &);
     void flushDraw();
