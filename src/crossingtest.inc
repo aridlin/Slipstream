@@ -92,9 +92,11 @@ void verifyCrossing() {
         keydown(SDLK_F3);
         for (int n = 0; n < 12; ++n) {
             advance(.02f);
-            frame();
+            // Sample the replay's 20 ms step. A software renderer may
+            // exceed the 500 ms pause threshold between real frames.
+            hud.history.last = SDL_GetPerformanceCounter() - SDL_GetPerformanceFrequency() / 50;
+            frame(n == 11 ? "work/performance.png" : "");
         }
-        frame("work/performance.png");
         require(hud.history.used && glGetError() == GL_NO_ERROR, "Frame graph");
         keydown(SDLK_F3);
         cmd("exit");

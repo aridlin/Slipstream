@@ -51,6 +51,14 @@ async function run() {
             pages = checks = 0;
             page = await browser.newPage({viewport:{width:960,height:540}});
             page.on('pageerror', e => errors.push(e.message));
+            if (test === 'upgrade') {
+                // Seed only the old page, before its first title frame.
+                // The upgraded page must recover this value on its own.
+                await page.addInitScript(() => {
+                    if (location.protocol === 'http:' && !new URL(location.href).searchParams.has('slipstream-build'))
+                        localStorage.setItem('save-test', 'present');
+                });
+            }
             // A slow WebGL frame can delay the menu observation until
             // after the first update request. Listen before navigation.
             const probe = test === 'delay' ?
@@ -59,7 +67,6 @@ async function run() {
                 .then(() => phase('menu'))]);
         }
         await open('upgrade');
-        await page.evaluate(() => localStorage.setItem('save-test', 'present'));
         await page.waitForURL(base + '/slipstream/index.html?keep=1&slipstream-build=' + version);
         await phase('menu');
         await page.waitForTimeout(2600);
