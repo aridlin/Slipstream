@@ -62,9 +62,13 @@ Enemy *Game::spawn(int type, float side, float seconds, bool incoming) {
         }
     return nullptr;
 }
+namespace {
+bool clearReach(const Game &g, vec3 point);
+}
 bool Game::inReach(const Enemy &e) const {
     return e.hp > 0 && !e.mounted() && e.mountable() && ride < 0 && mantle < 0 && floor < 0 &&
-           glm::distance(p, e.pos) < radius() && p.y > e.pos.y - (e.kind == Dart ? 1.4f : .58f);
+           glm::distance(p, e.pos) < radius() && p.y > e.pos.y - (e.kind == Dart ? 1.4f : .58f) &&
+           clearReach(*this, e.pos);
 }
 namespace {
 // A fast-moving target should still be catchable as it crosses the reticle.
@@ -74,7 +78,7 @@ bool canSnag(const Game &g, vec3 point, float reach) {
         return false;
     vec3 hand = point - g.p - vec3(0, 1.41f, 0);
     float d = glm::length(hand);
-    return d < reach && (d < 1.25f || glm::dot(hand, g.sight()) > d * .51f);
+    return d < reach && (d < 1.25f || glm::dot(hand, g.sight()) > d * .51f) && clearReach(g, point);
 }
 } // namespace
 
@@ -235,11 +239,10 @@ void Game::wreckCraft(int id) {
 }
 
 namespace {
-// A rocket travels just over half a metre per tick. Test the segment in
-// the moving aircraft's frame and refine the first hit on a thin surface.
-// The muzzle of a newly fired round is already in this tick's pose.
-float rocketContact(const Craft &d, vec3 from, vec3 to, bool launched) {
-    vec3 a = (launched ? d.pose : d.old).local(from);
+// Sweep a segment in the aircraft's frame. Hands and newly fired rounds
+// start in the current pose. In-flight rounds start in the previous one.
+float hullContact(const Craft &d, const Pose &start, vec3 from, vec3 to, float padding) {
+    vec3 a = start.local(from);
     vec3 b = d.pose.local(to);
     if (min(a.z, b.z) > 14 || max(a.z, b.z) < (d.style == 5 ? -34.f : -14.f) ||
         min(a.x, b.x) > 14 || max(a.x, b.x) < -14)
@@ -248,7 +251,7 @@ float rocketContact(const Craft &d, vec3 from, vec3 to, bool launched) {
         auto q = glm::mix(a, b, t);
         auto c = profile(d.hull(), q.x, q.z);
         for (int j = 0; j < c.n; ++j)
-            if (q.y >= c.parts[j].lo - .14f && q.y <= c.parts[j].hi + .14f)
+            if (q.y >= c.parts[j].lo - padding && q.y <= c.parts[j].hi + padding)
                 return true;
         return false;
     };
@@ -267,6 +270,14 @@ float rocketContact(const Craft &d, vec3 from, vec3 to, bool launched) {
         lo = hi;
     }
     return 2;
+}
+
+bool clearReach(const Game &g, vec3 point) {
+    vec3 hand = g.p + vec3(0, 1.41f, 0);
+    for (const auto &d : g.fleet)
+        if (d.wreck < 0 && hullContact(d, d.pose, hand, point, 0) < 1.f)
+            return false;
+    return true;
 }
 
 // Test the deck, wing, rail and fuselage in the banking hull's local frame.
@@ -461,7 +472,7 @@ void Game::missileTick(Input i) {
         float obstruction = 2.f;
         for (const auto &d : fleet)
             if (d.wreck < 0)
-                obstruction = min(obstruction, rocketContact(d, eye, rocket.pos, true));
+                obstruction = min(obstruction, hullContact(d, d.pose, eye, rocket.pos, .14f));
         if (obstruction <= 1.f) {
             rocket.pos = glm::mix(eye, rocket.pos, obstruction);
             detonate(airburstQueued, i);
@@ -529,7 +540,7 @@ void Game::missileTick(Input i) {
     }
     for (const auto &d : fleet)
         if (d.wreck < 0)
-            impact = min(impact, rocketContact(d, at, rocket.pos, launched));
+            impact = min(impact, hullContact(d, launched ? d.pose : d.old, at, rocket.pos, .14f));
     if (impact <= 1.f) {
         rocket.pos -= (1.f - impact) * motion;
         rocket.path[0] = rocket.pos;

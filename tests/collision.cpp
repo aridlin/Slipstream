@@ -144,6 +144,29 @@ void slopingVault() {
     }
 }
 
+void lowerLedge() {
+    // At this bank a deck-to-world conversion rounds a resting boot
+    // just inside the non-walkable ledge below the handhold.
+    auto g = approach(6, {});
+    auto &d = g.fleet.front();
+    d.side = -1.02054775f;
+    d.heave = 1.3f;
+    d.surge = 1.6f;
+    g.time = 36.9385452f;
+    d.old = d.pose = d.at(g.time);
+    g.p = d.pose.world({1.60470867f, -.191065073f, 3.97272015f});
+    g.velocity = {-.251022696f, -10.4702778f, -.84967941f};
+    g.speed = .885983884f;
+    g.yaw = .28726095f;
+    Input grip;
+    grip.grab = true;
+    for (int tick = 0; tick < 60; ++tick) {
+        g.tick(grip);
+        assert(g.mantle == 0);
+        checkOutside(g);
+    }
+}
+
 void traverseCorner() {
     for (float side : {-1.f, 1.f}) {
         auto g = approach(-1, {0, -1.45f, 4.f});
@@ -382,6 +405,31 @@ void gunshipContact() {
             assert((g.flags & Leap) && !e.boarded);
         }
 }
+
+void reachThroughFin() {
+    // At close range distance alone allows both a board and a scrap
+    // catch through the tail. Each must still work on the near side.
+    for (float side : {-1.f, 1.f}) {
+        auto g = approach(0, {side * 1.65f, .05f, 11.6f});
+        g.yaw = side * 1.5707963f;
+        auto &d = g.fleet.front();
+        auto &e = g.foes.front();
+        e.kind = Kite;
+        e.hp = 5;
+        auto &part = g.parts.front();
+        part.age = 0;
+        for (bool behind : {false, true}) {
+            float x = side * (behind ? -.55f : .45f);
+            e.pos = d.pose.world({x, .50f, 11.6f});
+            part.pos = d.pose.world({x, 1.46f, 11.6f});
+            assert(g.inReach(e) == !behind);
+            assert(g.grabbable(e) == !behind);
+            assert(g.recoverable(part) == !behind);
+        }
+        d.wreck = 0;
+        assert(g.inReach(e) && g.grabbable(e) && g.recoverable(part));
+    }
+}
 } // namespace
 
 int main() {
@@ -390,6 +438,7 @@ int main() {
     finClearance();
     lastReach();
     slopingVault();
+    lowerLedge();
     traverseCorner();
     traverseTail();
     blockedHold();
@@ -397,5 +446,6 @@ int main() {
     rocketContacts();
     mountedApproach();
     gunshipContact();
+    reachThroughFin();
     puts("Moving hull collision checks passed");
 }

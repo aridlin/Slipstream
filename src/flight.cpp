@@ -286,7 +286,10 @@ vec3 worldContact(const Pose &pose, int hull, vec3 foot, bool grounded = false) 
                (!grounded || abs(supportSurface(hull, local) - local.y) < .002f);
     };
     if (!valid(out)) {
-        for (vec3 delta : {vec3(0, 0, .001f), vec3(0, 0, -.001f), vec3(.001f, 0, 0), vec3(-.001f, 0, 0)}) {
+        // A flat ledge or ceiling needs a vertical correction. Otherwise
+        // the next sweep may treat a rounded contact as an old overlap.
+        for (vec3 delta : {vec3(0, 0, .001f), vec3(0, 0, -.001f), vec3(.001f, 0, 0), vec3(-.001f, 0, 0),
+                           vec3(0, .001f, 0), vec3(0, -.001f, 0)}) {
             auto n = pose.world(foot + delta);
             if (valid(n))
                 return n;
@@ -298,11 +301,21 @@ vec3 worldContact(const Pose &pose, int hull, vec3 foot, bool grounded = false) 
 // A grip moves the hands independently of the boots. Stop at the hull
 // while the hands settle, and allow the vertical part of a pull-up to
 // continue even when the boots aren't high enough to move forward yet.
-vec3 gripMotion(int hull, vec3 from, vec3 to) {
+vec3 gripMotion(int hull, vec3 from, vec3 to, bool vault = false) {
     Strike hit;
     if (!sweepBody(hull, from, to, hit))
         return to;
     vec3 clear = hit.clear;
+    // A straight chord between two clear boot positions can cut through
+    // a rounded crown. Try a short step over it, sweeping all three legs.
+    // An ordinary hang cannot step up, and a fin is never a foothold.
+    if (vault && (hit.solid.walk || hull == 5) && hit.solid.hi - min(from.y, to.y) <= .145f) {
+        float y = min(from.y, to.y) + .145f;
+        vec3 up(from.x, y, from.z), across(to.x, y, to.z);
+        if (y >= max(from.y, to.y) && !sweepBody(hull, from, up, hit) &&
+            !sweepBody(hull, up, across, hit) && !sweepBody(hull, across, to, hit))
+            return to;
+    }
     if (to.y > clear.y) {
         vec3 up{clear.x, to.y, clear.z};
         if (!sweepBody(hull, clear, up, hit))
@@ -1048,9 +1061,8 @@ void Game::moveRunner(Input i) {
         float deck = footSurface(d.hull(), {path.x, height, path.z});
         if (deck >= min(lip.y, haul.y) - .02f && deck <= height + .145f)
             height = max(haul.y, deck);
-        float clearance = lip.y > haul.y ? .11f : .055f;
-        path.y = std::lerp(hook.y, height, lift) + clearance * sinf(u * 3.141593f);
-        path = gripMotion(d.hull(), d.old.local(from), path);
+        path.y = std::lerp(hook.y, height, lift) + .055f * sinf(u * 3.141593f);
+        path = gripMotion(d.hull(), d.old.local(from), path, true);
         p = worldContact(m, d.hull(), path, u >= 1);
         speed = std::lerp(speed, glm::length(inertia), .19f);
         if (u >= 1) {

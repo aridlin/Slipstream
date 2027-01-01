@@ -34,8 +34,14 @@ Game::Hold Game::findHold(int id, vec3 b, vec3 f, bool anticipate) const {
             if (d.finned() && touchesFin(e))
                 break;
             float top = footSurface(hull, e);
-            if (top < -20)
+            if (top < -20) {
+                // A vertical post has no walkable top at ramp height.
+                // It must still hide the ramp on the far side.
+                Slab wall;
+                if (hull == 5 && intersects(hull, e, wall))
+                    break;
                 continue;
+            }
             if (hull == 5 && top == 0 && e.z <= 4.6f)
                 break;
             float dy = top - b.y;
