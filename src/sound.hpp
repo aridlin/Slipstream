@@ -7,6 +7,11 @@ const char *slipstreamAudioCredits();
 struct Game;
 class ReplayTape;
 namespace dialogue {struct Caption;}
+struct MixOptions {
+    float radio = 1, air = 1;
+    bool night = false, focus = false;
+    bool operator==(const MixOptions &) const = default;
+};
 class Sound {
   public:
     Sound() = default;
@@ -19,9 +24,9 @@ class Sound {
     bool openBounce();
     void bounce(const Game &step, float *stereo, int frames);
     // Use the current device for the viewer. Position is a fractional tape tick.
-    void preview(const ReplayTape &, float position, float speed, bool playing, float master, float effects);
+    void preview(const ReplayTape &, float position, float speed, bool playing, float master, float effects, MixOptions mix = {});
     void endPreview();
-    void volumes(float master, float music, float effects, float reverse = 0);
+    void volumes(float master, float music, float effects, float reverse = 0, MixOptions mix = {});
     void mute(bool muted);
     void update(float dt, float speed, bool airborne, float heliProximity01, bool active);
     void turbine(float jetProximity01, float throttle01);

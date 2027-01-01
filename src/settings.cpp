@@ -73,10 +73,11 @@ Hit slider(S::Drag d) {
         return {158, 553, 278, 46};
     if (d == S::Sensitivity)
         return {254, 605, 398, 42};
-    return {0, 244 + (d - S::Master) * 153.f, span, 42};
+    return {0, 201 + (d - S::Master) * 82.f, span, 42};
 }
+constexpr Hit nightSwitch{0,578,249,49}, focusSwitch{265,578,263,49};
 Hit toggle(S::Drag d) {
-    return {180, slider(d).y - 53, 197, 40};
+    return {193, slider(d).y - 40, 180, 39};
 }
 constexpr const char *names[] = {
     "FORWARD",      "BACK",        "STRAFE LEFT",      "STRAFE RIGHT", "JUMP / GLIDE", "BURST",
@@ -118,6 +119,10 @@ float &level(Settings &s, S::Drag d) {
         return s.master;
     if (d == S::Music)
         return s.music;
+    if (d == S::Radio)
+        return s.mix.radio;
+    if (d == S::Air)
+        return s.mix.air;
     return s.effects;
 }
 int percent(float level) {
@@ -212,6 +217,7 @@ void Settings::confirm() {
             sensitivity = 1;
         } else if (view == Audio) {
             master = music = effects = 1;
+            mix = {};
             muted = musicOff = false;
         }
     } else if (conflict >= 0)
@@ -312,9 +318,11 @@ void Settings::write(std::ostream &out) const {
         out << ' ' << saved.*field.member;
     out << "\nENDLESS1";
     endless.write(out);
+    out << "\nMIX1 " << percent(mix.radio) << ' ' << percent(mix.air) << ' ' << mix.night << ' ' << mix.focus;
     out << '\n';
 }
 void Settings::read(std::istream &in) {
+    mix = {};
     endless = {};
     verticalFov = defaultFov;
     rules = customRules = {};
@@ -331,6 +339,7 @@ void Settings::read(std::istream &in) {
     master = a / 100.f;
     music = b / 100.f;
     effects = c / 100.f;
+    mix.radio = effects; // Earlier profiles tied the radio to effects.
     fullscreen = screen;
     muted = mute;
     musicOff = quiet;
@@ -435,8 +444,14 @@ void Settings::read(std::istream &in) {
                 customRules = saved;
                 selectPreset(FlightRules::Preset(preset));
                 // Optional trailing extension. Keep older settings intact.
-                if (in.peek() != std::char_traits<char>::eof() && in >> token && token == "ENDLESS1")
+                if (in.peek() != std::char_traits<char>::eof() && in >> token && token == "ENDLESS1") {
                     endless.read(in);
+                    int voice, air;
+                    bool night, focus;
+                    if (in >> token >> voice >> air >> night >> focus && token=="MIX1" &&
+                        voice>=0 && voice<=100 && air>=0 && air<=100)
+                        mix={voice/100.f,air/100.f,night,focus};
+                }
             }
         }
     }
@@ -518,11 +533,13 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
             if (slider(Sensitivity).has(x, y))
                 dragging = Sensitivity;
         } else if (view == Audio) {
+            if (nightSwitch.has(x,y)) mix.night=!mix.night;
+            if (focusSwitch.has(x,y)) mix.focus=!mix.focus;
             if (toggle(Master).has(x, y))
                 muted = !muted;
             if (toggle(Music).has(x, y))
                 musicOff = !musicOff;
-            for (Drag d : {Master, Music, Effects})
+            for (Drag d : {Master, Music, Effects, Radio, Air})
                 if (slider(d).has(x, y))
                     dragging = d;
         } else {
@@ -684,7 +701,7 @@ void Settings::draw(HUD &ui, Renderer &r) {
         if (d == Sensitivity)
             ui.center(x + w - 31, y + 7, value, 20, p.ink);
         else
-            ui.center(x + w - 36, y - 48, value, 24, p.ink);
+            ui.center(x + w - 36, y - 32, value, 24, p.ink);
     };
     if (view == Controls && mobile) {
         constexpr const char *gestures[][2] = {
@@ -777,11 +794,11 @@ void Settings::draw(HUD &ui, Renderer &r) {
         return;
     }
     if (view == Audio) {
-        for (Drag d : {Master, Music, Effects}) {
+        for (Drag d : {Master, Music, Effects, Radio, Air}) {
             float y = slider(d).y;
-            const char *title = d == Master ? "MASTER" : d == Music ? "MUSIC" : "EFFECTS";
-            ui.text(x, y - 21, title, 39, p.ink, true);
-            if (d != Effects) {
+            constexpr const char *names[]{"MASTER","MUSIC","EFFECTS","RADIO","WIND + ENGINES"};
+            ui.text(x, y - 10, names[d-Master], 29, p.ink, true);
+            if (d == Master || d == Music) {
                 Hit b = toggle(d);
                 bool off = d == Master ? muted : musicOff;
                 std::string state = off ? "UNMUTE" : "MUTE";
@@ -791,15 +808,23 @@ void Settings::draw(HUD &ui, Renderer &r) {
                 ui.center(x + b.x + b.w / 2, b.y + 26, state, 17, off ? p.paper : p.ink);
             }
             bar(d);
-            if (d != Effects)
-                ui.rect(x, y + 63, w, 2, p.disabled);
         }
+        auto choice=[&](Hit b, const char *name, bool on) {
+            frame(b, on ? p.ink : over(b) && !resetting ? p.disabled : p.paper, p.ink);
+            ui.center(x+b.x+b.w/2,b.y+31,std::string(name)+(on ? "  ON" : "  OFF"),18,on?p.paper:p.ink);
+        };
+        choice(nightSwitch,"NIGHT MIX",mix.night);
+        choice(focusSwitch,"RADIO FOCUS",mix.focus);
         if (resetting)
-            ui.text(x, 639, "RESET ALL LEVELS AND UNMUTE?", 18, p.ink);
+            ui.text(x,656,"RESET MIX AND UNMUTE?",18,p.ink);
         else if (muted || master == 0)
-            ui.text(x, 639, "MASTER MUTED", 18, p.ink);
+            ui.text(x,656,"MASTER MUTED",18,p.ink);
+        else if (over(nightSwitch))
+            ui.text(x,656,"Soften loud peaks and steady engine noise",16,p.ink);
+        else if (over(focusSwitch))
+            ui.text(x,656,"Lower the mix while the radio plays",16,p.ink);
         else if (musicOff || music == 0)
-            ui.text(x, 639, "MUSIC MUTED", 18, p.ink);
+            ui.text(x,656,"MUSIC MUTED",18,p.ink);
         return;
     }
     ui.text(x, 183, "ACCESSIBILITY   /   SKY", 19, p.ink);

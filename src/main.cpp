@@ -1283,7 +1283,7 @@ struct App {
             }
         }
         if (world.room >= 0 || world.ending >= 11.4f) {
-            sound.volumes(hud.settings.master, 0, hud.settings.effects);
+            sound.volumes(hud.settings.master, 0, hud.settings.effects, 0, hud.settings.mix);
             sound.quietRoom();
         } else {
             sound.enemies(game);
@@ -1307,7 +1307,7 @@ struct App {
             if (world.ending >= 0)
                 back = ease((world.ending - 8.55f) / 1.9f);
             sound.volumes(hud.settings.master, hud.settings.music * (1 - back * .79f),
-                          hud.settings.effects * (1 - back * .22f), back);
+                          hud.settings.effects * (1 - back * .22f), back, hud.settings.mix);
             sound.score(game.speed, game.chain, game.last / float(game.fleet.size() - 1), notes, state,
                         hud.quiet, game.seed);
             notes = 0;

@@ -3,7 +3,7 @@ ReplaySession review;
 void reviewAudio(bool finishing = false) {
     const auto &v = hud.reel;
     sound.preview(review.tape, review.position, v.speeds[v.rate],
-                  (v.playing || finishing) && !v.exporting && !review.scrubbing, hud.settings.master, hud.settings.effects);
+                  (v.playing || finishing) && !v.exporting && !review.scrubbing, hud.settings.master, hud.settings.effects, hud.settings.mix);
 }
 
 bool reviewAllowed() const {

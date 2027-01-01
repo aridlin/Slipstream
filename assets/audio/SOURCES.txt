@@ -80,4 +80,4 @@ Radio dialogue
 Kenney, Voiceover Pack (CC0 1.0)
 https://kenney.nl/assets/voiceover-pack
 The two vowels in dialogue_pcm.hpp are trimmed and retuned excerpts of
-Female/ready and Male/9. They play through the effects mixer.
+Female/ready and Male/9. They use the dedicated radio level.

@@ -349,7 +349,7 @@ static void verifyControlProfiles() {
         file << "\nBALANCE 0 -\nRENDER 3 1\nEXPERIMENTAL 1\n";
         S restored;
         restored.read(file);
-        require(restored.verticalFov == S::defaultFov);
+        require(restored.verticalFov == S::defaultFov && restored.mix.radio==.5f && restored.mix.air==1);
         require(restored.musicOff && restored.music == .25f && restored.sensitivity == 1.35f &&
                 restored.graph && restored.limit() == 120 && restored.style && !restored.sharing);
         for (int i = 0; i < S::Count; ++i)
@@ -509,22 +509,28 @@ void verifySettings() {
     frame("work/controls.png");
     keydown(SDLK_TAB);
     require(s.view == Settings::Audio);
-    press(362, 265);
-    press(230, 418);
-    press(494, 571);
+    press(362, 222);
+    press(230, 304);
+    press(494, 386);
+    press(560, 468);
+    press(230, 550);
+    press(155, 602);
+    press(495, 602);
     keydown(SDLK_b);
     require(hud.quiet);
     frame("work/audio-options.png");
     s.keys = Settings::defaults;
+    s.mix={};
     s.sensitivity = s.master = s.effects = s.music = 1;
     hud.quiet = false;
     loadTheme();
     require(hud.quiet && s.music == .25f && s.master == .5f && s.effects == .75f);
+    require(s.mix==MixOptions{.88f,.25f,true,true});
     require(s.label(Settings::Grab) == "MOUSE 4" && s.mouseScale() > .003f);
     press(160, 700);
     require(s.resetting);
     keydown(SDLK_RETURN);
-    require(s.master == 1 && s.music == 1 && s.effects == 1 && !hud.quiet);
+    require(s.master == 1 && s.music == 1 && s.effects == 1 && !hud.quiet && s.mix==MixOptions{});
     keydown(SDLK_TAB);
     require(s.view == Settings::Difficulty && s.rules == FlightRules{});
     press(150, 189);

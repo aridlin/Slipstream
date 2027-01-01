@@ -1,4 +1,5 @@
 #pragma once
+#include "sound.hpp"
 #include "difficulty.hpp"
 #include "render.hpp"
 #include <SDL_keycode.h>
@@ -25,7 +26,7 @@ struct Settings {
         Views
 #endif
     } view = Display;
-    enum Drag { Idle, Shade, Hue, Rule, Fov, Sensitivity, Master, Music, Effects } dragging = Idle;
+    enum Drag { Idle, Shade, Hue, Rule, Fov, Sensitivity, Master, Music, Effects, Radio, Air } dragging = Idle;
     enum Bind {
         Forward,
         Back,
@@ -87,6 +88,7 @@ struct Settings {
     FlightRules::Preset currentPreset() const { return editingCustom ? FlightRules::Custom : rules.mode(); }
     void selectPreset(FlightRules::Preset);
     void adjustRule(int direction);
+    MixOptions mix;
     float sensitivity = 1, master = 1, music = 1, effects = 1;
     bool pending() const { return capture >= 0 || resetting; }
     void cancel();

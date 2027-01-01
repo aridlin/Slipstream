@@ -34,7 +34,7 @@ void startClip() {
         return;
     }
     if (!c.audio.openBounce()) {v.message="AUDIO MIXER UNAVAILABLE";return;}
-    c.audio.volumes(muted?0.f:hud.settings.master,0,hud.settings.effects);
+    c.audio.volumes(muted?0.f:hud.settings.master,0,hud.settings.effects,0,hud.settings.mix);
     c.pixels.resize(4*c.width*c.height);
     c.count=int(std::ceil((v.last+1)*60./(ReplayTape::hz*v.speeds[v.rate])));
     if(c.count>14400) {v.message="OVER 4 MIN   /   INCREASE SPEED";return;}

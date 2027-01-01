@@ -58,6 +58,8 @@ work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work
 MIX_DEPS = work/obj/sound.o work/obj/music.o work/obj/packed.o work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
+work/comfort: tests/comfort.cpp src/sound.cpp $(MIX_DEPS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out work/obj/sound.o,$(MIX_DEPS)) $(LDLIBS) -o $@
 work/replay_sound: tests/replay_sound.cpp src/sound.cpp src/replay.hpp src/reel.hpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out work/obj/sound.o,$(MIX_DEPS)) $(LDLIBS) -o $@
 work/sfx: tests/audio.cpp $(MIX_DEPS)
@@ -117,12 +119,13 @@ test-cargo: outputs/Slipstream work/campaign
 	outputs/Slipstream --verify cargo --difficulty 1 --portrait
 
 .PHONY: test
-test: outputs/Slipstream work/replay work/replay_sound work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
+test: outputs/Slipstream work/comfort work/replay work/replay_sound work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
 	work/crossing
 	work/airbattle
 	work/airbattle_audio
 	work/replay
 	work/replay_sound
+	work/comfort
 	work/tempest
 	work/thermal
 	work/ace

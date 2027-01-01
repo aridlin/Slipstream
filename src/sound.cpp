@@ -271,6 +271,7 @@ struct ReplayAudio {
     ReplayTape::Cursor cursor;
     std::unique_ptr<Sound> source;
     int next = 0, made = 0;
+    MixOptions options;
     float speed = 0, gain = 0, position = 0;
     std::array<float, 2 * maxBlock> block{};
     std::array<float, 2 * capacity> ring{};
@@ -308,6 +309,8 @@ struct Sound::Mixer {
     Music music;
     dialogue::Reader reader;
     dialogue::Voice voice;
+    MixOptions options;
+    float airLevel=1, radioLevel=1, focusLevel=1, mixMaster=1, nightAmount=0;
     SDL_AudioDeviceID device = 0;
     bool bouncing = false;
     float bounceTime = -1, bounceGain = 1;
@@ -460,10 +463,25 @@ struct Sound::Mixer {
     }
     float outputGain = 1.f;
     void finishOutput(float *out, int frames) {
-        voice.mix(out, frames, rate, enabled ? effectTarget : 0.f);
+        // Duck the bed before adding the radio. A slower release spans
+        // short gaps between syllables and keeps the background steady.
+        bool talking = voice.pos < voice.sound.length || voice.request.load(std::memory_order_relaxed)>0;
+        float bed = options.focus && talking && radioLevel>0 && enabled ? .43f : 1.f;
+        if (bed!=1 || focusLevel!=1) {
+            for(int i=0;i<frames;++i) {
+                focusLevel += (bed-focusLevel) * (bed<focusLevel ? .0035f : .00017f);
+                if (abs(focusLevel-bed)<.00025f) focusLevel=bed;
+                out[i*2] *= focusLevel;
+                out[i*2+1] *= focusLevel;
+            }
+        }
+        voice.mix(out, frames, rate, enabled ? radioLevel : 0.f);
         // Keep panning intact when a loud hit lands on top of the score or radio.
         // Leave quiet passages untouched. No lookahead delay on weapon transients.
-        constexpr float knee = .63f, range = .8f - knee;
+        // Scale the quiet ceiling with the master so the control remains
+        // useful at low listening volumes. Never use automatic make-up gain.
+        const float nightKnee=.115f*mixMaster;
+        const float nightRange=max(.0001f,.19f*mixMaster);
         constexpr float release = 1.f / (.04f * rate);
         for (int i = 0; i < frames; ++i, out += 2) {
             const float peak = std::max(std::abs(out[0]), std::abs(out[1]));
@@ -472,6 +490,11 @@ struct Sound::Mixer {
                 if (outputGain > .99994f)
                     outputGain = 1.f;
             }
+            nightAmount += ((options.night ? 1.f : 0.f) - nightAmount)*.0015f;
+            if (nightAmount<.00005f) nightAmount=0;
+            if (nightAmount>.99995f) nightAmount=1;
+            const float knee = std::lerp(.63f,nightKnee,nightAmount);
+            const float range = std::lerp(.8f-.63f,nightRange,nightAmount);
             if (peak > knee) {
                 const float x = (peak - knee) / range;
                 const float limit = knee + range * x / std::sqrt(1.f + x * x);
@@ -514,7 +537,7 @@ struct Sound::Mixer {
             finishOutput(start, frames);
             return;
         }
-        const bool radio = voice.pos < voice.sound.length || voice.request.load(std::memory_order_relaxed) > 0;
+        const bool radio = radioLevel>0 && (voice.pos < voice.sound.length || voice.request.load(std::memory_order_relaxed) > 0);
         for (int i = 0; i < frames; ++i) {
             // Time constants in output samples keep changes smooth at any frame rate.
             master += (goal - master) / 400.f;
@@ -532,6 +555,11 @@ struct Sound::Mixer {
             float left = 0, right = 0;
             airflow.mix(left, right, blades, engine, air * recordings::wind.read(windPos, 0),
                         air * recordings::wind.read(windPos, 1));
+            // Separate sustained flight noise from salvos, warnings and
+            // the brief movement cues that help a pilot judge a landing.
+            airLevel += (options.air*(options.night?.56f:1.f)-airLevel)*.002f;
+            left*=airLevel;
+            right*=airLevel;
             for (auto &t : threats) {
                 t.main.mix(left, right);
                 t.layer.mix(left, right);
@@ -662,7 +690,7 @@ void Sound::bounce(const Game &g, float *stereo, int frames) {
 }
 
 void Sound::preview(const ReplayTape &tape, float position, float speed, bool playing,
-                    float master, float effects) {
+                    float master, float effects, MixOptions mix) {
     if (!mixer || mixer->bouncing)
         return;
     if (!mixer->preview) {
@@ -685,7 +713,7 @@ void Sound::preview(const ReplayTape &tape, float position, float speed, bool pl
     };
     const int at = sample(position);
     int read = 0;
-    bool reset = speed != p.speed || gain != p.gain || position < p.position;
+    bool reset = speed != p.speed || gain != p.gain || p.options!=mix || position < p.position;
     mixer->edit([&] {
         // Follow the picture after a dropped frame, without chasing the
         // small clock differences between video frames and SDL callbacks.
@@ -701,6 +729,7 @@ void Sound::preview(const ReplayTape &tape, float position, float speed, bool pl
         p.source.reset();
         p.speed = speed;
         p.gain = gain;
+        p.options = mix;
     }
     p.position = position;
     if (p.made >= read + ReplayAudio::ahead || p.next >= int(tape.size()))
@@ -711,7 +740,7 @@ void Sound::preview(const ReplayTape &tape, float position, float speed, bool pl
         if (!p.source || tape.cutBefore(p.next)) {
             p.source = std::make_unique<Sound>();
             if (!p.source->openBounce()) { p.speed = 0; return; }
-            p.source->volumes(master, 0, effects);
+            p.source->volumes(master, 0, effects, 0, mix);
         }
         if (!tape.seek(p.next, p.cursor)) break;
         const int to = sample(++p.next);
@@ -740,10 +769,17 @@ Sound::~Sound() {
     delete mixer;
 }
 
-void Sound::volumes(float master, float music, float effects, float reverse) {
+void Sound::volumes(float master, float music, float effects, float reverse, MixOptions mix) {
     if (mixer)
         mixer->edit([&] {
+            mixer->options = mix;
+            mixer->mixMaster = master;
+            mixer->radioLevel = master*mix.radio;
             if (mixer->bouncing) {
+                if (mixer->bounceTime<0) {
+                    mixer->airLevel=mix.air*(mix.night?.56f:1.f);
+                    mixer->nightAmount=mix.night?1.f:0.f;
+                }
                 mixer->bounceGain = master * effects;
                 // Start at the requested gain, with no full-volume transient.
                 if (mixer->bounceTime < 0)
