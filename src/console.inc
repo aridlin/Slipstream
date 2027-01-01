@@ -30,6 +30,57 @@ void leaveSandbox() {
     scorePath.swap(storedScores);
     loadCheckpoint();
 }
+// Stage both entrances to the same manoeuvre. These exercises live in
+// the console sandbox and never register a room, a win, or a score.
+void crewDrill(int role) {
+    sandbox();
+    Run r;
+    r.begin(1, {});
+    r.stage = 12;
+    game.rules = {};
+    game.stage(r, 1);
+    game.trigger = 99;
+    game.linked = game.peerLive = game.team.dual = true;
+    game.team.drill = role;
+    game.started = true;
+    if (role == Game::Team::Pilot) {
+        game.p.y += 7;
+        game.floor = -1;
+        auto &e = *game.spawn(Gunship, 1, 4);
+        e.encounter = 3;
+        e.pos = game.p + vec3(0, 1.19f, -.82f);
+        game.rideOn(int(&e - game.foes.data()));
+        game.rideTime = .45f;
+        game.pitch = -.06f;
+    } else {
+        game.team.other = {Game::Team::Pilot, 3, 1, Game::Team::fuelTime, vec3(0, 0, -12)};
+        game.peerPos = game.p + vec3(3.f, 8.f, -11.f);
+        game.pitch = .61f;
+        game.yaw = -.21f;
+    }
+    game.run.lives = game.run.rewindLimit = 0;
+    hud.cleanFlight = false;
+    world.chase = false;
+    rewind.reset();
+    review.clear(hud.reel);
+    setMode(Mode::Running);
+}
+
+void drillPartner() {
+    auto &peer = online.peer.model;
+    peer.team.seat = game.team.other;
+    peer.team.mount = .4f;
+    peer.p = game.peerPos;
+    peer.floor = peer.section = -1;
+    peer.velocity = peer.team.seat.v;
+    peer.yaw = peer.onRail() ? .34f : 0.f;
+    peer.roll = peer.team.seat.bank();
+    peer.time = game.time;
+    peer.spinning = peer.onRail() && game.team.otherShots > 0 && game.team.otherShots < 7;
+    peer.shotFX = peer.spinning ? .05f : 0.f;
+    peer.rotaryClock = game.team.otherShots * 8;
+}
+
 void terminalToggle() {
     auto &c = hud.console;
     c.open = !c.open;
@@ -69,6 +120,11 @@ void executeCommand() {
         selected = cmd == "soniic" ? Avatar::Sonic : cmd == "falcon" ? Avatar::Peregrine : Avatar::Sova;
         world.chase = false;
         terminalToggle();
+        return;
+    }
+    if (cmd == "pilot" || cmd == "gunner") {
+        terminalToggle();
+        crewDrill(cmd == "pilot" ? Game::Team::Pilot : Game::Team::Gunner);
         return;
     }
     if (cmd == "heal" || cmd == "refill") {

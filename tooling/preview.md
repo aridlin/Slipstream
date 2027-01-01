@@ -1,0 +1,38 @@
+# Slipstream · 0.9 private Linux preview
+
+Extract the archive on a secondary drive and run **Run-Slipstream.sh**. It starts offline, uses the separate 0.9 test profile and leaves the regular installation alone. There are no automatic updates. To go back, close the preview and open your regular game.
+
+## Try a gunship
+
+- **Pilot.sh** starts inside the cabin. Hold the left mouse button on the pilot. When the pilot drops, hold **E** to take the controls. Keep the gun mounted. Your partner covers the first drone. The second drone predicts your course. Wait for **BANK TO EVADE** and turn hard with **A** or **D**. Look up to climb. Press **Space** to jump back onto the convoy.
+- **Gunner.sh** starts on a wing. Press **E** to ride the cable. Track each drone and hold the left mouse button to fire. Stop both before they hit the aircraft.
+- The other seat is scripted in each drill. The clock waits for your first action. Hold **R** to restart. Open the console with backtick and enter `exit` to return to the menu. For vertical practice run `./Pilot.sh --portrait` or `./Gunner.sh --portrait`.
+
+## Play together on a trusted LAN
+
+Both players need this Linux preview, Python 3 and libcurl. The host also needs PHP CLI 8.1 or later. Each player opens a terminal in their extracted folder. Use the host computer’s private IPv4 address in both commands. For example, if it is 192.168.1.40, use the following commands.
+
+- Host runs `python3 Lan.py host 192.168.1.40`.
+- Second pilot runs `python3 Lan.py join 192.168.1.40`.
+
+Press **P** at the title. Choose Co-op, Race or **S** for Sprint. Give the second player the six-digit room code. Either player can add `--portrait` to their launch command. The first regular gunship pass can appear on Flight 4. In co-op, grab a gunship door, shoot the pilot and hold **E**. The second pilot presses **E** within cable reach to join.
+
+Keep the host window open until the match ends. The relay uses plain HTTP on TCP port 38609 and stores room state temporarily beside the launcher. Use a trusted network and leave router port forwarding off. This preview has no public matchmaking. It was tested with two processes on one computer.
+
+## Race a ghost
+
+Run Race-Stunt.sh for Flight 5 at Sport speed with the shotgun and Slip Coil. The included test pilot finishes in 17.243 seconds with 1,704 peak style. Press W to study a run or Enter to race. R retries. G races your own finish. B returns to setup. S saves your finish to Clips. C copies the code. Your latest finish is saved separately.
+
+Each of the 30 numbered files in Races contains a complete flight made with automated game controls. Choose another by dropping its .slip file on the title screen or starting the game with ./Run-Slipstream.sh --ghost Races/Flight-7.slip. For a new challenge press V at the title, select a course and gear, then Enter. In setup press V to import a friend's code or L for your last local finish.
+
+## Tune the mix
+
+Press F1 and select Audio. Try Night Mix and lower Wind + Engines to 60% for a quieter session. Radio Focus makes room for the character sounds. The radio remains stylized with written dialogue on screen.
+
+## Record a vertical flight
+
+1. At the title screen press F9, then U. On Course, try Sunrise, Sweeping, Short and Steady. Press Tab for Pilot, select Peaceful and Clean / First, then press Enter.
+2. After a jump or two, pause with Esc. Press F8. Press Space to pause playback. Use the timeline or square brackets to find an event.
+3. For an orbit, press 3, drag to choose the starting angle and press K. Scrub ahead, change the angle and press K again. Press Home and Space to watch. Press 1 to switch to the original view.
+4. X saves the entire replay at the selected speed to Clips beside the launcher. Wait for MP4 SAVED before resizing or closing. The viewer and export include game effects at the pilot's position. Music and dialogue are omitted. FFmpeg with libx264 and AAC must be on PATH.
+5. Esc returns to the paused game. See README.md for controls and setup. The public builds and their update instructions apply to the regular game.

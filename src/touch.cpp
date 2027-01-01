@@ -40,7 +40,9 @@ void TouchPad::draw(HUD &ui, const Theme &p, const Game &g) const {
         if (extracting)
             above = pressed && g.panelOpen() ? "PULL" : "HOLD";
         else if (role == Settings::Board && g.inCabin())
-            label = "RIP";
+            label = g.captureReady() ? "FLY" : "RIP";
+        else if (role == Settings::Board && g.canJoinLift())
+            label = "USE";
         else if (role == Settings::Board && g.run.rotary && g.ride < 0 && g.mantle < 0) {
             bool boarding = false;
             for (const Enemy &enemy : g.foes)

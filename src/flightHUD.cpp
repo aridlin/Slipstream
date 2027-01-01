@@ -351,9 +351,11 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
     if (r.partner && !room.peerDown) {
         auto q = project(r.partner->p + vec3(0, 2.4f, 0));
         float distance = glm::distance(g.p, r.partner->p);
-        if (distance > 2 && q.y > 156 && q.y < 730 && q.x >= 40 && q.x <= width - 40) {
+        if (!g.aboard() && distance > 2 && q.y > 156 && q.y < 730 && q.x >= 40 && q.x <= width - 40) {
             ribbon(q.x, q.y - 20,
                    ((g.convoy.active || trial.active) ? "GHOST "
+                    : g.team.help && g.peerLive ? "CATCH "
+                    : g.team.other.role == Game::Team::Pilot ? "GUNSHIP "
                     : room.coop     ? "ALLY "
                                     : "RIVAL ") +
                        std::to_string(int(distance + .5f)) + " M",
@@ -362,7 +364,9 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
         }
     }
 
-    if (g.pilotSeat() && g.peerLive)
+    if (g.canJoinLift())
+        ribbon(cx, 600, (pad.enabled ? std::string("USE") : key(Settings::Board)) + "  GRAB GUNSHIP", true);
+    else if (g.pilotSeat() && g.peerLive)
         ribbon(cx, 600,
                g.team.pilot >= 0
                    ? "PILOT  /  STEER + LOOK UP OR DOWN"
@@ -370,7 +374,7 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
                true);
     if (g.team.pull > 0)
         ribbon(cx, 560, jump + "  RELEASE LINE", true);
-    if (g.aimingAlly(24) && r.partner && !g.team.busy()) {
+    if (!g.aboard() && g.aimingAlly(24) && r.partner && !g.team.busy()) {
         auto &other = r.partner->run;
         for (bool gun : {true, false}) {
             if (gun ? !g.giftGun() || other.owns(g.giftGun()) || other.second : !c.scrap)
@@ -384,9 +388,10 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
                    15, mark);
         }
     }
-    if (g.linked && g.peerLive && g.team.capable && g.peerFloor < 0 && glm::distance(g.p, g.peerPos) < 4.8f &&
-        g.canClimb() && !g.team.busy())
-        ribbon(cx, 365, grip + "  CATCH ALLY", true);
+    if (g.catchReady())
+        ribbon(cx, 365, grip + (g.team.help ? "  TAKE THEIR HAND" : "  CATCH ALLY"), true);
+    else if (g.team.calling && g.peerFloor >= 0 && glm::distance(g.p, g.peerPos) < 13)
+        ribbon(cx, 365, "REACHING FOR ALLY", true);
     const auto topStart = rows.size();
     if (g.weapon || c.stage>=3)
         vitals(g, t);
@@ -478,7 +483,24 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
     const auto number = "#" + std::to_string(deck + 1);
     const float y = ((g.weapon || c.stage>=3) && g.floor >= 0 && g.fleet[g.floor].weak()) ? 120.f : 84.f;
     const float w = contracts && !g.convoy.active ? 446.f : 287.f;
-    if (trial.active) {
+    if (g.team.drill) {
+        const auto &a = g.team;
+        const bool pilot = a.drill == Game::Team::Pilot;
+        const int hits = int(g.inflicted[50] >= 2) + int(g.inflicted[51] >= 2);
+        const bool clear = pilot ? a.evaded : hits == 2;
+        const bool missed = (a.released && !clear) ||
+                            (pilot && !g.flyingLift() && !a.released &&
+                             (!g.inCabin() || g.foes[g.ride].stolen));
+        const auto retry = pad.enabled ? std::string("PAUSE TO RETRY") :
+                           "HOLD " + key(Settings::Restart) + " TO RETRY";
+        const std::string tip = missed ? retry : clear ? "DRILL PASSED" :
+            pilot ? (g.flyingLift() ? "EVADE THE SECOND DRONE" : "TAKE THE CONTROLS")
+                  : "INTERCEPT DRONES    " + std::to_string(hits) + "/2";
+        rect(30, y, 287, 73, ink, .95f);
+        rect(30, y, 4, 73, mark);
+        text(45, y + 26, pilot ? "PILOT" : "DOOR GUNNER", 18, paper);
+        text(45, y + 54, tip, min(16.f, 405.f / tip.size()), mark);
+    } else if (trial.active) {
         if (trial.rivalTicks) {
             rect(30,y,287,68,ink,.95f);
             text(43,y+25,"GHOST    "+timeText(trial.rivalTicks/144.f),17,paper);
@@ -629,15 +651,16 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
     }
     const float row = extra + (!c.peaceful && (g.weapon || c.stage >= 3) ? 706 : 756);
     const float launcherX = width - 342;
-    const bool showLauncher = showResources || c.airburst || g.summon > 0 || !c.loaded || g.rocket.active ||
-                              g.reloadFX > 0 || g.pitch < -1.02f;
+    const bool showLauncher = !g.aboard() && !g.inCabin() &&
+                              (showResources || c.airburst || g.summon > 0 || !c.loaded ||
+                               g.rocket.active || g.reloadFX > 0 || g.pitch < -1.02f);
     if (showLauncher) {
         rect(launcherX, row - 20, 312, 40, ink);
         launcher(*this, {launcherX + 11, row + 6}, c.loaded || g.summon > 0, t);
     }
     bool live=c.airburst && (g.summon>0 || g.rocket.active);
     const auto rocketKey=key(Settings::Rocket);
-    if(c.airburst) {
+    if(showLauncher && c.airburst) {
         vec2 a(launcherX+78,row-4);
         for(float k:{9.f,5.f,2.f})
             quad(a+vec2(-k,0),a+vec2(0,-k),a+vec2(k,0),a+vec2(0,k),k==5?ink:mark);
@@ -679,7 +702,7 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
             scrapPiece(*this, {launcherX + 211 + 20.f * k, row}, t, c.scrap > k);
         text(launcherX + 266, row + 6, std::to_string(c.scrap) + "/3", 16, paper);
     }
-    if(c.rotary && !g.inCabin()) {
+    if(c.rotary && !g.inCabin() && !g.aboard()) {
         const int tenth = (c.belt*10+143)/144;
         const std::string ammo = std::to_string(c.scrap + tenth/10) + "." + std::to_string(tenth%10) + " S";
         rect(launcherX,row-63,312,39,ink);
@@ -740,6 +763,22 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
             rect(cx-143,561,286*sat(1-g.rideTime/(g.aggressive()?3.76f:6.25f)),6,mark);
             if(b.cut>0) rect(cx-143,568,286*b.cut,6,paper);
         }
+    } else if (g.aboard()) {
+        const int ticks = int(ceilf(g.team.seat.fuel * 10.f));
+        const auto fuel = std::to_string(ticks / 10) + "." + std::to_string(ticks % 10) + " S";
+        const bool drive = g.flyingLift();
+        const std::string title = drive ? "PILOT" : g.onRail() ? "GUNNER" : "WINCHING";
+        ribbon(cx, 258, title + "   /   " + fuel, true);
+        rect(cx - 89, 276, 178, 5, ink);
+        rect(cx - 89, 276, 178 * sat(g.team.seat.fuel / Game::Team::fuelTime), 5, mark);
+        std::string action = drive ? "STEER + LOOK TO CLIMB" :
+                              (pad.enabled ? "FIRE" : triggerKey(g)) + std::string("  MINIGUN");
+        for (const auto &e : g.foes)
+            if (e.hp && e.pattern == Enemy::Pursuer && e.locked)
+                action = drive ? "BANK TO EVADE" : "INTERCEPT DRONE";
+        if (g.team.struck > 0) action = "HIT   /   FUEL LOST";
+        if (ticks <= 12) action = "LOW FUEL";
+        ribbon(cx, 560, action + "    /    " + jump + "  BAIL OUT", true);
     } else if (g.inCabin()) {
         const auto &ship = g.foes[g.ride];
         if (g.rideTime < .44f)
@@ -754,9 +793,12 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
                 const int left=int(ceilf(max(0.f,1.94f-ship.fall)*10));
                 ribbon(cx,265,"GOING DOWN     "+std::to_string(left/10)+"."+std::to_string(left%10)+" S",true);
             }
-            ribbon(cx,560,(ship.stolen ? std::string("MINIGUN TAKEN") :
+            if (g.team.drill && ship.pilot && !ship.stolen)
+                ribbon(cx,560,"SHOOT THE PILOT   /   LEAVE THE GUN MOUNTED",true);
+            else ribbon(cx,560,(g.captureReady() ? "HOLD "+(pad.enabled ? std::string("FLY") : key(Settings::Board))+"  TAKE CONTROLS" :
+                        ship.stolen ? std::string("MINIGUN TAKEN") :
                         "HOLD "+(pad.enabled ? std::string("RIP") : key(Settings::Board))+"  RIP MINIGUN")+"    /    "+jump+"  BAIL OUT",true);
-            if(!ship.stolen && ship.detachTime>0)rect(cx-98,578,196*sat(ship.detachTime/.42f),5,mark);
+            if(!ship.stolen && ship.detachTime>0)rect(cx-98,578,196*sat(ship.detachTime/(g.captureReady()?.2f:.42f)),5,mark);
         }
     } else if (g.mantle >= 0 && !g.pulling) {
         gripHUD(g, r);

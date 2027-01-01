@@ -89,8 +89,17 @@ def pair(legacy_seat=-1, legacy_relay=False):
         target.mkdir(parents=True)
         relay = Path("work/legacy_rooms.php") if legacy_relay else Path(__file__).with_name("index.php")
         shutil.copyfile(relay, target / "index.php")
-        port, backend = server(root / "www", root / "state")
-        stack.callback(stop, backend)
+        playtest = os.environ.get("SLIPSTREAM_TEST_LAN") == "1"
+        if playtest:
+            import socket
+            import lan
+            with socket.socket() as sock:
+                sock.bind((LOOPBACK, 0))
+                port = sock.getsockname()[1]
+            stack.enter_context(lan.host(lan.address(LOOPBACK), port, root, relay))
+        else:
+            port, backend = server(root / "www", root / "state")
+            stack.callback(stop, backend)
         clients = []
         for n in range(2):
             channel = stack.enter_context(ThreadingHTTPServer((LOOPBACK, 0), Delay))
@@ -108,6 +117,9 @@ def pair(legacy_seat=-1, legacy_relay=False):
                        SDL_VIDEODRIVER="offscreen", SDL_AUDIODRIVER="dummy", no_proxy=LOOPBACK,
                        NO_PROXY=LOOPBACK)
             binary = "work/legacy_client" if n == legacy_seat else "work/room_client"
+            if playtest:
+                binary = "work/lan_client"
+                env["SLIPSTREAM_LAN_ROOM"] = f"{LOOPBACK}:{channel.server_port}"
             app = subprocess.Popen([str(Path(binary).resolve()), str(channel.server_port)],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, cwd=home, env=env)
             stack.callback(stop, app)

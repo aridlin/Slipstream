@@ -247,10 +247,8 @@ struct App {
 #endif
         hud.fromRookfall = storyMenu;
         hud.offerIntro = !preview && !inheritedDisplay && !storyMenu;
-        if (!sound.open()) {
-            std::cerr << "Audio unavailable: " << SDL_GetError() << "\n";
-            muted = true;
-        }
+        if (!sound.open())
+            std::cerr << "Audio unavailable, will retry: " << SDL_GetError() << "\n";
         if (!check) {
             // The ending shortcut can lead into a full run. Give that run
             // its own durable profile without touching either campaign.
@@ -285,7 +283,7 @@ struct App {
     }
     void applyRules() {
         // A board always uses the settings selected at launch.
-        if (game.convoy.active || hud.room.active())
+        if (game.convoy.active || hud.room.active() || game.team.drill)
             return;
         const bool changed = game.rules.peaceful != hud.settings.rules.peaceful;
         if (changed && rewind.active)
@@ -327,6 +325,7 @@ struct App {
 #include "damagetest.inc"
 #include "supplytest.inc"
 #include "console.inc"
+#include "crewtest.inc"
 #include "touch.inc"
 #include "crossingtest.inc"
 #include "journeytest.inc"
@@ -447,6 +446,10 @@ struct App {
         return route;
     }
     void restartRun() {
+        if (game.team.drill) {
+            crewDrill(game.team.drill);
+            return;
+        }
         if(hud.trial.active) {trialStart();return;}
         if (game.convoy.active) {
             startDistance(game.convoy.day != 0, game.convoy.custom ? &game.convoy.plan : nullptr);
@@ -1005,6 +1008,10 @@ struct App {
     void events() {
         SDL_Event e;
         while (running && SDL_PollEvent(&e)) {
+            if (e.type == SDL_AUDIODEVICEADDED || e.type == SDL_AUDIODEVICEREMOVED) {
+                sound.deviceEvent(e.adevice);
+                continue;
+            }
             if(e.type==SDL_DROPFILE || e.type==SDL_DROPTEXT) {
                 if(e.type==SDL_DROPFILE && e.drop.file) trialDrop(e.drop.file);
                 SDL_free(e.drop.file);
@@ -1101,6 +1108,8 @@ struct App {
                 game.pitch = clamp(game.pitch - e.motion.yrel * hud.settings.mouseScale(), -1.47f, 1.37f);
             }
         }
+        if (running)
+            sound.serviceDevice();
     }
     void physics() {
         if (hud.stunt.active()) {
@@ -1108,6 +1117,11 @@ struct App {
             return;
         }
         if (hud.room.active() && (game.dead || game.won)) return;
+        if (game.team.drill && !game.time &&
+            !(game.inCabin() ? input.fire || input.altFire : input.board)) {
+            input = {};
+            return;
+        }
         if (game.dead) {
             game.hitCue.remaining = max(0.f, game.hitCue.remaining - timestep);
             wait -= timestep;
@@ -1326,7 +1340,8 @@ struct App {
             y = hh * hud.pad.cursor.y;
         }
         hud.history.begin(hud.settings.graph);
-        bool peerVisible = game.peerLive;
+        if (game.team.drill) drillPartner();
+        bool peerVisible = game.peerLive && (!game.team.drill || game.team.other.role);
         bool watch = peerVisible && hud.room.state == RoomView::Down;
         world.partner = peerVisible && !watch ? &online.peer.model : nullptr;
         world.trialGhost=hud.trial.active && hud.trial.ticks>0 && hud.trial.ticks<=hud.trial.rivalTicks;
@@ -1974,7 +1989,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
     }
 #ifdef SLIPSTREAM_PLAYTEST
     if (!host && argc == 2 && std::string(argv[1]) == "--version") {
-        std::cout << "Slipstream 0.9 playtest (offline)\n";
+        std::cout << "Slipstream 0.9 playtest " << (playtest::relay().empty() ? "(offline)" : "(LAN)") << "\n";
         return 0;
     }
 #elif defined(SLIPSTREAM_DESKTOP_UPDATER)
@@ -1998,7 +2013,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         uint32_t seed = a.seeds();
         int diff = 1;
         bool story = false, reveal = false, menu = false, portrait = false;
-        std::string record,challengeFile;
+        std::string record,challengeFile,drill;
         for (int i = 1; i < argc; i++) {
             std::string arg = argv[i];
             if (arg == "--from-rookfall")
@@ -2017,6 +2032,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                 seed = std::stoul(argv[++i], nullptr, 16);
             else if (arg == "--difficulty" && i + 1 < argc)
                 diff = std::stoi(argv[++i]);
+            else if (arg == "--drill" && i + 1 < argc)
+                drill = argv[++i];
             else if (arg == "--ghost" && i + 1 < argc)
                 challengeFile = argv[++i];
             else if (arg.ends_with(".slip"))
@@ -2024,7 +2041,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             else if (arg == "--verify" && i + 1 < argc)
                 record = argv[++i];
             else {
-                std::cout << "Slipstream [--portrait] [--seed hex] [--difficulty 0|1|2] [--ghost race.slip] [--verify input-file]\n";
+                std::cout << "Slipstream [--portrait] [--seed hex] [--difficulty 0|1|2] [--drill pilot|gunner] [--ghost race.slip] [--verify input-file]\n";
                 return 0;
             }
         }
@@ -2039,6 +2056,11 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         if (portrait)
             a.togglePortrait();
         if (!story && !host && record.empty() && !challengeFile.empty()) a.trialDrop(challengeFile);
+        else if (!story && !host && record.empty() && !drill.empty()) {
+            if (drill != "pilot" && drill != "gunner")
+                throw std::runtime_error("Choose --drill pilot or --drill gunner");
+            a.crewDrill(drill == "pilot" ? Game::Team::Pilot : Game::Team::Gunner);
+        }
         // The unlocked Rookfall title shortcut uses the same profile as the ending.
         if ((story && (!menu || reveal)) || record == "story") {
             a.act(a.hud.hasSave ? ContinueRun : Play);
@@ -2055,7 +2077,9 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             if (!sabotageRun(a.game,1,1,false,shot) || glGetError()!=GL_NO_ERROR)
                 throw std::runtime_error("Boarding route failed");
             std::cout << "Boarded Cathedral, cut the power and escaped to deck " << a.game.floor << "\n";
-        } else if (record == "intro")
+        } else if (record == "crew")
+            a.verifyCrew();
+        else if (record == "intro")
             a.introSmoke();
         else if (record == "tanker")
             a.previewTanker();

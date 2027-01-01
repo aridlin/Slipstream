@@ -1,8 +1,10 @@
 // Private loopback integration driver. One real App, HTTP worker and pilot
 // per process. The controller passes only a local port, never a service URL.
 #include <string>
+#ifndef SLIPSTREAM_PLAYTEST
 static std::string endpoint;
 #define SLIPSTREAM_ROOM_URL endpoint.c_str()
+#endif
 #define main unusedRoomEntry
 #include "../src/main.cpp"
 #undef main
@@ -15,7 +17,16 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     int port = std::stoi(argv[1]);
     assert(port > 0 && port <= 65535);
+#ifdef SLIPSTREAM_PLAYTEST
+    for (auto bad : {"", "0.0.0.0:8000", "1.1.1.1:8000", "localhost:38000",
+                     "172.32.0.1:9210", "192.168.3.8:70000", "10.0.0.1:8000/path"})
+        assert(playtest::roomURL(bad).empty());
+    for (auto ok : {"10.24.0.1:1234", "172.31.0.1:9210", "192.168.3.8:65535"})
+        assert(!playtest::roomURL(ok).empty());
+    assert(playtest::relay() == "http://127.0.0.1:" + std::to_string(port) + "/slipstream/rooms/");
+#else
     endpoint = "http://127.0.0.1:" + std::to_string(port) + "/slipstream/rooms/";
+#endif
     App app;
     auto &g = app.game;
     auto &v = app.hud.room;
@@ -60,6 +71,44 @@ int main(int argc, char **argv) {
             for (auto t : {SDL_FINGERDOWN, SDL_FINGERUP}) {
                 e.type = t;
                 app.touchEvent(e);
+            }
+        } else if (command == "lift") {
+#include "lift_client.inc"
+        } else if (command == "crew") {
+            std::string action;
+            std::cin >> action;
+            if (action == "state") {
+                std::cout << g.team.pilot << ' ' << g.team.remote << ' ' << std::lround(1000 * g.fleet[0].helm.x)
+                          << ' ' << g.floor << ' ' << m.reserved << ' ' << v.pending << ' ' << g.run.cash
+                          << ' ' << (g.run.pendingGun == ArcCaster) << ' ' << g.run.pickupStage << ' '
+                          << g.run.owns(ArcCaster) << ' ' << v.message.ends_with("COLLECTED") << ' '
+                          << (app.mode == Mode::Supplies) << ' ' << g.seed << ' ' << (g.damage > 0) << std::endl;
+                continue;
+            } else if (action == "order") {
+                assert(app.mode == Mode::Shop && g.run.stage == 3 && g.run.marketGun(1) == ArcCaster);
+                int price = g.run.cost(g.run.offers[1]), balance = g.run.cash;
+                app.keydown(SDLK_2);
+                assert(g.run.pendingGun == ArcCaster && g.run.cash == balance - price);
+            } else if (action == "cargo") {
+                // Suggested cargo can include an automatic Drop Line.
+                // Choose another offered kit to preserve the fall fixture.
+                assert(app.mode == Mode::Supplies);
+                auto choices = g.run.supplyChoices();
+                auto it = std::find_if(choices.begin(), choices.end(), [](int id) { return id >= Run::FirstTrial; });
+                assert(it != choices.end());
+                app.keydown(SDLK_1 + int(it - choices.begin()));
+                assert(!g.run.saves);
+            } else if (action == "steer") {
+                assert(g.floor == 0 && g.peerLive && g.team.capable);
+                g.p = g.fleet.front().pose.world({0, 0, -5});
+                for (int j = 0; j < 72; ++j) {
+                    app.input = {.x = 1, .board = true};
+                    app.physics();
+                }
+                app.input = {};
+                assert(g.team.pilot == 0);
+            } else {
+                assert(false);
             }
         } else if (command == "series") {
             std::cout << v.sprint << ' ' << v.ready << ' ' << v.peerReady << ' ' << v.rematch() << ' '

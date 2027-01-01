@@ -51,6 +51,7 @@ struct AirAudio {
     };
     Engine buffeting, cloth, slap, roar, vanes, turbine;
     Engine couriers[3];
+    Engine liftRotor, liftPower;
     float jetPan = 0, jetPanGoal = 0, rotorPan = 0, rotorPanGoal = 0;
     float jetRate = 1, jetRateGoal = 1, rotorRate = 1, rotorRateGoal = 1;
     float jetMix = 1, jetMixGoal = 1, rotorMix = 1, rotorMixGoal = 1;
@@ -107,6 +108,24 @@ struct AirAudio {
                 jets.add(plane + vec3(x,-3.9f,-1.4f) - ear, -motion, right, forward, .95f);
             jets.add(plane + vec3(g.tankerSide()*17.15f,-10.7f,35.86f) - ear, -motion, right, forward, .72f);
         }
+        // Keep the captured gunship separate from passing convoy rotors.
+        // Match the model origin in drawLift and the hub in rotorcraft().
+        // The door gunner hears the hub inboard. The pilot sits below it.
+        if (g.flyingLift() || ((g.peerLive || g.team.bridge) && g.team.other.role == Game::Team::Pilot)) {
+            const auto &seat = g.flyingLift() ? g.team.seat : g.team.other;
+            const auto origin = g.flyingLift() ? g.p : g.peerPos;
+            const auto hub = origin + seat.rotation() * vec3(0, 3.22f, 1.45f);
+            Group lift;
+            lift.add(hub - ear, seat.v - motion, right, forward, sat(.57f + .043f * seat.v.y));
+            const float cabin = g.flyingLift() ? .64f : 1.f;
+            const float power = lift.load();
+            liftRotor.play(a_blade, (.26f + .13f * power) * cabin * lift.presence(),
+                           lift.side(), (.86f + .18f * power) * lift.pitch(), 5);
+            liftPower.play(a_turbine, (.073f + .054f * power) * cabin * lift.presence(),
+                           lift.side() * .62f, (.70f + .21f * power) * lift.pitch(), 6);
+        } else {
+            liftRotor.target = liftPower.target = 0;
+        }
         // The old proximity inputs include wrecks and count compact planes as
         // full-size jets. Gate those layers against surviving engine groups.
         jetMixGoal = sat(4 * jets.level + .22f * fans.level);
@@ -125,7 +144,7 @@ struct AirAudio {
         float tow = g.current == Game::Draft ? field * g.draft : 0;
         float dive = sat(-g.velocity.y / 23.f);
         float pace = sat(g.speed / 36.f);
-        bool cabin = g.inCabin();
+        bool cabin = g.inCabin() || g.flyingLift();
         shieldGoal = cabin ? .14f : (1 - .37f * g.slidePose) * (1 - .56f * tow);
         // Incoming air comes from the opposite side to the lateral impulse.
         const float crosswind = g.gust() / 10.8f;
@@ -166,6 +185,8 @@ struct AirAudio {
         roar.mix(l, r);
         vanes.mix(l, r);
         turbine.mix(l, r);
+        liftRotor.mix(l, r);
+        liftPower.mix(l, r);
         for (auto &pass : couriers)
             pass.mix(l, r);
     }

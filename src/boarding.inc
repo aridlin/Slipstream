@@ -48,7 +48,13 @@ void Game::cabinTick(Enemy &e, Input i) {
     grabPoint += p - goal;
     if (rideTime < .44f)
         return;
-    if (i.board && !e.stolen) {
+    if (captureReady() && i.board) {
+        e.detachTime += dt;
+        if (e.detachTime >= .2f) {
+            takeControls(e);
+            return;
+        }
+    } else if (i.board && !e.stolen) {
         e.detachTime += dt;
         if (e.detachTime >= .42f) {
             e.stolen = run.rotary = true;
@@ -71,7 +77,7 @@ void Game::cabinTick(Enemy &e, Input i) {
             flags |= Contact;
             e.pilot = max(0, e.pilot - rules.gunDamage(weapon == Riveter ? 1 : 2, e.pilotFraction));
             if (!e.pilot) {
-                e.muzzle = 0;
+                e.muzzle = e.detachTime = 0;
                 e.fall = dt;
                 explode(e.pos + rot * vec3(0, 1.35f, 0), .69f);
                 return;
@@ -109,11 +115,12 @@ void Game::crashTick(Enemy &e) {
 void Game::rotaryTick(Input i) {
     // At 144 Hz a belt contains exactly 144 impulses. Tapping the trigger
     // neither wastes the unused fraction nor gives a free first round.
-    spinning = run.rotary && i.board && !i.fire && ride < 0 && mantle < 0 && !clinging && !summon &&
+    spinning = aboard() ? (onRail() && i.fire) : run.rotary && i.board && !i.fire && ride < 0 && mantle < 0 && !clinging && !summon &&
                rocketFX <= 0 && (run.belt || run.scrap);
     // Keep the cadence through trigger releases. A tap can kick on the
     // first shot, but it cannot reset the barrel or buy a free impulse.
     const bool fired = spinning && rotaryClock++ % 8 == 0;
+    if (fired && onRail()) ++team.shots;
     rotorHeat = clamp(rotorHeat + (spinning ? 10.f : -4.f) * timestep, 0.f, 1.f);
     if (!spinning && (i.fire || i.altFire || ride >= 0 || mantle >= 0 || summon || rocketFX))
         rotorHeat = 0;
@@ -122,25 +129,25 @@ void Game::rotaryTick(Input i) {
     spin = fmodf(spin + rotorHeat * 31.f * timestep, 6.283185f);
     if (!spinning)
         return;
-    if (!run.belt) {
+    if (!aboard() && !run.belt) {
         --run.scrap;
         run.belt = 144;
     }
-    --run.belt;
+    if (!aboard()) --run.belt;
     const auto dir = sight();
     // On deck each shot breaks static friction, then the boots catch.
     // The gentler sustained force lets the player steer between shots.
     const bool planted = floor >= 0 && !sliding() && !dashLeft;
     const float push = planted ? 9.f * timestep + (fired ? 3.5f : 0.f)
                                : 20.f * timestep + (fired ? 1.95f : 0.f);
-    velocity -= vec3(dir.x, 0, dir.z) * push;
+    if (!aboard()) velocity -= vec3(dir.x, 0, dir.z) * push;
     const float pace = glm::length(vec2(velocity.x, velocity.z));
     if (pace > 48.f) {
         velocity.x *= 48.f / pace;
         velocity.z *= 48.f / pace;
     }
     speed = min(48.f, pace);
-    if (floor < 0) {
+    if (!aboard() && floor < 0) {
         // Arrest a fast fall more firmly, then settle just below hover.
         // Over eight ticks the short kick and seven returns sum to zero.
         const float brake = clamp((-velocity.y - 1.1f) * 2.65f, 0.f, 20.f);

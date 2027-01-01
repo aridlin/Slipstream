@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "lan.hpp"
 #include "items.hpp"
 #include "storylines.hpp"
 #include "airbattle.hpp"
@@ -272,7 +273,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     const auto legible = legibleAccent(r.theme()), reversed = accentText(r.theme());
     const bool touch = pad.enabled;
 #ifdef SLIPSTREAM_PLAYTEST
-    constexpr const char *roomLabel = "PRACTICE";
+    const char *roomLabel = playtest::relay().empty() ? "PRACTICE" : "LAN PLAY";
 #else
     constexpr const char *roomLabel = "MULTIPLAYER";
 #endif
@@ -1098,7 +1099,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             for (int j = 0; j < 3; j++)
                 box(182 + j * 55, 718, 53, 11, g.flow > j * .34f ? accent : white);
         }
-        if (!c.peaceful && (g.weapon || c.stage >= 3)) {
+        if (!g.aboard() && !c.peaceful && (g.weapon || c.stage >= 3)) {
             if (g.floor >= 0 && g.fleet[g.floor].weak()) {
                 rect(30, 83, 133, 30, black);
                 center(96, 104, "LIGHT FRAME", 15, white);
@@ -1125,12 +1126,12 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         if (!g.dead) {
             rect(cx - 4, 401, 8, 8, black);
             rect(cx - 2, 403, 4, 4, white);
-            if (g.weapon)
+            if (g.onRail() || (!g.aboard() && g.weapon))
                 for (float s : {-1.f, 1.f})
                     for (float t : {-1.f, 1.f}) {
                         vec2 d(s, t);
                         float a =
-                            9 + (g.weapon == 1 ? 10 * g.recoil() : g.shotFX * 43) + (g.weapon == 2 ? 7 : 0);
+                            g.onRail() ? 9 + 90 * g.shotFX : 9 + (g.weapon == 1 ? 10 * g.recoil() : g.shotFX * 43) + (g.weapon == 2 ? 7 : 0);
                         if (g.hitFX > 0) {
                             float radius = 5 + ease(g.hitFX / .13f) * 3;
                             line(vec2(cx, 405) + d * radius, vec2(cx, 405) + d * (radius + 6), 5, black);
@@ -1310,7 +1311,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             else if (g.hasTanker() && g.last == 4 && g.ride < 0 && !g.reel.rest &&
                      g.p.z > g.hose(0).z - 1 && g.p.z < g.hose(0).z + 32)
                 call = dash + "   BURST THROUGH THE BASKET";
-            else if (g.inCabin())
+            else if (g.inCabin() || g.aboard() || g.canJoinLift())
                 call = "";
             else if (g.onMissile() && !c.airburst)
                 call="";
@@ -1420,6 +1421,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 else if (canBurst && !g.dashes && (airborne || g.last > 0))
                     call = dash + " IN MIDAIR TO CROSS LONG GAPS";
             }
+            if (g.team.drill && !g.team.released) call.clear();
+            if (g.team.drill && g.team.released && g.floor >= 0)
+                call = touch ? "LANDED   /   PAUSE TO RETRY" : "LANDED   /   HOLD " + key(Settings::Restart) + " TO RETRY";
             if (!call.empty() && (g.started || g.echo.active) && r.rewindPhase < 0 && resetProgress <= 0 && command.empty() &&
                 !wires.open)
                 badge(cx, 657, call, accent);

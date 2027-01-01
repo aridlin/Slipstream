@@ -55,11 +55,21 @@ void verifyPortrait() {
     require(std::string(profileName(false)) == "Slipstream-09-test" && !telemetry.enabled(),
             "Playtest profile is not isolated");
     keydown(SDLK_p);
-    require(hud.console.open && !hud.room.active(), "Practice did not open");
-    frame("work/playtest-practice.png");
-    keydown(SDLK_2);
-    keydown(SDLK_5);
-    keydown(SDLK_RETURN);
+    if (playtest::relay().empty()) {
+        require(hud.console.open && !hud.room.active(), "Practice did not open");
+        frame("work/playtest-practice.png");
+        keydown(SDLK_2);
+        keydown(SDLK_5);
+        keydown(SDLK_RETURN);
+    } else {
+        require(hud.room.state == RoomView::Lobby && !hud.console.open, "LAN lobby unavailable");
+        frame("work/playtest-lan.png");
+        keydown(SDLK_ESCAPE);
+        require(!hud.room.active(), "LAN lobby exit");
+        hud.console.edit = "flight 25";
+        hud.console.open = true;
+        executeCommand();
+    }
 #else
     hud.console.edit = "flight 25";
     hud.console.open = true;

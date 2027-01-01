@@ -6,7 +6,7 @@ void Terminal::draw(HUD &ui, const Theme &theme, bool touch) {
     constexpr float scale = 3;
     const float uw = ui.width / scale, uh = 810 / scale;
     const unsigned paper = theme.paper, black = theme.ink, red = theme.accent;
-    const char *debugHelpPages[][3] = {{"AURELIA    THEFT    ENDING    EXIT",
+    const char *debugHelpPages[][3] = {{"PILOT GUNNER AURELIA THEFT ENDING EXIT",
                                         "FLOOR 1-30   HEAL   REFILL   NEXT",
                                         "GUNSHIP  MISSILE  BOSS  FLOORMART"}};
     const char *debugInput = edit.c_str(), *debugStatus = status.c_str();

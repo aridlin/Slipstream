@@ -25,9 +25,21 @@ bool Game::aimingAlly(float radius) const {
     float dist = glm::length(delta);
     return dist < radius && glm::dot(delta, sight()) > dist * .94f - .54f;
 }
+bool Game::catchReady() const {
+    if (!linked || !peerLive || !team.capable || team.busy() || team.gripCD || team.other.role ||
+        ride >= 0 || mantle >= 0 || aboard() || dead || won || !canClimb() || peerFloor >= 0)
+        return false;
+    // A falling partner who reaches back buys the anchored pilot extra reach.
+    float reach = team.help && floor >= 0 ? 7.6f : 4.8f;
+    if (glm::distance(peerPos, p) > reach)
+        return false;
+    vec3 hand = peerPos + vec3(0, 1.42f, 0), over = hand;
+    over.y = max(over.y, p.y + 1.41f);
+    return clearReach(*this, over) && clearSegment(*this, over, hand);
+}
 bool Game::teamSend(int action) {
     auto &a = team;
-    if (a.busy() || !linked || !peerLive || !a.capable || dead || won || ride >= 0 || mantle >= 0)
+    if (aboard() || a.busy() || !linked || !peerLive || !a.capable || dead || won || ride >= 0 || mantle >= 0)
         return false;
     if (action != Team::Hand && !clearReach(*this, peerPos + vec3(0, 1, 0)))
         return false;
@@ -47,18 +59,8 @@ bool Game::teamSend(int action) {
         cool = max(cool, altCool);
         syncHands();
     } else if (action == Team::Hand) {
-        if (peerFloor >= 0 || a.gripCD || !canClimb() || glm::distance(peerPos, p) > 4.8f)
+        if (!catchReady())
             return false;
-        // Reach over the lip and down, without catching somebody
-        // directly underneath the fuselage through the floor.
-        vec3 hand = peerPos + vec3(0, 1.42f, 0);
-        vec3 over = hand;
-        over.y = max(over.y, p.y + 1.41f);
-        if (!clearReach(*this, over))
-            return false;
-        for (auto &deck : fleet)
-            if (deck.wreck < 0 && hullContact(deck, deck.pose, over, hand, 0) < 1.f)
-                return false;
         a.gripCD = .86f;
     } else if (action == Team::Hook) {
         if (!aimingAlly(46) || (run.leftGun() != Harpoon && run.rightGun() != Harpoon))
@@ -73,6 +75,25 @@ bool Game::teamSend(int action) {
 }
 void Game::teamInput(Input &i) {
     auto &a = team;
+    if (a.drill) drillTick();
+    a.calling = a.dual && peerLive && !aboard() && floor < 0 && ride < 0 && mantle < 0 &&
+                velocity.y < -2.f && grabHands(i) && !a.pull;
+    if (i.board && !i.jump && !i.dash && canJoinLift()) {
+        a.seat = a.other;
+        a.seat.role = Team::Gunner;
+        a.evaded = false;
+        a.shots = a.launched = 0;
+        a.pilot = floor = section = -1;
+        a.mount = a.pull = slideTime = slidePose = dashLeft = buffer = hang = rideBuffer = 0;
+        a.calling = diving = gliding = false;
+        velocity = carry = {};
+        started = true;
+        a.gripCD = .86f;
+    }
+    if (aboard()) {
+        i.grab = i.rocket = i.pulse = i.board = i.altFire = false;
+        return;
+    }
     if (i.jump || i.dash || !peerLive || floor >= 0 || ride >= 0 || mantle >= 0)
         a.pull = 0;
     if (!i.board || i.jump || i.dash || !pilotSeat() || !peerLive || (a.remote == floor && a.guest))
@@ -100,6 +121,7 @@ void Game::teamTick() {
     auto &a = team;
     auto fade = [](float &value) { value = max(0.f, value - timestep); };
     fade(a.pull);
+    fade(a.struck);
     fade(a.gripCD);
     fade(a.sendFX);
     if (a.receiveFX > 0) {

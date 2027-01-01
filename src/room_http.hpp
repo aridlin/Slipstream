@@ -27,7 +27,10 @@
 #endif
 #endif
 
-#ifndef SLIPSTREAM_ROOM_URL
+#include "lan.hpp"
+#if defined(SLIPSTREAM_PLAYTEST)
+#define SLIPSTREAM_ROOM_URL playtest::relay().c_str()
+#elif !defined(SLIPSTREAM_ROOM_URL)
 #define SLIPSTREAM_ROOM_URL "https://aridlin.pl/slipstream/rooms/"
 #endif
 
@@ -229,6 +232,9 @@ class FlightHTTP {
             Request req{ticket, id};
             long status = 0;
             if (handle && headers && !set(handle, CURLOPT_URL, SLIPSTREAM_ROOM_URL) &&
+#ifdef SLIPSTREAM_PLAYTEST
+                !set(handle, CURLOPT_NOPROXY, "*") &&
+#endif
                 !set(handle, CURLOPT_HTTPHEADER, headers) && !set(handle, CURLOPT_POSTFIELDS, body.data()) &&
                 !set(handle, CURLOPT_POSTFIELDSIZE, long(body.size())) && !set(handle, CURLOPT_NOSIGNAL, 1L) &&
                 !set(handle, CURLOPT_CONNECTTIMEOUT_MS, 1500L) && !set(handle, CURLOPT_TIMEOUT_MS, 3500L) &&
@@ -323,8 +329,7 @@ class FlightHTTP {
         if (pending) return;
         pending = true;
 #ifdef SLIPSTREAM_PLAYTEST
-        (void)body;
-        invalid = true;
+        invalid = playtest::relay().empty() || !body.starts_with("S1 ") || body.size() > 8192;
 #else
         invalid = body.size() > 8192;
 #endif

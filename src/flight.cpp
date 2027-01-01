@@ -566,7 +566,7 @@ vec3 Game::rideContact(vec3 goal) const {
     // initial pull from a long-range grab onto the moving chassis.
     vec3 drift = p + wind * timestep;
     float step = .52f;
-    if (inCabin()) {
+    if (inCabin() || aboard()) {
         // The cabin moves incrementally with the runner. Its side hatch
         // can be more than two metres from the floor on a bailout.
         step = glm::distance(goal, drift);
@@ -986,7 +986,7 @@ void Game::moveRunner(Input i) {
         raceDraft();
     // Between two network samples the other pilot still travels with the
     // formation. Otherwise a 30 Hz frame can lose two metres of rope.
-    if (peerLive)
+    if (peerLive || team.bridge)
         peerPos += wind * dt;
     for (Craft &d : fleet)
         d.update(time);
@@ -1002,6 +1002,11 @@ void Game::moveRunner(Input i) {
         started = true;
     if (started)
         elapsed += dt;
+    if (aboard()) {
+        fallGrace = recoveryFX = 0;
+        liftTick(i);
+        return;
+    }
     if (ride >= 0)
         return;
     auto fade = [&](float &a) { a = max(0.f, a - dt); };
@@ -1302,7 +1307,7 @@ void Game::checkFall() {
     // Flying past the nose is recoverable. Only a drop below the formation
     // counts, including when turning back for a missed cargo ramp.
     const float depth = localDeckY() - p.y;
-    if (floor >= 0 || mantle >= 0 || ride >= 0 || depth <= 10.f) {
+    if (floor >= 0 || mantle >= 0 || ride >= 0 || aboard() || depth <= 10.f) {
         fallGrace = 0;
         return;
     }

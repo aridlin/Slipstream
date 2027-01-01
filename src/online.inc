@@ -32,12 +32,15 @@ void roomAction(int id) {
     auto &v = hud.room;
     if (id == OpenMultiplayer && mode == Mode::Menu && !v.active()) {
 #ifdef SLIPSTREAM_PLAYTEST
-        terminalToggle();
-        hud.console.edit = "flight ";
-        hud.console.status = "CHOOSE 1-30   /   5   10   15   20   25   30";
-#else
-        v.state = R::Lobby;
+        if (playtest::relay().empty()) {
+            terminalToggle();
+            hud.console.edit = "flight ";
+            hud.console.status = "CHOOSE 1-30   /   5   10   15   20   25   30";
+            hud.hot = None;
+            return;
+        }
 #endif
+        v.state = R::Lobby;
         hud.hot = None;
         return;
     }
@@ -76,7 +79,7 @@ void roomAction(int id) {
 bool canPassGun() const {
     int w = game.giftGun();
     auto &r = online.peer.model.run;
-    return w && !r.owns(w) && !r.second;
+    return online.peer.seen && w && !r.owns(w) && !r.second;
 }
 void passItem(bool gun) {
     if ((!gun || canPassGun()) && game.teamSend(gun ? Game::Team::Gun : Game::Team::Scrap)) {
@@ -263,9 +266,12 @@ void pollRoom(float delta) {
     if (m.peer.seen && m.phase == 'G') m.peer.blend(game, delta);
     // A disconnected pilot must not keep supplying draft, steering or
     // reach targets while the relay waits for their heartbeat to resume.
-    game.peerLive = m.peer.seen && m.phase == 'G' && !v.peerDown && !v.reconnecting &&
-                    m.peerAge < flightroom::Match::stale;
-    if (game.peerLive) {
+    const bool recent = m.peer.seen && m.phase == 'G' && !v.peerDown && m.peerAge < flightroom::Match::stale;
+    game.peerLive = recent && !v.reconnecting;
+    // Keep an existing seat through an isolated failed HTTP request.
+    // No new throws, catches, steering or boarding until a reply arrives.
+    game.team.bridge = recent && v.reconnecting && game.aboard();
+    if (game.peerLive || game.team.bridge) {
         const auto &other = m.peer.model;
         game.peerPos = other.p;
         game.peerFloor = other.floor;

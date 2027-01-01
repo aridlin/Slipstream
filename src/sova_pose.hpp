@@ -25,8 +25,8 @@ inline float cutProgress(const Game &g) {
 
 struct Side {
     vec3 hip{}, ankle{}, kneePole{}, shoulder{}, wrist{}, fingers{}, knuckles{}, elbowPole{};
-    vec3 wingTip{};
-    float pitch = 0;
+    vec3 wingTip{}, support = up;
+    float pitch = 0, toeYaw = 0;
 };
 struct Pose {
     vec3 hips{}, chest{}, across{}, sailNormal{};
@@ -50,6 +50,69 @@ inline float step(float p, float plant, float extension) {
         distance *= 1 - ease((t - end) / (.5f - end));
     }
     return p < .5f ? -distance : distance;
+}
+
+// Work in the support's local frame. A detached foil can be metres
+// from its former owner, at a completely different bank. In a long
+// Endless run, add the boot offset only after subtracting the origin.
+struct Contact {
+    vec3 point{}, normal = up;
+    bool found = false;
+};
+inline Contact footprint(const Game &g, const mat3 &inverse, vec3 at) {
+    if (g.floor < 0 || g.floor >= int(g.fleet.size()))
+        return {};
+    const auto &craft = g.fleet[g.floor];
+    if (g.section >= int(g.sections.size()))
+        return {};
+    const Section *piece = g.section >= 0 ? &g.sections[g.section] : nullptr;
+    const auto &m = piece ? piece->pose : craft.pose;
+    const mat3 deck = inverse * m.rot;
+    const vec3 base = m.local(g.p);
+    vec3 offset = glm::transpose(deck) * vec3(at.x, 0, at.z);
+    const vec3 vertical = glm::transpose(deck) * up;
+    offset -= vertical * (offset.y / max(.45f, vertical.y));
+    if (piece) {
+        if (piece->owner != g.floor || !piece->landable() || !piece->contains(base + offset, .035f))
+            return {};
+        return {deck * (offset - up * base.y), deck[1], true};
+    }
+    const int kind = craft.hull();
+    // Pick the continuous skin under the runner. A carrier roof above
+    // one's head and the wing over a nacelle are not footholds.
+    auto surface = [&](vec3 q) {
+        const auto c = profile(kind, q.x, q.z);
+        float h = -100.f;
+        for (int k = 0; k < c.n; ++k)
+            if (c.parts[k].hi > h && c.parts[k].hi < base.y + .8f)
+                h = c.parts[k].hi;
+        return h;
+    };
+    vec3 q = base + offset;
+    float h = surface(q);
+    if (abs(h - base.y) > .53f)
+        return {};
+    // Fit a tangent over the tread width. Ignore gaps and sharp steps
+    // on either side of the footprint instead of pitching into a hole.
+    auto slope = [&](vec3 axis) {
+        constexpr float radius = .072f;
+        const float a = surface(q - radius * axis), b = surface(q + radius * axis);
+        const bool left = abs(a - h) < .165f, right = abs(b - h) < .165f;
+        if (!left && !right)
+            return 0.f;
+        return clamp(((right ? b : h) - (left ? a : h)) / (radius * (left + right)), -1.65f, 1.65f);
+    };
+    const vec3 normal = glm::normalize(vec3(-slope(right), 1, slope(forward)));
+    q.y = h;
+    return {deck * (q - base), deck * normal, true};
+}
+
+// Height of the bottom of the pitched heel, tread, ball and toe in
+// suit.cpp. Roll the ankle about the contact instead of burying the toe.
+inline float soleHeight(float pitch) {
+    const float s = sinf(pitch), c = cosf(pitch);
+    return max({.082f * c + .08f * s, .095f * c + .015f * s, .091f * c - .058f * s,
+                .09f * c - .17f * s, .07f * c - .22f * s, .045f * c - .239f * s});
 }
 
 // Unload the sail before the feet hit. Sample the descent in the moving
@@ -77,19 +140,97 @@ inline float landing(const Game &g) {
                 blend = max(blend, 1 - ease(hit / .18f));
         }
     }
+    // Predict actual contact with a moving fragment, including its
+    // rotation about the centre. Do not flare over an expired section.
+    const vec3 velocity = g.velocity + wind + vec3(g.carry.x, 0, g.carry.z);
+    for (const auto &s : g.sections) {
+        if (!s.landable() || abs(g.p.z - s.pose.p.z) > 16.f)
+            continue;
+        const auto &m = s.pose;
+        const vec3 p = m.local(g.p);
+        if (p.y < -.012f || p.y > 9.f)
+            continue;
+        const vec3 v = glm::transpose(m.rot) * (velocity - m.v);
+        const float descent = s.spin.x * p.z - s.spin.z * p.x + v.y;
+        if (descent < -.1f) {
+            const float hit = max(0.f, -p.y / descent);
+            if (s.age + hit < s.stall && hit < .18f && s.contains(p + v * hit))
+                blend = max(blend, 1 - ease(hit / .18f));
+        }
+    }
     return blend;
 }
 
+inline bool changesRail(const Game &g) {
+    return g.mantle >= 0 && g.stepUp && g.stepHand && g.lastLip.z > 4.f && g.lastLip.y < g.lip.y - 1.f;
+}
+
+// Both the steering linkage and the fingers use the same local frame.
+// The pilot can look through a side window without turning the column.
+struct Controls {
+    mat3 seat, wheel;
+    vec3 hub;
+    vec3 grip(float side) const { return hub + wheel[0] * (.203f * side); }
+};
+inline Controls controls(const Game &g, const mat3 &inverse) {
+    const auto &seat = g.team.seat;
+    mat3 mount = inverse * seat.rotation();
+    return {mount, mount * mat3(Z(1.38f * seat.bank()) * X(.012f * seat.v.y)),
+            mount * vec3(0, 1.314f + .003f * seat.v.y, -.561f + .007f * seat.v.y)};
+}
+
+inline Pose mountedPose(const Game &g, const mat3 &inverse) {
+    const bool pilot = g.flyingLift();
+    const auto yoke = controls(g, inverse);
+    const vec3 normal = yoke.seat[1];
+    const vec3 across = glm::normalize(glm::cross(forward, normal));
+    const mat3 stance = pilot ? yoke.seat : mat3(across, normal, glm::cross(across, normal));
+    const float kick = pilot ? 0.f : rotaryKick(g);
+    const float brace = pilot ? 0.f : g.rotorHeat;
+    const float bank = g.team.seat.bank();
+    const mat3 torso = stance * mat3(Z(-.48f * bank) * X(-.135f - .15f * brace + .075f * kick));
+    Pose p;
+    p.hips = stance * vec3(.24f * bank, .875f - .043f * brace, .037f);
+    p.chest = p.hips + torso[1] * (.46f + .004f * sinf(g.time * 2.91f));
+    p.head = mat3(X(.73f * g.pitch) * Z(.38f * bank));
+    p.across = torso[0];
+    p.sailNormal = torso[2];
+    for (float s : {-1.f, 1.f}) {
+        auto &arm = s < 0 ? p.left : p.right;
+        arm.hip = p.hips + stance[0] * (.105f * s);
+        arm.kneePole = stance * vec3(.31f * s, 0, -1);
+        arm.ankle = stance * vec3(.19f * s, .096f, pilot ? -.207f : .141f * s);
+        arm.support = normal;
+        arm.toeYaw = pilot ? -g.yaw : 0;
+        arm.shoulder = p.chest + torso * vec3(.207f * s, -.043f, .046f * kick);
+        arm.elbowPole = stance * vec3(.51f * s, -.94f, .42f);
+        arm.wrist = yoke.grip(s) + yoke.wheel * vec3(s * .043f, 0, .057f);
+        arm.fingers = -yoke.wheel[2];
+        arm.knuckles = s * yoke.wheel[0];
+    }
+    return p;
+}
+
 inline Pose solve(const Game &g, const mat3 &inverse, float wing, float slide, float touchdown) {
+    if (g.flyingLift() || g.onRail())
+        return mountedPose(g, inverse);
     Pose pose;
     const bool hanging = g.mantle >= 0;
     const bool mounted = g.ride >= 0 && !g.clinging;
     const float climb = g.pulling ? sat(g.grip / max(.02f, g.gripDuration)) : 0;
+    // The mantle path is already on its way over the rim when gravity
+    // resumes. Lead with the boot and carry the landing through the exit.
+    touchdown = max(touchdown, ease((climb - .29f) / .42f));
     // The reaching hand takes the strain before the rest of the body.
     const float catchUp = ease((g.gripAge + g.grip) / .092f);
     const float hold = hanging ? catchUp * (1 - ease((climb - .29f) / .64f)) : 0;
     const float stepUp = g.rung ? sinf(tau * .5f * g.shiftTime / Game::handTime) : 0;
-    const float active = g.hands == 1 ? -1.f : g.hands == 2 ? 1.f : 0.f;
+    const float hand = g.hands == 1 ? -1.f : g.hands == 2 ? 1.f : 0.f;
+    // The winding shoulder leads the weight transfer. In a one-handed
+    // climb the weapon stays on the same side throughout.
+    const bool transfer = changesRail(g) && !g.weapon;
+    const float shift = g.pulling ? climb * 2.45f : 1 - g.shiftTime / Game::handTime;
+    const float active = transfer ? hand * (2 * ease(shift * 1.26f) - 1) : hand;
     const float mount = g.ride >= 0 ? ease(g.rideTime / .135f) : 0;
     const float ride = mounted ? mount : 0;
     const float caught = g.clinging ? mount : 0;
@@ -227,10 +368,15 @@ inline Pose solve(const Game &g, const mat3 &inverse, float wing, float slide, f
         const float lift = ease((p - .049f) / .232f) * (1 - ease((p - .286f) / .66f));
         const float toe = ease((p - .049f) / .187f) * (1 - ease((p - .32f) / .4f));
         const float heel = ease((p - .61f) / .175f) * (1 - ease((p - .791f) / .155f));
-        vec3 running{s * (.122f + lateral * .148f) + travel.x * step(p, .024f, .197f),
+        vec3 running{s * (.122f + lateral * .148f),
                      .096f + lift * (.471f - .227f * lateral),
-                     travel.z * step(p, .053f, .465f) + .086f * s * travel.x};
+                     .086f * s * travel.x};
         vec3 ankle = glm::mix(vec3(s * .157f, .096f, -.041f + .095f * s), running, pace);
+        // A slow jog still covers the full planted distance. Slowing
+        // down changes swing height and leaves the stance velocity alone.
+        const float moving = ease(g.speed / 1.35f);
+        ankle.x += moving * travel.x * step(p, .024f, .197f);
+        ankle.z += moving * travel.z * step(p, .053f, .465f);
         float angle = pace * (.172f * heel - toe * (.937f - .48f * lateral));
         const float high = .5f + .5f * s * lead;
         // Thrust off one boot, drive the other knee, and extend into
@@ -240,8 +386,9 @@ inline Pose solve(const Game &g, const mat3 &inverse, float wing, float slide, f
                   .31f - .531f * high + .225f * rise * (1 - high)};
         leap.z += .19f * dive + .199f * burst + .033f * s * flutter;
         leap.y += .093f * high * fall + .123f * burst;
-        ankle = glm::mix(ankle, leap, air);
-        angle = std::lerp(angle, -.82f + .61f * high + .28f * fall - .39f * burst, air);
+        const float freeLeg = g.floor < 0 ? air : 0.f;
+        ankle = glm::mix(ankle, leap, freeLeg);
+        angle = std::lerp(angle, -.82f + .61f * high + .28f * fall - .39f * burst, freeLeg);
         // Keep a stagger through touchdown even as the stride clock starts
         // advancing again. The existing landing spring absorbs the weight.
         ankle = glm::mix(ankle, vec3(s * .197f, .096f, -.041f + .163f * s), touchdown);
@@ -261,12 +408,26 @@ inline Pose solve(const Game &g, const mat3 &inverse, float wing, float slide, f
         if (hanging) {
             // Brace the opposite boot on the next rail down. Swing the
             // free knee over the lip before extending out of the vault.
-            float brace = .5f - .5f * s * (active ? active : 1.f);
+            const float brace = .5f - .5f * s * (hand ? active : 1.f);
             float liftKnee = ease(climb * 4.f) * (1 - ease((climb - .54f) * 2.4f));
-            vec3 tucked = glm::mix(vec3(s * .192f, .082f, .212f + .051f * breath),
-                                   vec3(s * .234f, .292f, -.328f), brace);
+            const vec3 tread(s * .234f, .12f + .077f + .092f, -.309f);
+            vec3 tucked = glm::mix(vec3(s * .192f, .082f, .212f + .051f * breath), tread, brace);
             tucked.y += .188f * stepUp + (.336f - .101f * brace) * liftKnee;
             tucked.z += .178f * stepUp - .253f * liftKnee;
+            if (g.rung) {
+                // A lower bar supports the ball of the foot 77 mm above
+                // its centre. At the bottom rung there is only free air.
+                const int lowest = g.fleet[g.mantle].climb;
+                const bool bar = g.rung < lowest;
+                const float weight = bar ? brace * ease((shift - .34f) / .56f) : 0.f;
+                tucked = glm::mix(tucked, tread, weight);
+                // Sweep the toe behind the next bar on the way up.
+                const bool leftBottom = changesRail(g) && g.rung + 1 == lowest;
+                const float free = leftBottom ? 1 - ease(shift * 1.85f) : bar ? 0.f : 1.f;
+                tucked.z += .196f * stepUp + free * .122f * brace;
+                side.support = glm::normalize(glm::mix(up, edge[1], hold));
+            }
+            side.toeYaw = facing;
             ankle = glm::mix(ankle, edge * tucked, hold);
             angle = std::lerp(angle, -.56f * (1 - brace) + .2f * liftKnee, hold);
             pole = glm::mix(pole, edge * vec3(s * .61f, .24f, -.77f), hold);
@@ -305,6 +466,43 @@ inline Pose solve(const Game &g, const mat3 &inverse, float wing, float slide, f
         side.knuckles = glm::normalize(right * s + up * (.22f + .42f * fall));
         side.elbowPole = glm::mix(right * s * .54f - up * .61f - forward, -up - forward * .47f, wing);
         side.wingTip = side.shoulder + spine * vec3(s * .618f, -.108f, .015f + .026f * flutter * s);
+    }
+    if (g.floor >= 0) {
+        float sink = 0;
+        for (auto *limb : {&pose.left, &pose.right}) {
+            auto ground = footprint(g, inverse, limb->ankle);
+            if (!ground.found)
+                continue;
+            const float height = limb->ankle.y;
+            const float plant = 1 - ease((height - .12f) / .32f);
+            const float clearance = soleHeight(limb->pitch) + .001f;
+            // Keep the slide's heel down even as the upturned toe clears.
+            const float lift = max(0.f, height - std::lerp(.096f, .113f, slide));
+            const vec3 target = ground.point + ground.normal * max(height, clearance);
+            limb->support = glm::normalize(glm::mix(up, ground.normal, plant));
+            limb->ankle = glm::mix(limb->ankle, target, plant);
+            if (slide > 0)
+                limb->ankle += ground.normal * ((clearance + lift - max(height, clearance)) * slide * plant);
+            const vec3 leg = limb->hip - limb->ankle;
+            const float horizontal = leg.x * leg.x + leg.z * leg.z;
+            // Meet the downhill boot with both hips. A hard drop is a
+            // free foot, never a stretched leg pulling the rig apart.
+            if (leg.y > 0)
+                sink = max(sink, min(.18f, leg.y - sqrtf(max(0.f, .885f * .885f - horizontal))));
+        }
+        const vec3 drop = up * sink;
+        pose.hips -= drop;
+        pose.chest -= drop;
+        for (auto *limb : {&pose.left, &pose.right}) {
+            limb->hip -= drop;
+            limb->shoulder -= drop;
+            limb->wrist -= drop;
+            limb->wingTip -= drop;
+            const vec3 delta = limb->ankle - limb->hip;
+            const float reach = glm::length(delta);
+            if (reach > .89f)
+                limb->ankle = limb->hip + delta * (.89f / reach);
+        }
     }
     return pose;
 }

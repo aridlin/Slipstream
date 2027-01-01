@@ -139,10 +139,10 @@ struct Suit {
                  {.039f, 0, 0, web}},
                 true);
     }
-    void boot(vec3 foot, float side, float pitch, vec3 normal) {
+    void boot(vec3 foot, float side, float pitch, vec3 normal, float yaw) {
         // Project the runner's heading into the deck plane so that a planted
         // sole banks with its host instead of sliding through the skin.
-        vec3 across = unit(glm::cross(forward, normal));
+        vec3 across = unit(glm::cross(mat3(Y(yaw)) * forward, normal));
         mat3 surface{across, normal, glm::cross(across, normal)};
         mat3 turn = surface * mat3(Y(-side * .108f) * X(pitch));
         Frame f{foot, turn * right * side, turn * up, turn * forward};
@@ -173,7 +173,7 @@ struct Suit {
         }
     }
     void leg(vec3 hip, vec3 ankle, float side, float pitch, vec3 normal, float slide = 0,
-             const vec3 *bakedKnee = nullptr) {
+             const vec3 *bakedKnee = nullptr, float yaw = 0) {
         vec3 pole = glm::mix(forward + right * side * .155f, up + right * side * .32f, slide);
         vec3 knee = bakedKnee ? *bakedKnee : bend(hip, ankle, .445f, .445f, pole);
         Frame thigh = bone(hip, knee), calf = bone(knee, ankle);
@@ -213,7 +213,7 @@ struct Suit {
               {.063f, .064f, .036f, stripe, -.061f},
               {.094f, 0, 0, black, -.048f}},
              true);
-        boot(ankle, side, pitch, normal);
+        boot(ankle, side, pitch, normal, yaw);
     }
     void sleeve(vec3 shoulder, vec3 elbow, vec3 wrist, float side) {
         Frame upper = bone(shoulder, elbow);
@@ -657,6 +657,44 @@ struct Suit {
 #include "katana.inc"
 #include "talons.inc"
 #include "wingsuit.inc"
+    // Hinged flight yoke with two keyed grips. Its push rod stays
+    // seated at the floor while the hub rolls and pitches under load.
+    void flightYoke(const sova::Controls &c) {
+        const vec3 pivot = c.seat * vec3(0, .018f, -.739f);
+        const vec3 hinge = c.hub + c.seat * vec3(0, -.146f, -.107f);
+        linkBar(pivot, hinge, .035f, web);
+        linkBar(hinge, c.hub, .043f, rubber);
+        const Frame dial{c.hub, c.wheel[0], c.wheel[1], -c.wheel[2]};
+        loft<14>(dial, {{-.036f,0,0,tape}, {-.036f,.039f,.039f,tape}, {-.031f,.056f,.056f,black},
+                        {-.023f,.066f,.066f,flare},{.011f,.068f,.068f,rubber},{.049f,.052f,.052f,web},
+                        {.053f,0,0,rubber}});
+        for (float s : {-1.f, 1.f}) {
+            const vec3 lower = c.grip(s) - dial.y * .099f;
+            linkBar(c.hub, lower, .023f, web);
+            const Frame stem{lower,dial.x,dial.z,dial.y};
+            loft<10>(stem, {{-.024f,0,0,black},{-.019f,.035f,.036f,web},
+                            {.009f,.039f,.037f,rubber},{.02f,.026f,.027f,black},
+                            {.167f,.025f,.027f,web},{.172f,.029f,.031f,tape},
+                            {.189f,.032f,.033f,rubber},{.21f,.028f,.032f,black},
+                            {.216f,.018f,.018f,flare},{.218f,0,0,stripe}},true);
+            rib(stem.shifted(0,-.031f,.19f), .012f,.006f,-.009f,.009f,flare);
+            rib(breakRoll(dial.shifted(.012f*s,0,-.038f),.65f*s),.005f,.023f,-.001f,.001f,black);
+        }
+    }
+
+    // Right support grip mechanically tied to the six-barrel receiver.
+    Frame secondGrip(Frame gun) {
+        const vec3 p = gun.at(.355f, -.046f, -.049f);
+        linkBar(gun.at(.068f, -.041f, -.046f), p, .023f, web);
+        linkBar(gun.at(.069f, .006f, .124f), p, .014f, rubber);
+        const Frame handle{p, gun.x, gun.z, -gun.y};
+        loft<10>(handle, {{-.027f,0,0,web}, {-.027f,.035f,.037f,black},
+                          {.012f,.037f,.041f,web}, {.028f,.026f,.032f,rubber},
+                          {.156f,.026f,.032f,black},{.164f,.033f,.036f,tape},
+                          {.178f,.031f,.036f,black}, {.179f,0,0,web}}, true);
+        return {p + .021f * gun.y, gun.x, gun.y, gun.z};
+    }
+
     static float bodyYaw(const Game &g) {
         float focus = g.panelFocus();
         return focus ? g.yaw + focus * std::remainder(g.foes[g.ride].yaw - g.yaw, tau) : g.yaw;
@@ -668,8 +706,10 @@ struct Suit {
         const mat3 turn = mat3(Y(bodyYaw(g))), inverse = glm::transpose(turn);
         const bool third = r.following, chasePilot = third && !sonic;
         const float touchdown = chasePilot ? sova::landing(g) : 0;
-        const float slash = sova::cutProgress(g);
-        const bool canSpread = !sonic && form < .01f && g.ride < 0 && g.mantle < 0 && (!chasePilot || g.floor < 0);
+        const bool station = g.flyingLift() || g.onRail();
+        const bool winching = g.aboard() && !station;
+        const float slash = g.aboard() ? 1.f : sova::cutProgress(g);
+        const bool canSpread = !g.aboard() && !sonic && form < .01f && g.ride < 0 && g.mantle < 0 && (!chasePilot || g.floor < 0);
         const float spreadWing = canSpread ? ease(g.wingPose) * (1 - touchdown) * ease((slash - .8f) / .2f) : 0.f;
         const mat3 view(X(g.pitch) * Z(.5f * g.roll));
         vec3 eye = third ? vec3(0, g.eyeHeight(), 0) : inverse * (r.eye - g.p);
@@ -707,11 +747,12 @@ struct Suit {
         chest = glm::mix(chest, vec3(.048f + .033f * g.lean, .607f + breath, .078f), slide);
         runner.firstPerson = !third;
         sova::Pose pilot;
-        if (chasePilot) {
+        if (chasePilot || station) {
             pilot = sova::solve(g, inverse, spreadWing, slide, touchdown);
             hips = pilot.hips;
             chest = pilot.chest;
-            flightRig(pilot, spreadWing);
+            if (chasePilot)
+                flightRig(pilot, spreadWing);
             if (spreadWing > .01f) {
                 // Both seams share the actual leg anchors as the pilot
                 // banks. Bow only the free hem between the boots.
@@ -748,10 +789,14 @@ struct Suit {
             harness(hips, chest);
         if (form > .01f)
             breastplate(hips, chest, form);
-        bool launcherVisible = (g.summon > 0 || g.rocketFX > 0) && !g.clinging && !grab;
-        const bool rotary = g.rotorHeat > .01f && !g.inCabin() && !grab && !launcherVisible;
-        const int rightKind = g.weapon ? g.run.rightGun() : 0;
-        const int left = (!rightKind || g.run.leftGun()) ? g.weapon : 0;
+        if (g.flyingLift())
+            flightYoke(sova::controls(g, inverse));
+        Frame supportGrip{};
+        const bool launcherVisible = !g.aboard() && (g.summon > 0 || g.rocketFX > 0) && !g.clinging && !grab;
+        const bool rotary = g.onRail() ||
+            (!g.aboard() && g.rotorHeat > .01f && !g.inCabin() && !grab && !launcherVisible);
+        const int rightKind = !g.aboard() && g.weapon ? g.run.rightGun() : 0;
+        const int left = !g.aboard() && (!rightKind || g.run.leftGun()) ? g.weapon : 0;
         // Build the armed side first so a free hand can reach the exact
         // shell rims on either side. No cached pose to go stale after a rewind.
         ShellLoad assist{};
@@ -777,6 +822,14 @@ struct Suit {
                 mat4 rows = glm::transpose(r.vp);
                 vec3 x = inverse * unit(vec3(rows[0])), y = inverse * unit(vec3(rows[1])),
                      f = inverse * unit(vec3(rows[3]));
+                // The observer can orbit a partner without steering their
+                // barrel. Aim and recoil stay in the firing pilot's frame.
+                if (chasePilot) {
+                    const mat3 aim = inverse * mat3(Y(g.yaw) * X(g.pitch));
+                    x = aim[0];
+                    y = aim[1];
+                    f = -aim[2];
+                }
                 const float age = .16f - shotFX;
                 const bool twin = kind == Shotgun && !launcherHand && !rotary;
                 const float push = stroke(age, 0, .018f, .022f, .116f);
@@ -841,16 +894,19 @@ struct Suit {
                     else
                         gun = breakRoll(gun, .065f * g.rotorHeat * sinf(g.spin));
                     tool(gun, g, kick, eye, kind, shotFX, rotary, cycle, s);
+                    if (g.onRail())
+                        supportGrip = secondGrip(gun);
                 }
             }
             const auto &limb = s < 0 ? pilot.left : pilot.right;
             const float leader = s * sinf(phase + .47f);
             float push = 0, angle;
             vec3 hip = hips + right * s * .105f, ankle, support = up;
-            if (chasePilot) {
+            if (chasePilot || station) {
                 hip = limb.hip;
                 ankle = limb.ankle;
                 angle = limb.pitch;
+                support = limb.support;
                 if (riding) {
                     const auto &mount = g.foes[g.ride];
                     support = inverse * mat3(Y(mount.yaw) * X(mount.pitch) * Z(mount.bank)) * up;
@@ -894,7 +950,7 @@ struct Suit {
                     angle = 0;
                 }
             }
-            if (g.floor >= 0) {
+            if (!chasePilot && !station && g.floor >= 0) {
                 auto &m = g.fleet[g.floor].pose;
                 vec3 local = m.local(g.p + turn * vec3(ankle.x, 0, ankle.z));
                 float h = roof(g.fleet[g.floor].hull(), local.x, local.z);
@@ -928,9 +984,9 @@ struct Suit {
                     side.knee = bend(hip, side.ankle, .35f, .43f, forward + right * s * .21f);
             } else if (form > .01f)
                 talonLeg(hip, ankle, s, angle, support, form);
-            else if (chasePilot) {
+            else if (chasePilot || station) {
                 vec3 knee = bend(hip, ankle, .445f, .445f, limb.kneePole);
-                leg(hip, ankle, s, angle, support, slide, &knee);
+                leg(hip, ankle, s, angle, support, slide, &knee, limb.toeYaw);
             } else
                 leg(hip, ankle, s, angle, support, slide);
             // The leading arm opposes the leading knee. Tuck the wrists for
@@ -956,7 +1012,7 @@ struct Suit {
                 direction = unit(vec3(s * .17f, .03f, -1));
                 normal = up;
             }
-            if (chasePilot) {
+            if (chasePilot || station) {
                 shoulder = limb.shoulder;
                 wrist = limb.wrist;
                 direction = limb.fingers;
@@ -974,14 +1030,9 @@ struct Suit {
                 if (braceHand && !armed) {
                     vec3 brace(s * .442f + .04f * g.lean, .051f + abs(chatter), -.408f + chatter * 3);
                     vec3 n = up;
-                    if (g.floor >= 0) {
-                        auto &d = g.fleet[g.floor];
-                        vec3 local = d.pose.local(g.p + turn * vec3(brace.x, 0, brace.z));
-                        float h = roof(d.hull(), local.x, local.z);
-                        if (h > -5) {
-                            n = inverse * d.pose.rot[1];
-                            brace.y += clamp((h - local.y) / max(.6f, n.y), -.13f, .13f);
-                        }
+                    if (const auto ground = sova::footprint(g, inverse, brace); ground.found) {
+                        n = ground.normal;
+                        brace = ground.point + n * brace.y;
                     }
                     shoulder += slide * vec3(0, -.071f, -.084f);
                     float plant = ease((slide - .12f) / .88f);
@@ -1064,9 +1115,29 @@ struct Suit {
                 if (chasePilot) {
                     // The view can turn freely. Keep the glove on the same
                     // lip in deck space until the shoulder passes over it.
+                    const bool transfer = sova::changesRail(g);
                     if (g.rung)
                         planted += .064f * edgeUp;
-                    reach *= 1 - ease((u - .17f) / .27f);
+                    if (transfer) {
+                        // The trailing hand bears weight until the reaching
+                        // hand passes it. Keep the glove on the moving rail,
+                        // even as both hips rise a full rung.
+                        const float shift = g.pulling ? 2.45f * u : 1 - g.shiftTime / Game::handTime;
+                        const float pass = ease((shift - .045f) / .52f);
+                        if (!(g.hands & (s > 0 ? 2 : 1)) && !g.weapon) {
+                            planted = inverse * (m.world(g.lastLip) - g.p) +
+                                      tangent * (s * .237f) - edgeForward * .082f + edgeUp * .106f;
+                            reach = 1 - pass;
+                        } else if (!g.weapon)
+                            reach *= pass;
+                    } else if (g.rung)
+                        reach *= ease(g.gripAge / .085f);
+                    if (transfer && g.pulling) {
+                        // Press the palm down through the top-out, then
+                        // let go as the shoulder moves over the rim.
+                        reach *= 1 - ease((u - .31f) / .21f);
+                    } else
+                        reach *= 1 - ease((u - .17f) / .27f);
                     shoulder += reach * (.046f * edgeForward + .068f * edgeUp);
                 } else {
                     // In the eye view a turn along the rail can put the
@@ -1140,6 +1211,28 @@ struct Suit {
                 wrist = gun.at(.043f * s, -.111f, -.044f);
                 direction = gun.z;
                 normal = gun.x * s;
+            }
+            if (g.flyingLift()) {
+                wrist = limb.wrist;
+                direction = limb.fingers;
+                normal = limb.knuckles;
+                hold = true;
+            } else if (g.onRail() && s > 0 && !g.dead && !g.won) {
+                wrist = supportGrip.at(.043f, -.111f, -.044f);
+                direction = supportGrip.z;
+                normal = supportGrip.x;
+                hold = true;
+            } else if (winching) {
+                // Both hands take the strain along the incoming line.
+                vec3 eyelet = vec3(0, 1.11f, 0) + inverse * g.sight() * .54f;
+                vec3 to = inverse * (g.peerPos + g.team.seat.rail() + vec3(0,1.27f,0) - g.p);
+                vec3 rope = unit(to - eyelet, up);
+                vec3 grip = eyelet + (.065f + .062f * s) * rope;
+                vec3 pull = grip - shoulder;
+                wrist = shoulder + unit(pull) * clamp(glm::length(pull) - .08f, .12f, .635f);
+                normal = unit(glm::cross(rope, forward), right) * -s;
+                direction = unit(rope - normal * .17f);
+                hold = true;
             }
             if (sword) {
                 const mat3 space = third ? mat3(sonic ? .67f : 1.f) : view;
@@ -1263,7 +1356,7 @@ vec3 chaseWeapon(const Game &g, bool sonic, float side) {
     // Carry the break action clear of the helmet in chase view. Tuck
     // the elbow back as the wrist moves sideways to preserve arm length.
     const int kind = side > 0 ? g.run.rightGun() : g.weapon;
-    const bool twin = kind == Shotgun && g.rotorHeat <= .01f && g.mantle < 0;
+    const bool twin = !g.aboard() && kind == Shotgun && g.rotorHeat <= .01f && g.mantle < 0;
     const vec3 anchor(side * (twin ? .505f : .275f), 1.35f - .69f * g.slidePose - .082f * g.airborne, -.07f);
     const mat3 pitch(X(g.pitch));
     vec3 origin = anchor + pitch * vec3(0, .056f, twin ? -.358f : -.416f);

@@ -90,7 +90,7 @@ bool canSnag(const Game &g, vec3 point, float reach) {
 } // namespace
 
 bool Game::grabbable(const Enemy &e) const {
-    if (!canClimb()) return false;
+    if (!canClimb() || e.pattern == Enemy::Pursuer) return false;
     if (e.kind == Gunship)
         return e.hp > 0 && e.pilot && !e.stolen && unhook <= 0 && e.arrival <= 0 &&
                canSnag(*this, e.pos + mat3(Y(e.yaw)) * vec3(-1.7f * e.side, -.24f, .48f), radius(1.65f));
@@ -129,6 +129,8 @@ void Game::mergeHits() {
         if (!remaining) {
             // Clear the threat without awarding another kill or spawning
             // another local pickup for a kill made by our partner.
+            if (team.other.role == Team::Pilot && team.other.id == id && e.kind == Gunship)
+                continue;
             explode(e.pos, e.kind == Cathedral ? 4.f : 1.2f);
             if (e.kind == Cathedral) {
                 wreckBoss=e;
@@ -685,6 +687,7 @@ void Game::rideTick(Input i) {
 }
 #include "pursuit.inc"
 #include "crew.inc"
+#include "lift.inc"
 #include "convoy.inc"
 #include "primary.inc"
 #include "boarding.inc"
@@ -747,12 +750,12 @@ void Game::combat(Input i) {
     fade(reloadFX);
     const bool wasRiding = ride >= 0;
     if (!reel.latched)
-        scavenge(i);
+        scavenge(aboard() ? Input{} : i);
     if (i.board && !breach.pressed && floor<0 && ride<0 && !wasRiding)
         if (int target=hookTarget(); target>=0)
             grappleCore(target);
     breach.pressed=i.board;
-    const bool occupied = clinging || onCore() || inCabin() || (onMissile() && i.board);
+    const bool occupied = aboard() || clinging || onCore() || inCabin() || (onMissile() && i.board);
     // A catch made by scavenge already moved with the fleet this step.
     // Start the ride on the next tick, just like boarding from above.
     if (wasRiding && ride >= 0) {
@@ -846,6 +849,7 @@ void Game::combat(Input i) {
             trigger = last + 1;
         wave++;
     }
+    if (aboard()) launchCover();
     if (linked) mergeHits();
     if (!occupied && i.pulse && pulseCD == 0 && mantle < 0) {
         // Leave the usual local pulse, damage, loot and cooldown intact.
@@ -895,6 +899,10 @@ void Game::combat(Input i) {
             flybyTick(e);
         if (e.hp <= 0 || k == ride)
             continue;
+        if (e.pattern == Enemy::Pursuer) {
+            coverTick(e);
+            continue;
+        }
         if (e.arrival > 0) {
             arrivalTick(e);
             continue;
@@ -1004,6 +1012,10 @@ void Game::combat(Input i) {
     }
 }
 void Game::rescue() {
+    team.seat = {};
+    team.bridge = false;
+    team.mount = team.pull = 0;
+    team.calling = false;
     reel = {};
     dead = false;
     rescueFX = 1.25f;

@@ -153,7 +153,7 @@ enum Threat { Hornet, Kite, Dart, Splitter, Gunship, Harrier, Winch, Scythe, Rel
 struct Enemy {
     // A Harrier reserves a second lane. A Mortar sends a low annular
     // front through the impact point. Keep both clocks on the rewind tape.
-    enum Pattern { Ordinary, Bracket, FollowUp, Fuse, Pressure };
+    enum Pattern { Ordinary, Bracket, FollowUp, Fuse, Pressure, Pursuer };
     Pattern pattern = Ordinary;
     float waveAge = 0, waveGap = 0;
     static constexpr float shellRadius = 3.65f, waveDelay = .36f, waveEnd = 1.15f;
@@ -289,6 +289,22 @@ struct Game {
     float peerSpeed = 0;
     int peerFloor = -1;
     struct Team {
+        // Pilot and gunner stations use a separate short-lived vehicle.
+        enum Role { Free, Pilot, Gunner };
+        static constexpr float fuelTime = 8.f;
+        struct Seat {
+            int role = Free, id = -1, side = 1;
+            float fuel = 0;
+            vec3 v{};
+            float bank() const { return -.012f * v.x; }
+            mat3 rotation() const { return mat3(X(.005f * v.z) * Z(bank())); }
+            vec3 rail() const { return rotation() * vec3(-2.24f * side, 0, 1.15f); }
+        } seat, other;
+        bool dual = false, calling = false, help = false, bridge = false;
+        float mount = 0, struck = 0;
+        int shots = 0, otherShots = 0, launched = 0;
+        int drill = Free;
+        bool released = false, evaded = false;
         enum Action { None, Hand, Hook, Scrap, Gun };
         int sent = 0, received = 0, ack = 0, kind = None, item = 0;
         int incoming = None, gift = 0, pilot = -1, remote = -1;
@@ -300,6 +316,18 @@ struct Game {
     int giftGun() const {
         return run.gun > Riveter && !rightOnly() ? run.gun : run.second > Riveter ? run.second : 0;
     }
+    bool aboard() const { return team.seat.role != Team::Free; }
+    bool flyingLift() const { return team.seat.role == Team::Pilot; }
+    bool onRail() const { return team.seat.role == Team::Gunner && team.mount >= .4f; }
+    void drillTick();
+    void launchCover();
+    void coverTick(Enemy &);
+    bool captureReady() const;
+    bool canJoinLift() const;
+    bool catchReady() const;
+    void takeControls(Enemy &e);
+    void leaveLift();
+    void liftTick(Input i);
     bool pilotSeat() const;
     bool aimingAlly(float radius) const;
     bool teamSend(int action);
@@ -478,7 +506,7 @@ struct Game {
     bool toggleHand(int bit) {
         if (rules.peaceful) return false;
         if ((bit==2 && !run.second) || (bit==1 && run.stage<3 && run.gun==Riveter) ||
-            mantle>=0 || ride>=0 || summon>0 || spinning) return false;
+            mantle>=0 || ride>=0 || aboard() || summon>0 || spinning) return false;
         run.handsOut ^= bit;
         syncHands();
         return true;
@@ -578,7 +606,7 @@ struct Game {
         return (run.kit == Run::Cryostat ? 4.f : 2.f) * (rules.timeSlipPct / 100.f) + .2f * run.rank(TimeCell);
     }
     float timeStep(float dt, bool held) {
-        slowed = held && yb > 0 && floor < 0 && mantle < 0 && ride < 0 && !dead && !won;
+        slowed = held && yb > 0 && !aboard() && floor < 0 && mantle < 0 && ride < 0 && !dead && !won;
         if (!slowed)
             return dt;
         const float duration = timeSlipDuration();

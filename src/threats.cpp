@@ -170,6 +170,32 @@ ThreatMeshes &threats() {
 #include "coredeck.inc"
 } // namespace
 
+void drawLift(Renderer &r, const Game &g, float t) {
+    const bool drive = g.flyingLift();
+    if (!drive && ((!g.peerLive && !g.team.bridge) || g.team.other.role != Game::Team::Pilot))
+        return;
+    auto &art = gunship();
+    const auto &s = drive ? g.team.seat : g.team.other;
+    const auto pilot = drive ? g.p : g.peerPos;
+    const mat4 frame = T(pilot) * mat4(s.rotation()) * T({0, 1.19f, 1.45f});
+    const mat4 kit = glm::scale(frame, {s.side > 0 ? -1.f : 1.f, 1, 1});
+    if (drive) {
+        // The officer and the empty chair don't share the player's seat.
+        r.draw(art.interior, kit);
+    } else {
+        r.rotorcraft(frame, t);
+        r.draw(art.bay, kit);
+        r.draw(art.lamps, kit);
+    }
+    const bool manned = drive ? g.team.other.role == Game::Team::Gunner && g.team.other.id == s.id
+                              : g.onRail();
+    if (!manned) {
+        const mat4 cradle = kit * T({1.82f, -.02f, -.32f}) * Y(2.62f);
+        r.draw(art.cannon, cradle);
+        r.draw(art.barrels, cradle);
+    }
+}
+
 void drawThreat(Renderer &r, const Enemy &e, float t, bool ridden, const Game &g) {
     auto &models = threats();
     const float scale = e.arrival > 0 ? max(.001f, ease((e.arrivalLength - e.arrival) / .23f)) : 1.f;

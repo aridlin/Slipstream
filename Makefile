@@ -17,13 +17,13 @@ work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/t
 work/obj/render.o: src/thermal_render.inc src/echo_visual.inc src/refuel_render.inc src/fracture_render.inc src/itemgeometry.hpp src/weather.inc assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/room.o: assets/aurelia.xz assets/rookfall.png
 work/obj/runner.o: assets/runner.bin
-work/obj/combat.o: src/echo.inc src/raids.inc src/pursuit.inc src/boarding.inc src/crew.inc src/convoy.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc src/cathedral.inc
+work/obj/combat.o: src/echo.inc src/raids.inc src/pursuit.inc src/boarding.inc src/crew.inc src/lift.inc src/convoy.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc src/cathedral.inc
 work/obj/flight.o: src/thermal.inc src/airbattle.inc src/refuel.inc src/fracture.inc src/crossing.inc src/panel.inc src/climbing.inc src/airflow.inc
 work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katana.inc
-work/obj/threats.o: src/heavymodels.inc src/coredeck.inc
+work/obj/threats.o: src/gunship.inc src/heavymodels.inc src/coredeck.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/boss work/obj/main.o: src/siegetest.inc
-work/obj/main.o: src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
+work/obj/main.o: src/crewtest.inc src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
 work/obj/main.o: src/trial.inc src/reel.inc src/reel_export.inc src/reeltest.inc src/plannertest.inc src/planner.inc src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
@@ -34,13 +34,13 @@ work/obj/sound.o: src/replay.hpp src/blackout_audio.inc src/incoming_audio.inc s
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
 work/obj/ui.o: src/trial_ui.inc src/reel_ui.inc src/planner_ui.inc src/room_ui.inc assets/mono.ttf assets/display.ttf
-work/refuel work/stunt work/journey work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+work/refuel work/stunt work/lift work/journey work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out %.inc,$^) -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/blackout: tests/blackout.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
-work/traversal: tests/traversal.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+work/locomotion work/traversal: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/jobcheck: tests/contracts.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
@@ -56,7 +56,7 @@ work/sortie work/audition: work/%: tests/%.cpp work/obj/flight.o work/obj/combat
 work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/crossing work/fracture: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 MIX_DEPS = work/obj/sound.o work/obj/music.o work/obj/packed.o work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
-work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
+work/audio_device work/lift_audio work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
 work/score_dynamics: tests/score_dynamics.cpp src/sound.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter-out work/obj/sound.o,$(MIX_DEPS)) $(LDLIBS) -o $@
@@ -129,7 +129,7 @@ test-cargo: outputs/Slipstream work/campaign
 	outputs/Slipstream --verify cargo --difficulty 1 --portrait
 
 .PHONY: test
-test: outputs/Slipstream work/score_dynamics work/score_flight work/comfort work/replay work/replay_sound work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
+test: outputs/Slipstream work/score_dynamics work/score_flight work/comfort work/replay work/replay_sound work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/audio_device work/lift_audio work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/locomotion work/traversal work/supplies work/lift work/journey work/blackout
 	work/crossing
 	work/airbattle
 	work/airbattle_audio
@@ -141,6 +141,8 @@ test: outputs/Slipstream work/score_dynamics work/score_flight work/comfort work
 	work/tempest
 	work/thermal
 	work/ace
+	work/audio_device
+	work/lift_audio
 	work/loadout
 	work/echo
 	work/echo_audio
@@ -151,8 +153,10 @@ test: outputs/Slipstream work/score_dynamics work/score_flight work/comfort work
 	work/hull_audio
 	work/movement_audio
 	work/blackout
+	work/lift
 	work/journey
 	work/supplies
+	work/locomotion
 	work/traversal
 	work/collision
 	work/telemetry
@@ -194,6 +198,8 @@ test: outputs/Slipstream work/score_dynamics work/score_flight work/comfort work
 	outputs/Slipstream --verify portrait
 	outputs/Slipstream --verify firstread
 	outputs/Slipstream --verify intro
+	outputs/Slipstream --verify crew
+	outputs/Slipstream --portrait --verify crew
 	outputs/Slipstream --verify tanker
 	outputs/Slipstream --verify cathedral
 
@@ -206,11 +212,21 @@ install: outputs/Slipstream
 	install -Dm644 assets/Slipstream.png "$(DESTDIR)$(PREFIX)/share/icons/hicolor/256x256/apps/Slipstream.png"
 	install -Dm644 assets/Slipstream.desktop "$(DESTDIR)$(PREFIX)/share/applications/Slipstream.desktop"
 
-work/room_client: tests/room_client.cpp tests/campaign.cpp src/main.cpp src/online.inc src/online.hpp $(filter-out work/obj/main.o,$(OBJECTS))
+work/room_client: tests/room_client.cpp tests/lift_client.inc src/console.inc src/crewtest.inc tests/campaign.cpp src/main.cpp src/online.inc src/online.hpp $(filter-out work/obj/main.o,$(OBJECTS))
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(filter %.o,$^) $(LDLIBS) -o $@
+work/lan_client: tests/room_client.cpp tests/lift_client.inc tests/campaign.cpp $(PLAYTEST_OBJECTS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST $< $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
+.PHONY: test-room-lan
+test-room-lan: work/lan_client outputs/Slipstream-playtest
+	SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy SLIPSTREAM_LAN_ROOM=127.0.0.1:38609 outputs/Slipstream-playtest --verify portrait
+	SLIPSTREAM_TEST_LAN=1 python3 -B tooling/rooms/check_lift.py
 .PHONY: test-sprint
 test-sprint: work/room_client
 	python3 -B tooling/rooms/check_sprint.py
 test-room-network: work/room_client
 	python3 -B tooling/rooms/check_network.py
-.PHONY: test-room-network
+.PHONY: test-room-network test-room-reconnect test-room-lift
+test-room-reconnect: work/room_client
+	python3 -B tooling/rooms/check_reconnect.py
+test-room-lift: work/room_client
+	python3 -B tooling/rooms/check_lift.py

@@ -49,7 +49,7 @@ struct Style {
         if (broken)
             return;
         const bool airborne = g.floor < 0 && g.mantle < 0 && g.ride < 0;
-        enum { SlideOut, Pounce, Dash, Clutch, Touchdown, AirShot, Recovery, Buck, Ride, Rip, KillShot, DrawCut };
+        enum { SlideOut, Pounce, Dash, Clutch, Touchdown, AirShot, Recovery, Buck, BoardingParty, Ride, Rip, KillShot, DrawCut };
         auto award = [&](int type, int base, const char *title) {
             // Each movement trick scores once per transfer. Kills and
             // boarding actions still count when performed in succession.
@@ -99,6 +99,8 @@ struct Style {
             award(Buck, 90, "BUCKSHOT JUMP");
         if ((g.flags & Boost) && (g.flags & Detonation))
             award(Recovery, 140, g.recoveryFX ? "PULL UP" : "ROCKET JUMP");
+        if ((g.flags & Couple) && g.aboard())
+            award(BoardingParty, 175, g.flyingLift() ? "TAKE THE STICK" : "DOOR GUNNER");
         if ((g.flags & Couple) && g.reel.latched)
             award(Ride, 125, "FUEL LINE");
         if ((g.flags & Board) && !(g.flags & Katana)) {
@@ -111,7 +113,9 @@ struct Style {
         }
         // A draw cut is one trick even though it also collects the chassis.
         const int down = g.run.kills - oldKills - int((g.flags & Katana) != 0);
-        if (down > 1)
+        if (down && g.onRail())
+            award(KillShot, 175 * down, "COVERING FIRE");
+        else if (down > 1)
             award(KillShot, 125 * down, "MULTIKILL");
         else if (down == 1)
             award(KillShot, airborne ? 130 : 70, airborne ? "AIRBORNE KILL" : "TAKEDOWN");

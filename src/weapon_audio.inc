@@ -53,12 +53,82 @@ struct Mechanism {
     }
 };
 
+// The pilot hears the gun mounted just outside the cabin. Snapshots are
+// slower than the 18 Hz barrel, so clock confirmed rounds at the output
+// sample rate. Never play one report per packet or loop a stale trigger.
+struct RailGun {
+    Mechanism feed;
+    std::array<Hit, 3> cuts{};
+    int aircraft = -1, received = 0, queued = 0, interval = 0, tail = 0;
+    unsigned serial = 0;
+    float pan = 0, insideL = 0, insideR = 0;
+    int ringing = 0;
+    // A replacement mixer can join halfway through an existing capture.
+    bool resync = true;
+
+    void track(const Game &g) {
+        const auto &seat = g.team.seat;
+        const auto &peer = g.team.other;
+        if (!g.flyingLift() || g.dead || g.won || !g.peerLive ||
+            peer.role != Game::Team::Gunner || seat.id != peer.id) {
+            // Skip anything fired across a gap in the connection. A fresh
+            // boarding starts a new counter, even on the same aircraft.
+            resync = g.flyingLift() && !g.peerLive;
+            aircraft = -1;
+            received = queued = interval = tail = 0;
+            feed.target = 0;
+            return;
+        }
+        if (aircraft != seat.id) {
+            aircraft = seat.id;
+            received = resync ? g.team.otherShots : max(0, g.team.otherShots - 1);
+            resync = false;
+        }
+        // Keep only a short burst after a slow reply. Resent snapshots do
+        // not create extra rounds and a lost reply cannot queue a fusillade.
+        queued = min(3, queued + max(0, g.team.otherShots - received));
+        received = max(received, g.team.otherShots);
+        pan = bearing(g, g.p + seat.rail() + vec3(0, 1.28f, 0));
+        feed.side = pan;
+    }
+    void mix(float &l, float &r) {
+        if (!queued && !ringing) return;
+        if (interval > 0) --interval;
+        if (queued && !interval) {
+            --queued;
+            interval = (rate * 8 + 72) / 144;
+            tail = interval + rate / 26;
+            // Pitch the outside report down through the cabin. The belt
+            // stays separate from the pilot's controls and local weapons.
+            constexpr float pitch[]{.89f, .904f, .861f, .913f, .882f};
+            auto &cut = cuts[serial % cuts.size()];
+            cut = {rounds[serial % std::size(rounds)], 0, increment * pitch[serial % std::size(pitch)], .20f, pan};
+            ringing = rate / 4;
+            ++serial;
+            feed.follow(.119f, .78f, pan);
+        }
+        if (tail && !--tail) feed.target = 0;
+        float left = 0, right = 0;
+        feed.mix(w_gatling, left, right, .0014f);
+        for (auto &cut : cuts) cut.mix(left, right);
+        // Attenuate the exposed crack through the cockpit shell. The gunner
+        // still gets the full-band report from the local weapon mixer.
+        insideL += .31f * (left - insideL);
+        insideR += .31f * (right - insideR);
+        l += insideL;
+        r += insideR;
+        --ringing;
+    }
+};
+
 struct Ordnance {
+    RailGun rail;
     Mechanism motor, belt, cable, trail;
     unsigned volley = 0;
     bool rocketLive = false;
     void track(const Game &g) {
         const bool live = !g.dead && !g.won;
+        rail.track(g);
         const float rpm = live ? sat(g.rotorHeat) : 0;
         motor.follow(.087f * rpm, .28f + .44f * rpm, -.27f);
         belt.follow(live && g.spinning ? .33f * rpm : 0, .70f + .22f * rpm, -.12f);
@@ -90,6 +160,7 @@ struct Ordnance {
         }
     }
     void mix(float &l, float &r) {
+        rail.mix(l, r);
         motor.mix(w_drive, l, r, .0005f);
         belt.mix(w_gatling, l, r, .0011f);
         cable.mix(w_winch, l, r, .0009f);

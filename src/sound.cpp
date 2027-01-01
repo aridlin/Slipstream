@@ -8,6 +8,7 @@
 
 #include <SDL.h>
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -125,6 +126,10 @@ struct ThreatVoice {
         float spool = e.stagger > 0 ? .71f : (e.locked ? 1.10f : 1.f);
         switch (e.kind) {
         case Hornet:
+            // Keep the outside motor behind the door gun in the cockpit.
+            // The open rail still hears the full approach and dive.
+            if (e.pattern == Enemy::Pursuer && g.flyingLift())
+                gain *= .58f;
             main.play(fpv, .55f * gain, pan, spool * (.88f + .22f * near + .05f * e.bank), index);
             break;
         case Kite:
@@ -620,35 +625,169 @@ struct Sound::Mixer {
         }
         finishOutput(start, frames);
     }
+    // Only the live callback uses this guard. Offline exports are clocked by
+    // the simulation. A stopped picture should not sustain a lock or rotor
+    // indefinitely. Let short hitches pass, keep tails and the score moving and
+    // start a new endpoint at silence until the live mix has been published.
+    static constexpr int hold = rate / 2;
+    int fresh = 0;
+    float audible = 0;
+    void play(float *out, int frames) {
+        if (!levelsSet && !preview) {
+            std::fill_n(out, size_t(frames) * 2, 0.f);
+            return;
+        }
+        render(out, frames);
+        if (enabled && audible == 1 && fresh >= frames) {
+            fresh -= frames;
+            return;
+        }
+        for (int i = 0; i < frames; ++i, out += 2) {
+            if (enabled && fresh)
+                audible = std::min(1.f, audible + 1.f / (rate * .008f));
+            else
+                audible = std::max(0.f, audible - 1.f / (rate * (enabled ? .040f : .004f)));
+            if (fresh) --fresh;
+            out[0] *= audible;
+            out[1] *= audible;
+        }
+    }
+};
+
+// A live Sound owns one reference to SDL audio. Rookfall can hold its own.
+// The main thread detaches the old mixer before starting a replacement.
+// The worker waits for the last callback in close(). It never touches the
+// playing game or renderer and publishes the new device while paused.
+struct Sound::Output {
+    bool initialized = false, removed = false, added = false;
+    Uint32 nextCheck = 0, backoff = 250;
+    SDL_Thread *worker = nullptr;
+    std::atomic<bool> ready{false};
+    std::unique_ptr<Mixer> pending;
+
+    static int SDLCALL replace(void *raw) {
+        auto &self = *static_cast<Output *>(raw);
+        auto &pending = self.pending;
+        if (pending && pending->device) {
+            SDL_CloseAudioDevice(pending->device);
+            // Preserve the musical phrase, but never replay old impacts,
+            // queued dialogue or buffered preview sound on the new device.
+            auto previous = std::move(pending);
+            pending.reset(new (std::nothrow) Mixer{});
+            if (pending)
+                pending->music = std::move(previous->music);
+        } else if (!pending) {
+            pending.reset(new (std::nothrow) Mixer{});
+        }
+        if (pending) {
+            SDL_AudioSpec want{};
+            want.freq = rate;
+            want.format = AUDIO_F32SYS;
+            want.channels = 2;
+            want.samples = 512;
+            want.userdata = pending.get();
+            want.callback = [](void *data, Uint8 *buf, int count) {
+                static_cast<Mixer *>(data)->play(reinterpret_cast<float *>(buf), count / int(2 * sizeof(float)));
+            };
+            pending->device = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
+        }
+        self.ready.store(true, std::memory_order_release);
+        return 0;
+    }
+    void adopt(Sound &sound) {
+        if (pending && pending->device) {
+            sound.mixer = pending.release();
+            sound.mixer->enabled = !sound.muted;
+            SDL_PauseAudioDevice(sound.mixer->device, 0);
+            backoff = 250;
+            nextCheck = SDL_GetTicks() + 500;
+        } else {
+            nextCheck = SDL_GetTicks() + backoff;
+            backoff = std::min<Uint32>(4000, backoff * 2);
+        }
+    }
+    void connect(Sound &sound, bool startup) {
+        removed = added = false;
+        if (!initialized) {
+            initialized = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0;
+            if (!initialized) {
+                adopt(sound);
+                return;
+            }
+        }
+        if (sound.mixer) {
+            pending.reset(sound.mixer);
+            sound.mixer = nullptr;
+            sound.nextStep = 0;
+        }
+        ready.store(false, std::memory_order_relaxed);
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+        // Some desktop drivers wait for a buffer drain or server timeout.
+        // Leave the flight loop running and take the result on a later frame.
+        if (!startup) {
+            worker = SDL_CreateThread(replace, "SlipstreamAudio", this);
+            if (worker) return;
+        }
+#else
+        (void)startup;
+#endif
+        replace(this);
+        adopt(sound);
+    }
+    ~Output() {
+        if (worker)
+            SDL_WaitThread(worker, nullptr);
+        if (initialized && SDL_WasInit(SDL_INIT_AUDIO)) {
+            if (pending && pending->device)
+                SDL_CloseAudioDevice(pending->device);
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        }
+    }
 };
 
 bool Sound::open() {
-    if (mixer)
-        return !mixer->bouncing;
-    auto m = std::make_unique<Mixer>();
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
-        return false;
-    SDL_AudioSpec want{};
-    want.freq = rate;
-    want.format = AUDIO_F32SYS;
-    want.channels = 2;
-    want.samples = 512;
-    want.userdata = m.get();
-    want.callback = [](void *data, Uint8 *buf, int count) {
-        static_cast<Mixer *>(data)->render(reinterpret_cast<float *>(buf), count / int(2 * sizeof(float)));
-    };
-    m->device = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
-    if (!m->device) {
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        return false;
+    if (mixer || output)
+        return mixer && !mixer->bouncing;
+    output = new Output;
+    output->connect(*this, true);
+    return mixer != nullptr;
+}
+
+void Sound::deviceEvent(const SDL_AudioDeviceEvent &e) {
+    if (!output || e.iscapture) return;
+    // ADDED carries a device index. REMOVED carries an open device ID.
+    // Never reset a working output when SDL enumerates speakers or mics.
+    if (e.type == SDL_AUDIODEVICEREMOVED && mixer && e.which == mixer->device)
+        output->removed = true;
+    if (e.type == SDL_AUDIODEVICEADDED && !mixer)
+        output->added = true;
+}
+
+void Sound::serviceDevice() {
+    if (!output) return;
+    auto &d = *output;
+    if (d.worker) {
+        if (!d.ready.load(std::memory_order_acquire)) return;
+        SDL_WaitThread(d.worker, nullptr);
+        d.worker = nullptr;
+        d.adopt(*this);
+        return;
     }
-    mixer = m.release();
-    mixer->enabled = !muted;
-    SDL_PauseAudioDevice(mixer->device, 0);
-    return true;
+    const Uint32 now = SDL_GetTicks();
+    if (mixer && !d.removed) {
+        if (!SDL_TICKS_PASSED(now, d.nextCheck)) return;
+        d.nextCheck = now + 500;
+        // Mobile suspension and deliberate pauses are not a disconnect.
+        if (SDL_GetAudioDeviceStatus(mixer->device) != SDL_AUDIO_STOPPED) return;
+    } else if (!mixer && !d.added && !SDL_TICKS_PASSED(now, d.nextCheck)) {
+        return;
+    }
+    d.connect(*this, false);
 }
 
 bool Sound::openBounce() {
+    if (output)
+        return false;
     if (mixer)
         return mixer->bouncing;
     mixer = new (std::nothrow) Mixer{};
@@ -729,6 +868,7 @@ void Sound::preview(const ReplayTape &tape, float position, float speed, bool pl
     mixer->edit([&] {
         // Follow the picture after a dropped frame, without chasing the
         // small clock differences between video frames and SDL callbacks.
+        mixer->fresh = Mixer::hold;
         reset |= std::abs(at - p.read) > rate / 30;
         if (reset) p.flush(at);
         read = p.read;
@@ -772,13 +912,12 @@ void Sound::endPreview() {
 }
 
 Sound::~Sound() {
-    if (!mixer)
-        return;
-    if (mixer->device && SDL_WasInit(SDL_INIT_AUDIO)) {
-        SDL_CloseAudioDevice(mixer->device);
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    if (output) {
+        if (mixer) output->pending.reset(mixer);
+        delete output;
+    } else {
+        delete mixer; // Offline bounce or standalone mixer test.
     }
-    delete mixer;
 }
 
 void Sound::volumes(float master, float music, float effects, float reverse, MixOptions mix) {
@@ -798,6 +937,7 @@ void Sound::volumes(float master, float music, float effects, float reverse, Mix
                     mixer->effectLevel = mixer->bounceGain;
                 return;
             }
+            mixer->fresh = Mixer::hold;
             mixer->scoreTarget = master * music;
             mixer->effectTarget = master * effects;
             mixer->rewindTarget = reverse;

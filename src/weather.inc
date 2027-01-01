@@ -5,6 +5,13 @@
             quad(strip, origin - u, origin + v, origin + u, origin - v, tone, -2);
         };
         if (partner && g.linked && g.peerLive) {
+            if (g.team.seat.role == Game::Team::Gunner && !g.onRail()) {
+                auto from = g.p + vec3(0, 1.11f, 0) - vec3(camera[2]) * .54f;
+                auto to = g.peerPos + g.team.seat.rail() + vec3(0, 1.27f, 0);
+                ribbon(from, to, .053f, 0);
+                ribbon(from, to, .029f, 2);
+                lamp(to, .135f, 3);
+            }
             for (bool incoming : {false, true}) {
                 auto &team = g.team;
                 float age = incoming ? team.receiveFX : team.sendFX;

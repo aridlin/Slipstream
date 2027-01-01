@@ -407,7 +407,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             X(g.pitch + motion * (g.weight * .024f - reach + rise)) *
             Z(motion * (-.082f * g.slidePose + .62f * g.roll + .028f * g.lean + bank + .024f * transfer +
                         .007f * walk * sinf(phase)));
-        if (chase && !g.inCabin() && avatar != Avatar::Sonic) {
+        if (chase && !g.inCabin() && !g.aboard() && avatar != Avatar::Sonic) {
             // Look over Sova's right shoulder. Keep the centre clear of his
             // helmet, move the boom in near hulls, then fall back to the
             // original eye if there is no space behind him.
@@ -426,7 +426,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
                          Z(motion * (.42f * g.roll + .023f * g.lean));
                 break;
             }
-        } else if (chase && !g.inCabin() && avatar == Avatar::Sonic && form > 0 && g.pitch > -1.11f) {
+        } else if (chase && !g.inCabin() && !g.aboard() && avatar == Avatar::Sonic && form > 0 && g.pitch > -1.11f) {
             const vec3 origin = g.p + vec3(0, 1.59f, 0);
             const vec3 back = -g.sight() * (3.85f + .24f * ease(g.dashFX / .35f));
             if (chaseClear(g, origin, back)) {
@@ -703,6 +703,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             }
         }
         drawPanel(*this, g);
+        drawLift(*this, g, t);
         drawSalvage(*this, g);
         drawBlast(*this, g);
         const int rightGun = g.weapon ? g.run.rightGun() : 0;

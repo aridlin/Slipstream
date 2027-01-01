@@ -26,6 +26,18 @@ In Co-op, both pilots need version 0.6.0 or later for these moves.
 - Aim at your ally within 24 m. Press **B** to toss one scrap or **G** to throw a special gun. The receiver needs a free slot for a gun they don’t already own. The Riveter stays with its pilot.
 - Stand on the forward fuselage of a full-size finned jet and hold **E** (Use). Steer with WASD and look up or down for altitude. The other pilot can keep moving and firing from the wing. Release Use to let the jet settle back into formation.
 
+### Gunship crew · 0.9 preview
+
+For an offline lesson, use the console commands `pilot` or `gunner`. On desktop you can also start with `--drill pilot` or `--drill gunner`. Hold **R** to retry. The other seat is scripted for practice.
+
+With two updated clients in co-op, grab a gunship door with a free hand. Shoot the pilot first. Leave the minigun on its mount and hold **E** as the ship falls. You have eight seconds of fuel. **W** pushes ahead, **S** brakes, and **A/D** bank. Look up to climb. Jump or dash to bail out.
+
+The second pilot can use **E** to catch the cable from up to 21 m away with a clear path. Track incoming drones and fire the mounted minigun. Your own weapons and scrap stay with you. If a drone locks on, the pilot can break its predicted path with a hard turn. Each hit costs 0.9 seconds of fuel. If the pilot leaves, the gunner gets a launch away from the hull.
+
+For a rescue without the ship, the falling pilot can reach up with a free hand. Have the other pilot hold grip from the deck. Reaching together extends the catch to 7.6 m. A longer rescue still needs a harpoon.
+
+The private Linux preview starts offline. For optional LAN play, follow the two launch commands in [the preview guide](tooling/preview.md). Both pilots should use the same preview. There is no public relay fallback in this build.
+
 ## Endless and Daily
 
 Press **E** in the menu for Endless or **D** for the daily course. The daily seed changes at midnight UTC. Each is one continuous convoy. Ranked flights have no shops or rewinds. Land on the marked supply jet every seventh transfer for a repair, a refreshed burst, three scrap and a weapon or armour. Expect tighter banks and overlapping enemy waves farther in.

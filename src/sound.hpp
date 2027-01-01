@@ -5,6 +5,7 @@ const char *slipstreamAudioCredits();
 
 // SDL owns the playback thread. No audio device is touched before open().
 struct Game;
+struct SDL_AudioDeviceEvent;
 class ReplayTape;
 namespace dialogue {struct Caption;}
 struct MixOptions {
@@ -19,6 +20,9 @@ class Sound {
     Sound &operator=(const Sound &) = delete;
     ~Sound();
     bool open();
+    // Forward output hotplug notices and service once after draining SDL events.
+    void deviceEvent(const SDL_AudioDeviceEvent &event);
+    void serviceDevice();
     // A separate instance per continuous replay. Set volumes after opening,
     // then render interleaved stereo floats at 48 kHz, one block per game tick.
     bool openBounce();
@@ -44,7 +48,9 @@ class Sound {
   private:
     friend struct AudioTest;
     struct Mixer;
+    struct Output;
     Mixer *mixer = nullptr;
+    Output *output = nullptr;
     float nextStep = 0;
     bool muted = false;
 };

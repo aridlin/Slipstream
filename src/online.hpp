@@ -16,11 +16,18 @@ inline std::string pose(const Game &g) {
     // the eight original crew fields, never the moving-support suffix.
     const int support = g.hasAirBattle() ? -3 : g.eventOwner() >= 0 ? -2 : -1;
     const int slide = g.linked && !g.slidePose ? support : mm(g.slidePose);
+    // A paid Floormart reservation occupies the holster until pickup.
+    // Even older partners must see that this slot cannot take a throw.
+    const int second = !g.linked || g.run.second ? g.run.second : g.run.pendingGun;
+    // A negative flash duration is clipped to zero by older S1 clients.
+    // Negotiate crew seating without stealing the slide/section handshake.
+    int flash = mm(g.shotFX);
+    if (g.linked && (g.team.dual || flash == 0)) flash = -(g.team.calling ? 201 : 1) - clamp(flash, 0, 160);
     wire << g.floor << ',' << g.last << ',' << mm(p.x) << ',' << mm(p.y) << ',' << mm(p.z) << ','
          << mm(std::remainder(g.yaw, 6.2831853f)) << ',' << mm(g.pitch) << ',' << mm(g.speed) << ','
          << mm(g.gait) << ',' << mm(g.wingPose) << ',' << slide
-         << ',' << g.run.gun << ',' << g.run.second << ',' << g.run.handsOut << ',' << mm(g.elapsed) << ','
-         << mm(g.shotFX) << ',';
+         << ',' << g.run.gun << ',' << second << ',' << (g.run.second ? g.run.handsOut : g.run.handsOut & 1) << ',' << mm(g.elapsed) << ','
+         << flash << ',';
     if (g.linked) {
         for (auto v : g.inflicted) wire << "0123456789ABCDEFGHIJKLMNOPQRSTUVW"[min(32, int(v))];
         // Old clients clamp the negative resting slide to zero. Send
@@ -51,6 +58,15 @@ inline std::string pose(const Game &g) {
                 wire << ':' << key << ':' << mm(foot.x) << ':' << mm(foot.z);
             }
         }
+        // No new relay fields. The optional suffix only reaches a pilot
+        // who already advertised support. Position is the same pose above.
+        if (a.dual && g.aboard() && !g.dead && !g.won) {
+            const auto &s = a.seat;
+            wire << '.' << s.role << ':' << s.id << ':' << s.side << ':' << mm(s.fuel) << ':'
+                 << mm(s.v.x) << ':' << mm(s.v.y) << ':' << mm(s.v.z);
+            // Count shots across polls so even a brief trigger tap is audible.
+            if (s.role == Game::Team::Gunner) wire << ':' << a.shots;
+        }
     } else wire << '-';
     return wire.str();
 }
@@ -59,6 +75,7 @@ struct Wingman {
     Game model;
     bool seen = false;
     vec3 destination{}, current{};
+    float seatAge = 0;
     float yaw = 0;
     int supportKey = 0;
     vec3 supportFoot{};
@@ -81,7 +98,29 @@ struct Wingman {
         int ticks = 0, key = 0, footX = 0, footZ = 0;
         airbattle::Clocks clocks{};
         const bool battle = local.hasAirBattle();
+        const bool dual = local.linked && ((a[15] >= -161 && a[15] <= -1) ||
+                                            (a[15] >= -361 && a[15] <= -201));
+        const bool help = dual && a[15] <= -201;
+        if (dual) a[15] = -a[15] - (help ? 201 : 1);
+        Game::Team::Seat seat{};
+        int shots = 0;
         if (local.linked) {
+            if (auto end = damage.find('.'); end != std::string::npos) {
+                std::string fields = damage.substr(end + 1);
+                damage.resize(end);
+                std::replace(fields.begin(), fields.end(), ':', ' ');
+                std::istringstream data(fields);
+                int fuel, x, y, z;
+                if (!dual || a[0] != -1 || !(data >> seat.role >> seat.id >> seat.side >> fuel >> x >> y >> z)
+                    || (seat.role == Game::Team::Gunner && (!(data >> shots) || shots < 0 || shots > 144))
+                    || !data.eof() || (seat.role != Game::Team::Pilot && seat.role != Game::Team::Gunner)
+                    || seat.id < 0 || seat.id >= int(local.inflicted.size()) ||
+                    (seat.side != -1 && seat.side != 1) || fuel < 0 || fuel > 8000 ||
+                    x < -14001 || x > 14001 || y < -7001 || y > 10001 || z < -20001 || z > 2001)
+                    return false;
+                seat.fuel = .001f * fuel;
+                seat.v = .001f * vec3(x, y, z);
+            }
             if (auto pos = damage.find(':'); pos != std::string::npos) {
                 std::string packed = damage.substr(pos + 1);
                 damage.resize(pos);
@@ -131,9 +170,15 @@ struct Wingman {
         auto &g = model;
         if (!seen) g = local;
         g.ride = g.mantle = -1;
+        g.team = {};
+        g.team.seat = seat;
+        g.team.mount = .4f;
+        g.rotorHeat = seat.role == Game::Team::Gunner ? 1.f : 0.f;
+        g.spinning = g.onRail() && a[15] > 0;
         g.dead = g.won = g.shop = false;
         g.floor = a[0]; g.last = a[1];
         destination = at;
+        seatAge = 0;
         yaw = clamp(a[5], -3142, 3142) * .001f;
         g.pitch = clamp(a[6], -1470, 1370) * .001f;
         g.speed = clamp(a[7], 0, 180000) * .001f;
@@ -150,6 +195,10 @@ struct Wingman {
         seen = true;
         if (local.linked) {
             auto &state = local.team;
+            state.dual |= dual;
+            state.help = help;
+            state.other = seat;
+            state.otherShots = shots;
             state.capable |= extended || a[10] == -1 || state.sections;
             state.remote = pilot;
             state.command = command;
@@ -164,9 +213,9 @@ struct Wingman {
                     state.incoming = kind;
                     state.gift = item;
                     state.receiveFX = .45f;
-                } else if (!local.dead && !local.won && local.ride < 0 && local.mantle < 0 &&
+                } else if (!local.dead && !local.won && !local.aboard() && local.ride < 0 && local.mantle < 0 &&
                            ((kind == Game::Team::Hook && dist <= 55) ||
-                            (kind == Game::Team::Hand && local.floor < 0 && dist < 11))) {
+                            (kind == Game::Team::Hand && local.floor < 0 && dist < (state.calling ? 15 : 11)))) {
                     if (local.floor >= 0)
                         local.floor = -1;
                     state.incoming = kind;
@@ -183,6 +232,12 @@ struct Wingman {
         g.fleet = local.fleet;
         g.time = local.time;
         vec3 goal = g.floor < 0 ? destination : g.fleet[g.floor].pose.world(destination) - wind * local.time;
+        // Between polls a seated pilot keeps moving in formation space.
+        // Bound dead reckoning so a pause can't drag a gunner downrange.
+        if (g.aboard()) {
+            seatAge = min(.22f, seatAge + dt);
+            goal += g.team.seat.v * seatAge;
+        }
         float t = !seen || glm::distance(current, goal) > 10.f ? 1.f : 1 - expf(-dt * 16);
         current += (goal-current)*t;
         // A spectating pilot may have stopped simulating before the cargo

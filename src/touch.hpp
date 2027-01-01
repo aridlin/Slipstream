@@ -94,7 +94,13 @@ struct TouchPad {
         button(S::Pause, extra ? width * .5f + 52 : width - 318, 132 - extra, 43, label(S::Pause));
     }
     static bool visible(int role, const Game &g) {
-        if (role == Settings::Contracts && g.convoy.active) return false;
+        if (role == Settings::Contracts && (g.convoy.active || g.team.drill)) return false;
+        if ((g.inCabin() || g.aboard()) && (role == Settings::Rocket || role == Settings::Pulse))
+            return false;
+        if (g.aboard() && (role == Settings::Board || role == Settings::Grab || role == Settings::Swap ||
+                           role == Settings::RightGun || role == Settings::Dive ||
+                           (role == Settings::Fire && g.flyingLift())))
+            return false;
         if (g.rules.peaceful && (role == Settings::Swap || role == Settings::RightGun ||
                                  role == Settings::Pulse || (role == Settings::Board && !g.run.rotary && !g.atBox)))
             return false;

@@ -36,6 +36,9 @@ void HUD::roomFlight(const Game &g, const Theme &t) {
         }
     }
     const std::string status = room.peerDown       ? "DOWN"
+                               : g.peerLive && g.team.other.role == Game::Team::Pilot ? "PILOT"
+                               : g.peerLive && g.team.other.role == Game::Team::Gunner ? "GUNNER"
+                               : g.peerLive && g.team.help ? "REACHING"
                                : room.peerDeck > 0 ? "DECK " + two(room.peerDeck)
                                                    : "IN AIR";
     // Use the gap between the timer and wallet on narrow layouts, where
