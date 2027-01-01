@@ -291,6 +291,10 @@ async function run() {
         await phase('room');
         await page.screenshot({path:'room.png'});
         await page.keyboard.press('Space');
+        await offer(page, {accept:true});
+        await page.keyboard.press('Escape');
+        await phase('hold');
+        await page.keyboard.press('Escape');
         await phase('opening');
         await page.keyboard.press('Space');
         await phase('flight');
