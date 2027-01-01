@@ -216,6 +216,8 @@ bool HUD::button(Action id, Hit b) {
     }
     return false;
 }
+#include "room_ui.inc"
+
 void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, float best) {
     speech = {};
     const auto &[themeName, black, shadow, accent, white, disabled] = r.theme();
@@ -300,7 +302,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             speech = {line + start, visible, elapsed, line[0] == 'S'};
         center(cx, y, s, sz, white);
     };
-    if (r.ending >= 0) {
+    const bool online = room.active();
+    const bool modal = room.overlay() || (online && mode == Mode::Paused);
+    if (modal) {
+        roomUI(r, mode);
+    } else if (r.ending >= 0) {
         const float t = r.ending;
         const char *line = t < 2.8f     ? "SOVA   /   You knew I'd make it."
                            : t < 5.4f   ? "AURELIA   /   I do now. Put the Ytterbium in."
@@ -418,7 +424,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         // in-flight meter and from the permanent salvage milestones.
         const bool stacked = width < 1220;
         const float cardW = min(615.f, right - edge - (stacked ? 340.f : 570.f));
-        const float cardX = right - cardW, cardY = stacked ? 480.f : 634.f;
+        const float cardX = right - cardW, cardY = stacked ? (hasSave ? 441.f : 480.f) : 634.f;
         if (cardW >= 342) {
             rect(cardX, cardY, cardW, 88, black);
             quad({cardX + 5, cardY + 5}, {cardX + 79, cardY + 5}, {cardX + 66, cardY + 83},
@@ -459,6 +465,21 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(edge, 545, bw, 42, black);
         text(edge + 14, 572, "SEED " + serial(g.seed), 16, white);
         text(edge + 226, 572, touch ? "NEW" : "[N] NEW", 17, over ? white : legible);
+        // Preserve the saved run and new-run targets. On a continued game,
+        // put multiplayer beside the seed, below the compact rewind card.
+        const Hit multi{edge + bw + 14, hasSave ? 545.f : 600.f, 219, hasSave ? 42.f : 73.f};
+        const bool multiplayer = button(OpenMultiplayer, multi);
+        box(multi.x, multi.y, multi.w, multi.h, multiplayer ? accent : white);
+        const auto color = multiplayer ? reversed : black;
+        float mid = multi.y + multi.h * .5f;
+        if (touch) {
+            for (float dy : {-6.f, 6.f}) {
+                const vec2 tip(multi.x + (dy < 0 ? 44 : 39), mid + dy);
+                quad(tip, tip + vec2(-27, 5), tip + vec2(-22, 0), tip + vec2(-27, -5), color);
+            }
+        } else
+            text(multi.x + 12, mid + 6, "[P]", 17, color);
+        text(multi.x + 52, mid + 10, "MULTIPLAYER", 30, color, true);
         if (hasSave) {
             primary(edge, 600, bw, ContinueRun, "CONTINUE");
             float left = edge + bw + 14;
@@ -487,7 +508,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                        " BURST    " + key(Settings::Dive) + " SLIDE / DIVE    " +
                                        key(Settings::Contracts) + " CONTRACTS    [ESC] PAUSE";
         center(cx, 780, keys, min(17.f, (width - 40) / (.61f * keys.size())), white);
-    } else if (atm.open) {
+    } else if (atm.open && !online) {
         atm.draw(*this, g, r);
     } else if (g.shop) {
         const auto &c = g.run;
@@ -512,20 +533,40 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             text(x, y, line, min(size, (w - 49) / (.61f * line.size())), black);
         };
         const std::string health = "HP " + two(c.hearts) + "/" + two(c.capacity);
-        std::string depart = end ? "NEW RUN" : "FLY ON";
+        std::string depart = online ? "READY" : end ? "NEW RUN" : "FLY ON";
+        if (online) {
+            const float length = min(493.f, a - 70);
+            rect(36, 37, length, 85, black);
+            rect(36, 37, 6, 85, accent);
+            const auto outcome = room.coop ? (room.winner == room.seat ? "YOU MADE THE CROSSING" : "ALLY MADE THE CROSSING")
+                                           : (room.winner == room.seat ? "YOUR POINT" : "RIVAL'S POINT");
+            const auto status = room.coop ? std::string(outcome)
+                               : std::string(outcome) + "   /   YOU " + two(room.score[room.seat]) +
+                                     "   RIVAL " + two(room.score[1 - room.seat]);
+            text(54, 70, status, min(18.f, (length - 35) / (.61f * status.size())), white);
+            text(54, 104, room.reconnecting ? "RECONNECTING..." :
+                 room.peerReady ? "OTHER PILOT READY" : "OTHER PILOT CHOOSING", 17, legible);
+        }
         if (shop || end) {
-            rowText(197, std::string(g.grade()) + "   " + timeText(g.elapsed) + "   CONTRACTS +" +
-                             c.money(c.earned));
-            std::string saved = console.practice ? "PRACTICE" : saveFailed ? "SAVE FAILED"
-                                : "BEACON SAVED   /   STAGE " + two(c.stage + 1);
-            if (c.rewindLimit) saved += "   /   REWINDS " + std::to_string(c.lives);
-            rowText(228, c.beacon() ? saved + "   " + health
-                                    : "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" +
-                                          two(c.deposited) + "    " + health + "    REWINDS " +
-                                          std::to_string(c.lives));
-            for (int j = 0; j < beaconParts; j++)
-                rect(x + j * (w - 48) / beaconParts, 243, (w - 48) / beaconParts - 2, 9,
-                     j < c.book.parts ? accent : black);
+            // Only the finisher's timer measures a complete crossing.
+            const auto time = online && room.winner != room.seat ? std::string()
+                              : std::string(g.grade()) + "   " + timeText(g.elapsed) + "   ";
+            rowText(197, time + "CONTRACTS +" + c.money(c.earned));
+            if (online) {
+                rowText(231, health + "    ARMOUR " + two(c.shields) + "    SCRAP " + two(c.scrap));
+                rect(x, 249, w - 48, 2, black);
+            } else {
+                std::string saved = console.practice ? "PRACTICE" : saveFailed ? "SAVE FAILED"
+                                    : "BEACON SAVED   /   STAGE " + two(c.stage + 1);
+                if (c.rewindLimit) saved += "   /   REWINDS " + std::to_string(c.lives);
+                rowText(228, c.beacon() ? saved + "   " + health
+                                        : "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" +
+                                              two(c.deposited) + "    " + health + "    REWINDS " +
+                                              std::to_string(c.lives));
+                for (int j = 0; j < beaconParts; j++)
+                    rect(x + j * (w - 48) / beaconParts, 243, (w - 48) / beaconParts - 2, 9,
+                         j < c.book.parts ? accent : black);
+            }
         }
         auto option = [&](Action action, int k, float y, std::string title, std::string sub,
                           std::string price, bool enabled = true) {
@@ -543,8 +584,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             if (!sub.empty())
                 text(x + pad, y + 72, sub, min(16.f, (w - 59 - pad) / (.61f * sub.size())), fore);
         };
-        const float actions = (w - 48) * .56f;
-        if (!end) {
+        const float actions = (w - 48) * (online ? 1.f : .56f);
+        if (!end && !online) {
             float bx = x + actions + 8, bw = w - 56 - actions;
             bool open = button(OpenBank, {bx, 584, bw, 44});
             box(bx, 584, bw, 44, open ? accent : black);
@@ -604,7 +645,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
 
             const std::string source = c.holdName();
             text(x, 191, source, min(17.f, (right - x - 198) / (.61f * source.size())), black);
-            text(right - 184, 191, "PICK ONE TO DEPART", 17, black);
+            text(right - 184, 191, online ? "CHOOSE ONE SUPPLY" : "PICK ONE TO DEPART", 17, black);
             rect(x, 204, right - x, 32, black);
             std::string inventory = health + "   ARMOUR " + two(c.shields) + "   SCRAP " + two(c.scrap) +
                                     (c.loaded ? "   RPG READY" : "   RPG EMPTY");
@@ -653,31 +694,34 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 }
             }
             text(x, 612, "RECOMMENDED   /   " + std::to_string(pick + 1), min(17.f, actions / 13), black);
-            depart = std::string("TAKE   ") + Run::kits[slots[pick]].title;
+            depart = std::string(online ? "READY  /  " : "TAKE   ") + Run::kits[slots[pick]].title;
 
             // Keep the receipt and flight briefing clear of the gyroscope and crates.
             float len = min(475.f, a - 70);
             auto caption = [&](float y, const std::string &line, unsigned colour) {
                 text(52, y, line, min(17.f, (len - 32) / (.61f * line.size())), colour);
             };
-            rect(36, 37, len, 85, black);
-            caption(64,
-                    std::string(g.grade()) + "   " + timeText(g.elapsed) + "    CONTRACTS +" +
-                        c.money(c.earned),
-                    white);
-            caption(91,
-                    "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" + two(c.deposited) +
-                        "     REWINDS " + std::to_string(c.lives),
-                    white);
-            const float segment = (len - 32) / beaconParts;
-            for (int j = 0; j < beaconParts; ++j)
-                rect(52 + j * segment, 103, segment - 2, 7, j < c.book.parts ? legible : white,
-                     j < c.book.parts ? 1.f : .29f);
+            if (!online) {
+                rect(36, 37, len, 85, black);
+                caption(64,
+                        std::string(g.grade()) + "   " + timeText(g.elapsed) + "    CONTRACTS +" +
+                            c.money(c.earned),
+                        white);
+                caption(91,
+                        "PARTS " + two(c.book.parts) + "/" + two(beaconParts) + "  +" + two(c.deposited) +
+                            "     REWINDS " + std::to_string(c.lives),
+                        white);
+                const float segment = (len - 32) / beaconParts;
+                for (int j = 0; j < beaconParts; ++j)
+                    rect(52 + j * segment, 103, segment - 2, 7, j < c.book.parts ? legible : white,
+                         j < c.book.parts ? 1.f : .29f);
+            }
             rect(36, 683, len, 81, black);
             rect(36, 683, 6, 81, accent);
             caption(712, "NEXT    /    " + two(c.stage + 1) + "    " + stageName(c.stage + 1), legible);
             caption(744,
-                    c.beacon()        ? (c.rewindLimit ? "Beacon saved. Rewinds restored." : "Beacon saved.")
+                    online            ? "Both pilots must be ready to fly."
+                    : c.beacon()      ? (c.rewindLimit ? "Beacon saved. Rewinds restored." : "Beacon saved.")
                     : c.stage == 2    ? "'They're sending drones. Load up.'"
                     : c.sector() == 6 ? "No more beacons before the border."
                     : c.leg() == 4    ? (c.rewindLimit ? "Reach the beacon to refill rewinds." : "Reach the beacon to save.")
@@ -997,6 +1041,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     lesson="JUMP ON A MISSILE   /   HOLD "+key(Settings::Board)+" TO TAKE ITS AIRBURST MODULE";
                 else if ((c.stage==3 || c.stage==8 || c.stage==12) && c.second)
                     lesson=key(Settings::Swap)+"  LEFT   /   "+key(Settings::RightGun)+"  RIGHT   /   STOW BOTH FOR LONGER GRABS";
+                else if (online && c.beacon())
+                    lesson = room.coop ? "EITHER PILOT CAN FINISH   /   REVIVE FOR 5 SCRAP"
+                                       : "REACH THE END FIRST TO SCORE";
                 else if (c.beacon())
                     lesson =
                         "REACH THE BEACON   /   RESUME AT " + two(c.stage + 1) + (c.rewindLimit ? "   /   RECHARGE" : "");
@@ -1089,46 +1136,48 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             }
         }
     }
-    if (mode == Mode::Running && r.opening < 0 && !g.dead) {
+    if (!modal && mode == Mode::Running && r.opening < 0 && !g.dead) {
         if (r.rewindPhase >= 0)
             rewindHUD(g, r);
         else
             flightHUD(g, r);
     }
-    if (mode == Mode::Running && r.opening < 0 && g.hitCue.remaining > 0)
+    if (!modal && mode == Mode::Running && r.opening < 0 && g.hitCue.remaining > 0)
         damageHUD(g, r);
-    if (resetProgress > 0)
+    if (!online && resetProgress > 0)
         resetMeter(r);
-    if (!command.empty()) {
+    if (!online && !command.empty()) {
         hot = None;
         rect(cx - 149, 719, 298, 49, black);
         rect(cx - 149, 719, 6, 49, accent);
         text(cx - 126, 750, command + "_", 21, white);
     }
-    if (settings.open)
+    if (!online && settings.open)
         settings.draw(*this, r);
-    if (wires.open)
+    if (!modal && wires.open)
         wires.draw(*this, r);
-    if (console.practice && r.opening < 0 && !console.open)
+    if (!online && console.practice && r.opening < 0 && !console.open)
         {
             float top=mode==Mode::Shop?551.f:g.flagship?132.f:103.f;
             float mid=mode==Mode::Shop?101.f:cx;
             rect(mid-58,top,116,26,black);
             center(mid,top+18,"PRACTICE",15,legible);
         }
-    if (pad.enabled && mode == Mode::Running && !wires.open && !console.open && r.opening < 0 && !g.dead &&
+    if (!modal && pad.enabled && mode == Mode::Running && !wires.open && !console.open && r.opening < 0 && !g.dead &&
         r.rewindPhase < 0)
         pad.draw(*this, r.theme(), g);
-    if (console.open) {
+    if (online && !modal && mode == Mode::Running && !wires.open && !g.dead && r.rewindPhase < 0)
+        roomFlight(g, r.theme());
+    if (!online && console.open) {
         hot = None;
         console.draw(*this, r.theme(), pad.enabled);
     }
-    if (saveFailed && !console.practice && !atm.open && !console.open && !settings.open &&
+    if (!online && saveFailed && !console.practice && !atm.open && !console.open && !settings.open &&
         r.room < 0 && r.opening < 0 && r.ending < 0) {
         rect(cx - 242, 4, 484, 29, black);
         center(cx, 24, "AUTOSAVE FAILED   /   CHECK STORAGE OR OTHER SESSIONS", 14, white);
     }
-    if (settings.graph && !console.open && !settings.open)
+    if (!modal && settings.graph && !console.open && !settings.open)
         history.plot(*this, r.theme());
     glUseProgram(prog);
     glUniform1f(glGetUniformLocation(prog, "width"), width);
@@ -1142,10 +1191,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     glDrawArrays(GL_TRIANGLES, 0, rows.size());
     glDisable(GL_BLEND);
     glBindVertexArray(0);
-    if (mode == Mode::Supplies && !settings.open && !atm.open && !console.open && r.opening < 0) {
+    if (!modal && mode == Mode::Supplies && !settings.open && !atm.open && !console.open && r.opening < 0) {
         for (int j = 0; j < 3; j++)
             drawItemIcon(r, cargoIcons[j], cargoX, cargoY + j * cargoStep, 72);
-    } else if (mode == Mode::Shop && !settings.open && !atm.open && !console.open && r.opening < 0) {
+    } else if (!modal && mode == Mode::Shop && !settings.open && !atm.open && !console.open && r.opening < 0) {
         float x = width - min(543.f, width * .475f) - 10;
         for (int j = 0; j < 3; j++)
             if (g.run.offers[j] >= 0)

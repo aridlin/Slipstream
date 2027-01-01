@@ -1,10 +1,20 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.4.7**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.5.0**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
 ![A jump between a running jet and a flying wing](docs/flight.png)
+
+## Multiplayer
+
+Choose **Multiplayer** on the title screen or press **P**. Host a Race or Co-op room and give the other pilot the six-digit code. They choose **Join with code**. Both players get the same Rush course and standard handling. Multiplayer starts with fresh gear and leaves solo saves and bank balances alone. Linux needs libcurl.so.4 to play online.
+
+**Race** awards one point per stage to the first pilot across the finish. The most points after 30 stages wins. Both pilots get their own shop choices. If both go down, replay the stage with the original gear and score.
+
+**Co-op** advances both pilots when either finishes. You each start with 5 scrap and share damage against the main enemy waves. While your ally is down, press **V** or tap **Revive** to spend 5 of your scrap and bring them back to a safe deck. If you finish while they are still down, both pilots skip that shop or supply stop. Floormart still delivers any gun due for collection. Revive before crossing to keep the full stop.
+
+Choose **Ready** after shopping or select a supply to ready up. The next countdown starts when both pilots are ready. Pausing only stops your own flight. Leaving ends the room for both pilots.
 
 ## First crossing
 
@@ -211,6 +221,8 @@ make -j4
 ```
 
 For a user-local application menu entry and icon, run `make install PREFIX="$HOME/.local"` after building.
+
+Run `make test-rooms` with PHP 8.1+ and Python 3 to test the room server and two offscreen players over loopback. See [Room hosting](tooling/rooms/README.md) for deployment details.
 
 The tests use SDL’s offscreen video driver with an OpenGL context and dummy audio. Run `make test` to check moving-deck contact, shallow and deep catches, rocket jump timing, damage direction, armour, weapon and boarding behavior, score playback, seeded navigation, a thirty-stage replay on all three difficulties, the opening scene, stereo flybys, beacon restores, shop transitions, settings, cable matching, rewind, banking, PLIK and profile reload. Test data and captures go to `work/`.
 

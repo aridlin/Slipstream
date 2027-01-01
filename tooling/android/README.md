@@ -14,7 +14,7 @@ certificate of release 0.24.0 and enforces the updater's 32 MiB limit.
 Rookfall launches Slipstream in a private SDL activity. Leaving the flight
 returns to Rookfall.
 
-Standalone Slipstream 0.4.7 (8) has its own icon, saves and settings. It
+Standalone Slipstream 0.5.0 (9) has its own icon, saves and settings. It
 checks GitHub Releases for a signed manifest when launched. Gameplay remains
 available offline. A player can download an offered update or defer it.
 Before opening Android’s installer, the client verifies the APK size,

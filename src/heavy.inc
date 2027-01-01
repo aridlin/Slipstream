@@ -5,6 +5,7 @@ void Game::deployBoss() {
     if(flagship || bossDown) return;
     auto *hull=spawn(Cathedral,1,90);
     if(!hull) return;
+    if (linked) hull->encounter = 0;
     flagship=true;
     bossPhase=1;
     hull->start=hull->pos=p+vec3(3,14,-83);
@@ -12,6 +13,7 @@ void Game::deployBoss() {
     hull->pistol=5.f;
     for(float side:{-1.f,1.f}) if(auto *e=spawn(Relay,side,90)){
         e->start=e->pos=hull->pos+vec3(side*9,-1,2);
+        if (linked) e->encounter = side < 0 ? 1 : 2;
         e->boarded=true;
     }
 }

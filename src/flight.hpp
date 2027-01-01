@@ -109,6 +109,7 @@ enum Event {
 };
 enum Threat { Hornet, Kite, Dart, Splitter, Gunship, Harrier, Winch, Scythe, Relay, Mortar, Cathedral };
 struct Enemy {
+    int encounter = -1;
     int kind = 0, hp = 0, deck = -1;
     float age = 0, duration = 3, bank = 0, yaw = 0, hit = 0, side = 1, pitch = 0;
     vec3 pos{}, aim{}, start{}, entry{};
@@ -203,6 +204,19 @@ struct Game {
     float shopTime = 0;
     Run run;
     std::array<Enemy, 8> foes{};
+    // Each seeded encounter has a stable slot even if an earlier wave got
+    // skipped or the eight live enemy slots were recycled. Damage only grows
+    // within a round, so merging repeated network snapshots is idempotent.
+    using WingDamage = std::array<unsigned char, 96>;
+    WingDamage inflicted{}, allyHits{};
+    bool linked = false;
+    void harm(Enemy &e, int points) {
+        if (linked && e.encounter >= 0)
+            inflicted[e.encounter] = min(32, inflicted[e.encounter] + points);
+        e.hp -= points;
+    }
+    void mergeHits();
+    void rescue();
     std::array<Debris, 10> sparks{};
     int shard = 0, wave = 0, trigger = 0, ride = -1, rideGoal = 0;
     float pulseCD = 0, cool = 0, damage = 0, hitFX = 0, rescueFX = 0, rideTime = 0, rideLength = 1,

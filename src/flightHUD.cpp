@@ -184,6 +184,16 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         return vec2(cx + cx * q.x / q.w, 405 - 405 * q.y / q.w);
     };
 
+    if (r.partner && !room.peerDown) {
+        auto q = project(r.partner->p + vec3(0, 2.4f, 0));
+        float distance = glm::distance(g.p, r.partner->p);
+        if (distance > 2 && q.y > 156 && q.y < 730 && q.x >= 40 && q.x <= width - 40) {
+            ribbon(q.x, q.y - 20, (room.coop ? "ALLY " : "RIVAL ") +
+                   std::to_string(int(distance + .5f)) + " M", true);
+            quad(q + vec2(-7,-5), q + vec2(7,-5), q + vec2(1,2), q + vec2(-1,2), t.accent);
+        }
+    }
+
     if (g.weapon || c.stage>=3)
         vitals(g, t);
     const float topRow = (g.weapon || c.stage>=3) ? 132.f : 83.f;

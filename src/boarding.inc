@@ -166,7 +166,7 @@ void Game::rotaryTick(Input i) {
         // A three-round group does the damage of one standard rivet.
         if (rotaryClock % 3 == 1) {
             flags |= Contact;
-            target->hp -= rules.gunDamage(1, target->hullFraction);
+            harm(*target, rules.gunDamage(1, target->hullFraction));
             if (target->hp <= 0)
                 destroy(*target);
         }

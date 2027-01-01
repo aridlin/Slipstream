@@ -105,7 +105,30 @@ void Game::collect(vec3 at, int amount) {
     creditScrap(*this, at, amount + int(run.has(Bloodhound)));
     flags |= Board;
 }
+void Game::mergeHits() {
+    for (auto &e : foes) {
+        int id = e.encounter;
+        // Never pull the floor out from under a boarding player.
+        if (id < 0 || !allyHits[id] || e.hp <= 0 || (ride >= 0 && &foes[ride] == &e))
+            continue;
+        int remaining = max(0, e.plating() - inflicted[id] - allyHits[id]);
+        if (remaining >= e.hp) continue;
+        e.hp = remaining;
+        e.hit = .12f;
+        if (!remaining) {
+            // Clear the threat without awarding another kill or spawning
+            // another local pickup for a kill made by our partner.
+            explode(e.pos, e.kind == Cathedral ? 4.f : 1.2f);
+            if (e.kind == Cathedral) {
+                bossDown = true;
+                finaleFX = 2.15f;
+            }
+        }
+    }
+}
 void Game::destroy(Enemy &e, bool inHand) {
+    if (linked && e.encounter >= 0)
+        inflicted[e.encounter] = e.plating();
     if(e.kind==Cathedral) {
         bossDown=true;
         finaleFX=2.15f;
@@ -713,12 +736,17 @@ void Game::combat(Input i) {
         const bool heavy = n >= 16 && wave == 0;
         const bool wing = (n == 6 && wave % 2) || (n > 10 && wave == 2) || (n > 20 && wave == 3);
         int planned = 1 + heavy + wing, count = waveSize(planned);
+        auto encounter = [&](int slot, int kind, float side, float duration) {
+            if (auto *e = spawn(kind, side, duration, true))
+                if (linked && 3 * wave + slot < int(inflicted.size()))
+                    e->encounter = 3 * wave + slot;
+        };
         if (heavy && count >= 2)
-            spawn(n % 2 ? Mortar : Relay, -s, 7, true);
+            encounter(1, n % 2 ? Mortar : Relay, -s, 7);
         if (count)
-            spawn(type, s, (type == Splitter ? 3.9f : 3.05f) - .09f * difficulty, true);
+            encounter(0, type, s, (type == Splitter ? 3.9f : 3.05f) - .09f * difficulty);
         if (wing && count >= 2)
-            spawn(Hornet, -s, 3.45f, true);
+            encounter(2, Hornet, -s, 3.45f);
         for (int j = 0; j < count - planned; ++j) {
             float side = j % 2 ? s : -s;
             if (auto *escort = spawn(Hornet, side, 3.62f + .49f * j, true)) {
@@ -733,6 +761,7 @@ void Game::combat(Input i) {
         trigger = last + (n == 3 || (run.leg() == 1 && n < 21) ? 3 : 2);
         wave++;
     }
+    if (linked) mergeHits();
     if (!occupied && i.pulse && pulseCD == 0 && mantle < 0) {
         pulseFX = .40f;
         pulseCD = (run.has(Capacitor) ? 3.f : 6.f) * (run.perk(bko::Relay) ? .8f : 1.f);
@@ -742,7 +771,7 @@ void Game::combat(Input i) {
             if (e.hp && !e.mounted() && ride != k && glm::distance(p, e.pos) < pulseRange()) {
                 if(e.kind==Cathedral) { primaryHit(e,3,false); continue; }
                 if (e.kind == Gunship || e.kind == Kite || e.kind == Dart || e.kind==Mortar) {
-                    e.hp -= 3;
+                    harm(e, 3);
                     e.hit = .12f;
                     e.stagger = 1.05f;
                     e.volley = e.muzzle = 0;
@@ -872,6 +901,36 @@ void Game::combat(Input i) {
             break;
     }
 }
+void Game::rescue() {
+    dead = false;
+    rescueFX = 1.25f;
+    int j = last;
+    while (j > 0 && fleet[j].wreck >= 0)
+        j--;
+    // If every previous deck was destroyed, skip the entire wreck line.
+    // The final carrier cannot be wrecked.
+    while (j + 1 < int(fleet.size()) && fleet[j].wreck >= 0)
+        ++j;
+    auto &plane = fleet[j];
+    floor = j;
+    mantle = ride = -1;
+    clinging = tearing = atBox = pulling = false;
+    hands = 0;
+    grip = 0;
+    land(j, 0);
+    // Place a carrier rescue on the open ramp, outside the delivery zone.
+    const float z = plane.style == 5 ? 6.f : 0.f;
+    p = plane.pose.world({0, roof(plane.hull(), 0, z), z});
+    velocity = carry = {};
+    yaw = plane.pose.yaw;
+    pitch = -.25f;
+    damage = 1;
+    hitCue = {};
+    charged = true;
+    kicked = false;
+    speed = hang = dashLeft = buffer = roll = 0;
+    flags |= Saved;
+}
 void Game::step(Input i) {
     // Sample the position the player actually saw before advancing physics.
     // Allow a short reaction window at flight speed. Do not extend the window
@@ -894,34 +953,7 @@ void Game::step(Input i) {
     checkFall();
     if (dead && run.saves && run.hearts > 0) {
         run.saves--;
-        dead = false;
-        rescueFX = 1.25f;
-        int j = last;
-        while (j > 0 && fleet[j].wreck >= 0)
-            j--;
-        // If every previous deck was destroyed, skip the entire wreck line.
-        // The final carrier cannot be wrecked.
-        while (j + 1 < int(fleet.size()) && fleet[j].wreck >= 0)
-            ++j;
-        auto &plane = fleet[j];
-        floor = j;
-        mantle = ride = -1;
-        clinging = tearing = atBox = pulling = false;
-        hands = 0;
-        grip = 0;
-        land(j, 0);
-        // Place a carrier rescue on the open ramp, outside the delivery zone.
-        const float z = plane.style == 5 ? 6.f : 0.f;
-        p = plane.pose.world({0, roof(plane.hull(), 0, z), z});
-        velocity = carry = {};
-        yaw = plane.pose.yaw;
-        pitch = -.25f;
-        damage = 1;
-        hitCue = {};
-        charged = true;
-        kicked = false;
-        speed = hang = dashLeft = buffer = roll = 0;
-        flags |= Saved;
+        rescue();
     }
     run.checkContracts(perfects, climbed, grabs, springs, dashes, reserves);
     style.tick(*this, oldLast, oldKills);

@@ -723,6 +723,19 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             drawFalcon(*this, t, fov);
     }
     if (!menu && !g.shop) {
+        if (partner && glm::distance(eye, partner->p + vec3(0, 1, 0)) > 1.2f &&
+            glm::distance(g.p, partner->p) > .84f) {
+            const bool third = following;
+            auto pilot = avatar;
+            float transform = form;
+            following = true;
+            avatar = Avatar::Sova;
+            form = 0;
+            drawSuit(*this, *partner);
+            form = transform;
+            avatar = pilot;
+            following = third;
+        }
         if (!following)
             glClear(GL_DEPTH_BUFFER_BIT);
         drawSuit(*this, g);

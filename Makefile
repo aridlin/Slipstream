@@ -22,13 +22,13 @@ work/obj/flight.o: src/panel.inc src/climbing.inc
 work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katana.inc
 work/obj/threats.o: src/heavymodels.inc
 work/obj/terminal.o: src/rookpanel.inc
-work/obj/main.o: src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
+work/obj/main.o: src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
 work/obj/threats.o: src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
-work/obj/ui.o: assets/mono.ttf assets/display.ttf
+work/obj/ui.o: src/room_ui.inc assets/mono.ttf assets/display.ttf
 work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
@@ -53,6 +53,13 @@ work/campaign: tests/campaign.cpp work/obj/flight.o work/obj/combat.o work/obj/a
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/pilot: tests/pilot.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
+.PHONY: test-rooms work/rooms
+test-rooms: outputs/Slipstream
+	python3 -B tooling/rooms/test_rooms.py
+	python3 -B tooling/rooms/check_game.py
+work/rooms: tests/rooms.cpp $(filter-out work/obj/main.o,$(OBJECTS))
+	@test -n "$(TEST_ROOM_URL)"
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) '-DSLIPSTREAM_ROOM_URL="$(TEST_ROOM_URL)"' $^ $(LDLIBS) -o $@
 .PHONY: test
 test: outputs/Slipstream work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies
 	work/supplies

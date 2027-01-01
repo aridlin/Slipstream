@@ -6,6 +6,8 @@
 #include "rewind.hpp"
 #include <png.h>
 #include "ui.hpp"
+#include "online.hpp"
+#include "room_http.hpp"
 #include <SDL.h>
 #include <chrono>
 #include <filesystem>
@@ -58,7 +60,7 @@ struct App {
         hud.resetProgress = 0;
     }
     bool advanceReset(float delta, bool held) {
-        if (!held || !resetPressed || hud.atm.open || hud.wires.open || hud.settings.open ||
+        if (hud.room.active() || !held || !resetPressed || hud.atm.open || hud.wires.open || hud.settings.open ||
             !hud.command.empty() || (mode == Mode::Running && (rewind.active || game.dead))) {
             cancelReset();
             return false;
@@ -254,6 +256,7 @@ struct App {
         updateLoadout(game.run);
     }
 #include "settings.inc"
+#include "online.inc"
 #include "checkpoint.inc"
 #include "bank.inc"
 #include "atmtest.inc"
@@ -372,6 +375,14 @@ struct App {
         saveCheckpoint();
     }
     void act(int id) {
+        if (id >= OpenMultiplayer) {
+            roomAction(id);
+            return;
+        }
+        if (hud.room.active() && (hud.room.overlay() ||
+            !(id == Mute || id == Full || (id == Play && mode == Mode::Paused) ||
+              (id >= BuyA && id <= Requisition) || id == SellLeft || id == SellRight)))
+            return;
         switch (id) {
         case ContinueRun:
             if (mode == Mode::Menu && hud.hasSave) {
@@ -432,7 +443,7 @@ struct App {
         case BuyC:
         case Shuffle:
             if (mode == Mode::Shop && game.run.buy(id - BuyA)) {
-                if (id != Shuffle)
+                if (id != Shuffle && !hud.room.active())
                     telemetry.purchase();
                 notes |= Purchase;
                 saveCheckpoint();
@@ -449,6 +460,11 @@ struct App {
                 if (!r.takeSupply(id == Depart ? r.suggestSupply() : id - Heal))
                     break;
                 notes |= Purchase;
+            }
+            if (hud.room.active()) {
+                game.run = r;
+                readyRoom();
+                return;
             }
             r.stage++;
             int attempt = game.attempt;
@@ -657,11 +673,13 @@ struct App {
             }
             return;
         }
-        if (!hud.settings.open && consoleKey(k))
+        if (roomKey(k))
             return;
-        if (settingsKey(k))
+        if (!hud.room.active() && !hud.settings.open && consoleKey(k))
             return;
-        if (commandKey(k))
+        if (!hud.room.active() && settingsKey(k))
+            return;
+        if (!hud.room.active() && commandKey(k))
             return;
         if (k == SDLK_t) {
             act(NextTheme);
@@ -687,7 +705,7 @@ struct App {
             runKey(k);
             return;
         }
-        if (mode != Mode::Menu && mode != Mode::Shop && hud.settings.match(k) == Settings::Restart) {
+        if (!hud.room.active() && mode != Mode::Menu && mode != Mode::Shop && hud.settings.match(k) == Settings::Restart) {
             resetPressed = true;
             return;
         }
@@ -805,7 +823,6 @@ struct App {
                 continue;
             }
             if (e.type == SDL_MOUSEBUTTONDOWN) {
-#ifdef __EMSCRIPTEN__
                 // A browser can deliver pointer movement and the press in
                 // one animation frame. Resolve the new position first.
                 if (mode != Mode::Running && !hud.pad.enabled && world.h > 0) {
@@ -815,14 +832,13 @@ struct App {
                         hud.draw(game, world, mode, float(e.button.x) / w, float(e.button.y) / h, muted,
                                  scores[key()]);
                 }
-#endif
                 if (mode == Mode::Running)
                     runKey(-int(e.button.button));
                 else if (mode == Mode::Paused && hud.hot == Retry && e.button.button == SDL_BUTTON_LEFT)
                     resetPressed = resetPointer = true;
                 else if (e.button.button == SDL_BUTTON_LEFT && hud.hot != None)
                     act(hud.hot);
-                else if (mode != Mode::Menu && mode != Mode::Shop &&
+                else if (!hud.room.active() && mode != Mode::Menu && mode != Mode::Shop &&
                          hud.settings.match(-int(e.button.button)) == Settings::Restart)
                     resetPressed = true;
             }
@@ -833,6 +849,7 @@ struct App {
         }
     }
     void physics() {
+        if (hud.room.active() && (game.dead || game.won)) return;
         if (game.dead) {
             game.hitCue.remaining = max(0.f, game.hitCue.remaining - timestep);
             wait -= timestep;
@@ -840,9 +857,9 @@ struct App {
                 setMode(Mode::Lost);
             return;
         }
-        rewind.record(game);
+        if (!hud.room.active()) rewind.record(game);
         game.step(input);
-        telemetry.step(game);
+        if (!hud.room.active()) telemetry.step(game);
         notes |= game.flags;
         sound.battle(game);
         input.leftPress = input.rightPress = false;
@@ -858,6 +875,18 @@ struct App {
             sound.dash();
         if (game.flags & Catch)
             sound.grab();
+        if (hud.room.active()) {
+            if (game.dead || game.won) {
+                online.after = 0;
+                acc = 0;
+                if (game.dead) {
+                    hud.room.state = RoomView::Down;
+                    setMode(Mode::Paused);
+                }
+                pollRoom(0);
+            }
+            return;
+        }
         if (game.dead && game.run.lives > 0) {
             if (!hud.console.practice && !spendLife())
                 std::cerr << "Could not save life count\n";
@@ -878,6 +907,10 @@ struct App {
     }
     void advance(float delta) {
         tm += delta;
+        if (hud.room.active()) {
+            pollRoom(delta);
+            if (hud.room.overlay() || (mode == Mode::Running && game.won)) return;
+        }
         if (hud.console.open)
             return;
         if (resetPressed) {
@@ -918,7 +951,7 @@ struct App {
             return;
         }
         entryWipe = max(0.f, entryWipe - delta);
-        if ((mode == Mode::Shop || mode == Mode::Supplies) &&
+        if (!hud.room.active() && (mode == Mode::Shop || mode == Mode::Supplies) &&
             (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
             telemetry.shop(delta);
         if (mode == Mode::Shop || mode == Mode::Supplies)
@@ -1003,7 +1036,13 @@ struct App {
             y = hh * hud.pad.cursor.y;
         }
         hud.history.begin(hud.settings.graph);
-        world.render(game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov);
+        bool peerVisible = online.phase == 'G' && online.peer.seen && !hud.room.peerDown;
+        bool watch = peerVisible && hud.room.state == RoomView::Down;
+        world.partner = peerVisible && !watch ? &online.peer.model : nullptr;
+        bool chase = world.chase;
+        if (watch) world.chase = true;
+        world.render(watch ? online.peer.model : game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov);
+        world.chase = chase;
         hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted, scores[key()]);
         sound.speak(hud.speech);
         if (entryWipe > 0) {

@@ -1,0 +1,38 @@
+# Slipstream rooms
+
+Deploy only `index.php` at `/slipstream/rooms/` with PHP 8.1+ on a 64-bit host. Serve POST and OPTIONS without redirects or caching. Use a single local filesystem shared by all workers, with advisory locks and atomic rename. Serve the release client over HTTPS. Cross-origin web builds send plain text without cookies.
+
+## Storage
+
+The default state directory is `.slipstream-rooms-v1` beside the document root. To override it set `SLIPSTREAM_ROOM_DIR` to an absolute, private path outside every web root. The directory needs mode 0700, writable by PHP. Its parent must exist. Never include these temporary files in a game distribution or a public backup.
+
+On a jailed server reporting `DOCUMENT_ROOT=/`, provision `/.slipstream-rooms-v1` with mode 0700 and a `.htaccess` containing exactly `Require all denied` followed by a newline. Verify that HTTP access to it is denied. The endpoint checks this configuration before using the vault. Data files also begin with an exit guard.
+
+The room service keeps the latest state for each seat. It issues separate random seat tokens and stores only their digests. Never log request bodies or responses. A room closes after 25 seconds without a pilot's heartbeat. Expired entries are reclaimed on shard access. There are 64 room shards of up to 32 rooms each. Creation and joining share a limit of 60 requests per minute per address.
+
+## Protocol S1
+
+Fields are space-separated ASCII. Both seats use the same seed. Session sequence numbers start at 1 and keep increasing across rounds. Retransmit an unresolved poll with its original number.
+
+```text
+S1 C mode
+S1 J code
+  S1 code token seat mode seed
+
+S1 P code token seq round action scrap revived pose
+  S1 seq round stage phase ms winner down ready s0 s1 revive0 revive1 cost0 cost1 peerScrap peerPose
+
+S1 L code token
+  S1 OK
+```
+
+- Mode `R` is Race and `C` is Co-op. Seat 0 creates a room, seat 1 joins its six-digit code.
+- Phase `W` waits for a guest. `B` counts down for 3000 ms. `G` is flight, `I` is intermission, `E` is the final result and `X` indicates a disconnected peer.
+- Action `P` reports state, `D` reports death, `V` revives a downed partner in Co-op with five or more scrap, `F` reports a finish and `A` readies a pilot for departure. A pose is one 1–380 character word from `A-Za-z0-9_,.:-`, or `-` while unavailable.
+- The server orders events, freezes the first finish and credits one point in Race. Both pilots have to ready up for the next countdown. A wipe advances the round and repeats the same stage. The down and ready masks use bits 1 and 2 for seats 0 and 1. The winner is a seat number or −1 on a wipe or unfinished flight.
+- Revival counters are per recipient. Send the count your client has applied to prevent a delayed death or stale pose from undoing a revive. Costs are cumulative per payer. Deduct each increase exactly once. Counters and costs reset each round.
+- Clients simulate movement, collisions, scrap acquisition and completion. The relay arbitrates the reports and does not independently replay a pilot's flight.
+
+## Local verification
+
+Run `python3 -B tooling/rooms/test_rooms.py` from the repository root with `TMPDIR` set to a writable test directory. It starts two PHP workers on loopback with temporary, synthetic room state. The suite advances the local fixture clock for repeated rounds, and checks a real three-second countdown separately.

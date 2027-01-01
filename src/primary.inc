@@ -7,7 +7,7 @@ bool Game::primaryHit(Enemy &e, int amount, bool gun) {
     hitFX = .12f;
     e.hit = .11f;
     amount += int(run.kit == Run::SplitTip);
-    e.hp -= gun ? rules.gunDamage(amount, e.hullFraction) : amount;
+    harm(e, gun ? rules.gunDamage(amount, e.hullFraction) : amount);
     if (e.hp > 0)
         return false;
     destroy(e);

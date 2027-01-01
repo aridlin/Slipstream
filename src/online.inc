@@ -1,0 +1,232 @@
+// Included in App. A room never replaces the local campaign or bank.
+FlightHTTP http;
+flightroom::Match online;
+Game titleGame;
+
+void leaveRoom(RoomView::State next = RoomView::Off, const std::string &message = {}) {
+    auto &v = hud.room;
+    http.cancel();
+    if (!online.token.empty())
+        http.post("S1 L " + std::to_string(v.code) + " " + online.token);
+    world.partner = nullptr;
+    setMode(Mode::Menu);
+    if (online.round) game = std::move(titleGame);
+    online = {};
+    v = {};
+    v.state = next;
+    v.message = message;
+    notes = 0;
+    rewind.reset();
+}
+void readyRoom() {
+    auto &v = hud.room;
+    if (online.phase != 'I' || online.ready) return;
+    online.ready = v.pending = true;
+    online.after = 0;
+    v.state = RoomView::Result;
+    setMode(Mode::Paused);
+}
+void roomAction(int id) {
+    using R = RoomView;
+    auto &v = hud.room;
+    if (id == OpenMultiplayer && mode == Mode::Menu && !v.active()) {
+        v.state = R::Lobby;
+        hud.hot = None;
+        return;
+    }
+    if (!v.active()) return;
+    if (id == RoomBack || id == RoomLeave) {
+        leaveRoom(id == RoomLeave || v.state == R::Lobby ? R::Off : R::Lobby);
+    } else if (v.state == R::Lobby && id == JoinRoom) {
+        v.state = R::Join;
+        v.digits.clear();
+    } else if ((v.state == R::Lobby && (id == HostRace || id == HostCoop)) ||
+               (v.state == R::Join && id == RoomConfirm && v.digits.size() == 6)) {
+        http.cancel();
+        online = {};
+        v.state = R::Connecting;
+        v.message.clear();
+        http.post(id == RoomConfirm ? "S1 J " + v.digits : id == HostRace ? "S1 C R" : "S1 C C");
+    } else if (v.state == R::Join) {
+        if (id == RoomErase && !v.digits.empty()) v.digits.pop_back();
+        if (id >= RoomDigit0 && id <= RoomDigit9 && v.digits.size() < 6)
+            v.digits += char('0' + id - RoomDigit0);
+    } else if (id == RoomReady && v.state == R::Result) {
+        readyRoom();
+    } else if (id == RoomRevive && mode == Mode::Running && v.state == R::Flying &&
+               v.coop && v.peerDown && !v.pending && !v.reconnecting &&
+               game.run.scrap >= 5 && !game.dead && !game.won) {
+        // Reserve the cost now. An automatic reload while awaiting the
+        // reply cannot spend this scrap too. Only a confirmed V consumes it.
+        game.run.scrap -= 5;
+        online.reserved = 5;
+        online.revive = v.pending = true;
+        online.after = 0;
+    }
+}
+bool roomKey(SDL_Keycode k) {
+    using R = RoomView;
+    auto &v = hud.room;
+    if (!v.active()) {
+        if (mode != Mode::Menu || k != SDLK_p || hud.settings.open || hud.console.open ||
+            !hud.command.empty()) return false;
+        roomAction(OpenMultiplayer);
+        return true;
+    }
+    if (!v.overlay()) {
+        if (k == SDLK_v && mode == Mode::Running && v.coop && v.peerDown) {
+            roomAction(RoomRevive);
+            return true;
+        }
+        return false;
+    }
+    if (k == SDLK_ESCAPE || k == SDLK_AC_BACK)
+        roomAction(v.state == R::Down || v.state == R::End || v.state == R::Result ||
+                   v.state == R::Countdown ? RoomLeave : RoomBack);
+    else if (k == SDLK_RETURN || k == SDLK_KP_ENTER)
+        roomAction(v.state == R::Result ? RoomReady : v.state == R::End ? RoomLeave : RoomConfirm);
+    else if (v.state == R::Join) {
+        if (k >= SDLK_0 && k <= SDLK_9) roomAction(RoomDigit0 + k - SDLK_0);
+        if (k >= SDLK_KP_1 && k <= SDLK_KP_9) roomAction(RoomDigit1 + k - SDLK_KP_1);
+        if (k == SDLK_KP_0) roomAction(RoomDigit0);
+        if (k == SDLK_BACKSPACE) roomAction(RoomErase);
+    }
+    return true;
+}
+
+void receiveRoom(const flightroom::Frame &f) {
+    using R = RoomView;
+    auto &v = hud.room;
+    auto &m = online;
+    if (f.phase == 'X') {
+        leaveRoom(R::Error, "Other pilot disconnected.");
+        return;
+    }
+    if (f.phase == 'W') return;
+    if (f.round != m.round) {
+        if (!m.round) titleGame = game;
+        setMode(Mode::Paused);
+        m.start(game, v, f);
+        rewind.reset();
+        entryWipe = 0;
+        world.opening = world.ending = -1;
+        v.state = R::Countdown;
+    }
+    const int me = v.seat;
+    v.score[0] = f.scores[0]; v.score[1] = f.scores[1];
+    v.peerDown = (f.down & (1 << (1 - me))) != 0;
+    v.peerReady = (f.ready & (1 << (1 - me))) != 0;
+    v.peerScrap = f.scrap;
+    v.winner = f.winner;
+    if (m.peer.receive(f.pose, game)) v.peerDeck = m.peer.model.floor + 1;
+    else if (f.pose == "-") v.peerDeck = 0;
+    if (m.reserved && (m.sent == 'V' || f.phase != 'G' || !v.peerDown || game.dead || game.won)) {
+        if (f.spent[me] <= m.paid) game.run.scrap += m.reserved;
+        else notes |= Purchase;
+        m.paid = f.spent[me];
+        m.reserved = 0;
+        m.revive = v.pending = false;
+    }
+    if (f.revivals[me] > m.received) {
+        m.received = f.revivals[me];
+        game.run.hearts = max(1, game.run.hearts);
+        game.rescue();
+        m.reported = false;
+        notes |= Saved;
+        v.state = R::Flying;
+        setMode(Mode::Running);
+    }
+    bool changed = f.phase != m.phase;
+    m.phase = f.phase;
+    if (f.phase == 'B') {
+        v.countdown = .001f * f.ms;
+    } else if (f.phase == 'G') {
+        if (changed) {
+            v.state = R::Flying;
+            setMode(Mode::Running);
+        }
+        if (f.down & (1 << me)) m.reported = true;
+    } else if (f.phase == 'I' || f.phase == 'E') {
+        if (changed) {
+            world.partner = nullptr;
+            bool visit = m.stop(game, v, f);
+            if (visit && f.phase == 'I') {
+                v.state = R::Flying;
+                setMode(f.stage % 2 ? Mode::Shop : Mode::Supplies);
+            } else {
+                v.state = f.phase == 'E' ? R::End : R::Result;
+                setMode(Mode::Paused);
+            }
+        }
+        v.ready = (f.ready & (1 << me)) != 0;
+        v.pending = m.ready && !v.ready;
+    }
+}
+
+void pollRoom(float delta) {
+    auto &m = online;
+    auto &v = hud.room;
+    using R = RoomView;
+    if (v.state == R::Lobby || v.state == R::Join || v.state == R::Error || v.state == R::End) return;
+    m.after -= delta;
+    v.countdown = max(0.f, v.countdown - delta);
+    if (v.reconnecting) m.outage += delta;
+    int status;
+    std::string body;
+    if (http.poll(status, body)) {
+        if ((status == 0 || status == 429 || status >= 500) && !m.token.empty() && m.outage < 16) {
+            v.reconnecting = true;
+            m.after = min(2.f, .28f + m.outage * .3f);
+        } else if (status != 200) {
+            leaveRoom(R::Error, status == 409 ? "Room full. Try another code." :
+                      status == 404 || status == 403 ? "Room closed. Check the code." :
+                      status == 429 ? "Please wait before trying again." : "Check your connection and try again.");
+            return;
+        } else {
+            v.reconnecting = false;
+            m.outage = 0;
+            m.packet.clear();
+            std::istringstream wire(body);
+            std::string magic;
+            wire >> magic;
+            if (v.state == R::Connecting) {
+                char kind;
+                std::string token;
+                if (magic != "S1" || !(wire >> v.code >> token >> v.seat >> kind >> m.seed) ||
+                    token.size() != 32 || token.find_first_not_of("0123456789abcdef") != std::string::npos ||
+                    v.seat < 0 || v.seat > 1 || v.code < 100000 || v.code > 999999 ||
+                    (kind != 'C' && kind != 'R')) {
+                    leaveRoom(R::Error, "Unable to open room. Try again.");
+                    return;
+                }
+                m.token = token;
+                v.coop = kind == 'C';
+                v.state = R::Waiting;
+                m.after = 0;
+            } else {
+                flightroom::Frame reply{};
+                if (magic != "S1" || !reply.parse(wire, m.seq) || reply.round < m.round) {
+                    leaveRoom(R::Error, "Incompatible room. Check for an update.");
+                    return;
+                }
+                receiveRoom(reply);
+                if (v.state == R::Error || v.state == R::End) return;
+            }
+        }
+    }
+    if (m.peer.seen && m.phase == 'G') m.peer.blend(game, delta);
+    if (http.busy() || m.after > 0 || m.token.empty()) return;
+    if (m.packet.empty()) {
+        // A retry reuses this exact sequence number, including for revives.
+        m.sent = m.phase == 'I' && m.ready ? 'A' :
+                 m.phase != 'G' ? 'P' : game.dead && !m.reported ? 'D' :
+                 game.won ? 'F' : m.revive ? 'V' : 'P';
+        std::ostringstream wire;
+        wire << "S1 P " << v.code << ' ' << m.token << ' ' << ++m.seq << ' ' << max(1, m.round)
+             << ' ' << m.sent << ' ' << (m.round ? game.run.scrap + m.reserved : 0)
+             << ' ' << m.received << ' ' << (m.phase == 'G' ? flightroom::pose(game) : "-");
+        m.packet = wire.str();
+    }
+    http.post(m.packet);
+    m.after = m.phase == 'B' ? .06f : m.phase == 'G' ? .08f : .28f;
+}

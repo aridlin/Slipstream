@@ -39,7 +39,7 @@ EM_BOOL drawFrame(double now, void *data) {
         }, game.world.room >= 0, game.world.opening >= 0, game.world.ending >= 0,
             game.mode == Mode::Running, game.mode == Mode::Menu,
             !game.hud.settings.open && !game.hud.console.open && !game.hud.atm.open &&
-            !game.hud.wires.open && game.hud.command.empty());
+            !game.hud.wires.open && !game.hud.room.active() && game.hud.command.empty());
         return EM_TRUE;
     } catch (const std::exception &e) {
         reportError(e.what());

@@ -1,0 +1,154 @@
+#pragma once
+#include "flight.hpp"
+#include "room_view.hpp"
+#include <sstream>
+#include <string>
+
+// Poses travel in formation space. A local time-slip, pause or slower
+// rendering clock must not send the other pilot kilometres downrange.
+namespace flightroom {
+inline std::string pose(const Game &g) {
+    auto p = g.floor < 0 ? g.p - wind * g.time : g.fleet[g.floor].pose.local(g.p);
+    std::ostringstream wire;
+    auto mm = [](float x) { return int(std::round(clamp(x, -50000.f, 50000.f) * 1000)); };
+    wire << g.floor << ',' << g.last << ',' << mm(p.x) << ',' << mm(p.y) << ',' << mm(p.z)
+         << ',' << mm(std::remainder(g.yaw, 6.2831853f)) << ',' << mm(g.pitch) << ',' << mm(g.speed)
+         << ',' << mm(g.gait) << ',' << mm(g.wingPose) << ',' << mm(g.slidePose)
+         << ',' << g.run.gun << ',' << g.run.second << ',' << g.run.handsOut << ',' << mm(g.elapsed)
+         << ',' << mm(g.shotFX) << ',';
+    if (g.linked) {
+        for (auto v : g.inflicted) wire << "0123456789ABCDEFGHIJKLMNOPQRSTUVW"[min(32, int(v))];
+    } else wire << '-';
+    return wire.str();
+}
+
+struct Wingman {
+    Game model;
+    bool seen = false;
+    vec3 destination{}, current{};
+    float yaw = 0;
+    bool receive(const std::string &word, Game &local) {
+        if (word == "-") { seen = false; return false; }
+        std::istringstream wire(word);
+        int a[16];
+        char comma;
+        for (int &i : a)
+            if (!(wire >> i >> comma) || comma != ',') return false;
+        std::string damage;
+        if (!(wire >> damage) || a[0] < -1 || a[0] >= int(local.fleet.size()) ||
+            a[1] < 0 || a[1] >= int(local.fleet.size()) || a[11] < Riveter || a[11] > Flak ||
+            a[12] < 0 || a[12] > Flak || a[13] < 0 || a[13] > 3) return false;
+        auto at = vec3(a[2], a[3], a[4]) / 1000.f;
+        if (glm::length(at) > (a[0] < 0 ? 5000.f : 90.f)) return false;
+        if (local.linked) {
+            if (damage.size() != local.allyHits.size() ||
+                damage.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVW") != std::string::npos) return false;
+            for (size_t j=0; j<damage.size(); ++j) {
+                int n = damage[j] <= '9' ? damage[j] - '0' : damage[j] - 'A' + 10;
+                local.allyHits[j] = max(int(local.allyHits[j]), n);
+            }
+        }
+        auto &g = model;
+        if (!seen) g = local;
+        g.ride = g.mantle = -1;
+        g.dead = g.won = g.shop = false;
+        g.floor = a[0]; g.last = a[1];
+        destination = at;
+        yaw = clamp(a[5], -3142, 3142) * .001f;
+        g.pitch = clamp(a[6], -1470, 1370) * .001f;
+        g.speed = clamp(a[7], 0, 180000) * .001f;
+        g.gait = clamp(a[8], -50000000, 50000000) * .001f;
+        g.wingPose = sat(a[9] * .001f);
+        g.gliding = g.wingPose > .5f;
+        g.slidePose = sat(a[10] * .001f);
+        g.run.gun = a[11]; g.run.second = a[12]; g.run.handsOut = a[13];
+        g.syncHands();
+        g.elapsed = clamp(a[14], 0, 50000000) * .001f;
+        g.shotFX = clamp(a[15], 0, 160) * .001f;
+        if (!seen) g.yaw = yaw;
+        blend(local, 0);
+        seen = true;
+        return true;
+    }
+    void blend(const Game &local, float dt) {
+        auto &g = model;
+        g.fleet = local.fleet;
+        g.time = local.time;
+        vec3 goal = g.floor < 0 ? destination : g.fleet[g.floor].pose.world(destination) - wind * local.time;
+        float t = !seen || glm::distance(current, goal) > 10.f ? 1.f : 1 - expf(-dt * 16);
+        current += (goal-current)*t;
+        g.p = current + wind * local.time;
+        g.yaw += std::remainder(yaw - g.yaw, 6.2831853f)*t;
+        g.airborne = g.floor < 0 ? 1.f : 0.f;
+        g.velocity = mat3(Y(g.yaw)) * vec3(0,0,-g.speed);
+        g.foes = local.foes;
+    }
+};
+
+struct Frame {
+    int seq, round, stage, ms, winner, down, ready, scores[2], revivals[2], spent[2], scrap;
+    char phase;
+    std::string pose;
+    bool parse(std::istream &in, int expected) {
+        if (!(in >> seq >> round >> stage >> phase >> ms >> winner >> down >> ready >> scores[0] >>
+              scores[1] >> revivals[0] >> revivals[1] >> spent[0] >> spent[1] >> scrap >> pose)) return false;
+        return seq == expected && round >= 1 && stage >= 1 && stage <= stages &&
+            std::string("WBGIEX").find(phase) != std::string::npos &&
+            down >= 0 && down <= 3 && ready >= 0 && ready <= 3 && winner >= -1 && winner <= 1 &&
+            scores[0] >= 0 && scores[1] >= 0 && scores[0] <= stages && scores[1] <= stages;
+    }
+};
+
+struct Match {
+    std::string token, packet;
+    uint32_t seed = 0;
+    int seq = 0, round = 0, paid = 0, received = 0, reserved = 0;
+    char phase = 'W', sent = 0;
+    bool ready = false, revive = false, reported = false;
+    float after = 0, outage = 0;
+    Run entry;
+    Wingman peer;
+    void start(Game &g, RoomView &v, const Frame &f) {
+        if (!round) {
+            entry.begin(seed, {});
+            entry.setRewinds(0);
+            if (v.coop) entry.scrap = 5;
+        } else if (f.stage > entry.stage) {
+            entry = g.run;
+            entry.stage = f.stage;
+            entry.hearts = max(1, entry.hearts);
+            entry.setRewinds(0);
+        }
+        // A wipe replays the original inventory, never a post-wipe wallet.
+        round = f.round;
+        paid = received = reserved = 0;
+        ready = revive = reported = v.ready = v.pending = v.peerDown = v.peerReady = false;
+        peer = {};
+        v.peerDeck = 0;
+        v.message.clear();
+        v.stage = f.stage;
+        g.rules = {};
+        g.stage(entry, 1);
+        g.linked = v.coop;
+    }
+    bool stop(Game &g, RoomView &v, const Frame &f) {
+        if (f.winner < 0) return false;
+        bool mine = f.winner == v.seat;
+        // Don't award a gold time to someone still on the starting deck.
+        float seconds = mine ? g.elapsed : max(g.elapsed, 2 * g.goal());
+        if (!mine && v.coop && peer.seen && peer.model.elapsed > 0) seconds = peer.model.elapsed;
+        auto &r = g.run;
+        int order = r.pendingGun;
+        r.deliver(seconds, g.goal(), g.perfects);
+        r.hearts = max(1, r.hearts);
+        if (!v.coop || !f.down) return true;
+        // deliver() resolves pickup before restocking. Only an existing
+        // order may be collected on a skipped Floormart visit.
+        if (order && !r.pendingGun)
+            v.message = std::string("FLOORMART   /   ") + gunName(order) + " COLLECTED";
+        else v.message = r.floormart() ? "FLOORMART SKIPPED   /   NO ORDER DUE" :
+                         r.stage % 2 ? "SHOP SKIPPED   /   PILOT DOWN" : "SUPPLIES SKIPPED   /   PILOT DOWN";
+        return false;
+    }
+};
+}

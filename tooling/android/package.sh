@@ -56,9 +56,9 @@ if [[ $edition != slipstream ]]; then
     cp "$ROOK_ROOT"/{FONT-LICENSE.txt,public/CREDITS.txt,public/music-*.ogg} "$stage/assets/"
 fi
 javac --release 8 -encoding UTF-8 -classpath "$sdk" -d "$stage/classes" \
-    "$sdl"/*.java "${sources[@]}"
+    "$sdl"/*.java "$here/net/RoomTransport.java" "${sources[@]}"
 "$tools/d8" --min-api 26 --lib "$sdk" --output "$stage/dex" \
-    "$stage/classes"/org/libsdl/app/*.class "$stage/classes/pl/aridlin/$namespace"/*.class
+    "$stage/classes"/org/libsdl/app/*.class "$stage/classes"/pl/aridlin/network/*.class "$stage/classes/pl/aridlin/$namespace"/*.class
 "$tools/aapt2" compile --dir "$res" -o "$stage/res.zip"
 cp "$ROOK_ROOT"/third_party/{SDL2,Opus,libogg,opusfile}-LICENSE.txt "$stage/assets/"
 cp "$ROOT"/assets/{*-LICENSE,*.txt} "$stage/assets/"

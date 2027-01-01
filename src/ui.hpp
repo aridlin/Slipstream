@@ -7,6 +7,7 @@
 #include "atm.hpp"
 #include "terminal.hpp"
 #include "touch.hpp"
+#include "room_view.hpp"
 enum class Mode { Menu, Running, Paused, Shop, Supplies, Finish, Lost };
 struct Hit {
     float x, y, w, h;
@@ -36,7 +37,10 @@ enum Action {
     NextTheme,
     OpenBank,
     ContinueRun,
-    OpenSettings, SellLeft, SellRight
+    OpenSettings, SellLeft, SellRight,
+    OpenMultiplayer, HostRace, HostCoop, JoinRoom, RoomBack, RoomConfirm, RoomErase,
+    RoomDigit0, RoomDigit1, RoomDigit2, RoomDigit3, RoomDigit4, RoomDigit5,
+    RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave
 };
 struct HUD {
     dialogue::Caption speech;
@@ -88,6 +92,10 @@ struct HUD {
     void text(float, float, const std::string &, float, unsigned, bool title = false, float angle = 0);
     void center(float, float, const std::string &, float, unsigned);
     bool button(Action, Hit);
+    RoomView room;
+    Hit reviveHit() const;
+    void roomUI(const Renderer &, Mode);
+    void roomFlight(const Game &, const Theme &);
     void draw(Game &, Renderer &, Mode, float mx, float my, bool mute, float best);
 };
 std::string timeText(float t);

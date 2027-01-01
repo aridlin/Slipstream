@@ -124,7 +124,7 @@ void runKey(SDL_Keycode k) {
         setMode(Mode::Paused);
         break;
     case Settings::Restart:
-        resetPressed = true;
+        if (!hud.room.active()) resetPressed = true;
         break;
     }
 }

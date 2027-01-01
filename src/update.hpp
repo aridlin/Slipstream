@@ -27,7 +27,7 @@ extern char **environ;
 
 namespace slipUpdate {
 namespace fs = std::filesystem;
-static constexpr char version[] = "0.4.7";
+static constexpr char version[] = "0.5.0";
 static constexpr char feed[] = "https://github.com/aridlin/Slipstream/releases/";
 static constexpr char manifestName[] = "update-v1.bin";
 static constexpr size_t signatureSize = 384;

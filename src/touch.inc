@@ -37,7 +37,7 @@ bool touchEvent(SDL_Event &e) {
             pad.pressing = false;
             c.pressed = -1;
             cancelReset();
-            if (pad.count == 4 && !rewind.active)
+            if (pad.count == 4 && !rewind.active && !hud.room.active())
                 terminalToggle();
             return true;
         }
@@ -105,6 +105,10 @@ bool touchEvent(SDL_Event &e) {
     }
     if (rewind.active || game.dead)
         return true;
+    if (down && hud.room.coop && hud.room.peerDown && hud.reviveHit().has(pos.x, pos.y)) {
+        roomAction(RoomRevive);
+        return true;
+    }
     for (auto &point : pad.fingers) {
         if (down ? point.role != TouchPad::Free : point.role == TouchPad::Free || point.id != finger.fingerId)
             continue;
