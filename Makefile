@@ -24,7 +24,7 @@ work/obj/threats.o: src/heavymodels.inc src/coredeck.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/boss work/obj/main.o: src/siegetest.inc
 work/obj/main.o: src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
-work/obj/main.o: src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
+work/obj/main.o: src/plannertest.inc src/planner.inc src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
 work/obj/threats.o: src/airbattle_render.inc src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
@@ -33,7 +33,7 @@ work/obj/render.o: src/blackout_render.inc
 work/obj/sound.o: src/blackout_audio.inc src/incoming_audio.inc src/echo_audio.inc
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
-work/obj/ui.o: src/room_ui.inc assets/mono.ttf assets/display.ttf
+work/obj/ui.o: src/planner_ui.inc src/room_ui.inc assets/mono.ttf assets/display.ttf
 work/refuel work/stunt work/journey work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out %.inc,$^) -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
@@ -70,6 +70,7 @@ work/pilot: tests/pilot.cpp work/obj/flight.o work/obj/combat.o work/obj/arrival
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 .PHONY: test-rooms work/rooms test-endless
 test-endless: work/campaign
+	work/campaign --custom
 	@set -e; for day in 0 20819; do for route in 0 1 2; do work/campaign --endless $$day $$route; work/campaign --peaceful $$day $$route; done; done
 
 test-rooms: outputs/Slipstream
@@ -156,6 +157,7 @@ test: outputs/Slipstream work/tempest work/thermal work/loadout work/echo work/e
 	outputs/Slipstream --verify journey
 	outputs/Slipstream --verify tempest
 	outputs/Slipstream --verify depth
+	outputs/Slipstream --verify planner
 	outputs/Slipstream --verify portrait
 	outputs/Slipstream --verify firstread
 	outputs/Slipstream --verify intro

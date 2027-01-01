@@ -299,7 +299,9 @@ struct Run {
         int aid = PlatePack;
         if (hearts < capacity)
             aid = capacity - hearts >= 2 && (mix & 0x40) ? MedRoll : FieldPack;
-        else if (lives < rewindLimit && (mix & 0x400))
+        // Below the already spent count, one spool cannot give an
+        // immediate charge without forgiving additional spent rewinds.
+        else if (!excessSpent && lives < rewindLimit && (mix & 0x400))
             aid = SpareTape;
         else if (!saves && (mix & 0x200))
             aid = DropLine;
@@ -360,8 +362,7 @@ struct Run {
             saves = 1;
             break;
         case SpareTape:
-            if (lives >= rewindLimit) return false;
-            excessSpent = 0;
+            if (excessSpent || lives >= rewindLimit) return false;
             ++lives;
             break;
         case Case:

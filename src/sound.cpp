@@ -509,7 +509,7 @@ struct Sound::Mixer {
 
             hull.mix(left, right);
             battleSky.mix(left, right);
-            echo.mix(left, right, incoming.cover, radio);
+            const float reprise = echo.mix(left, right, incoming.cover, radio);
             incoming.shelter(left, right);
             for (auto &h : hits)
                 h.mix(left, right);
@@ -521,7 +521,7 @@ struct Sound::Mixer {
             const float reduction = max(warning, damage.mix(left, right));
             left *= master;
             right *= master;
-            blend(left, right, reduction);
+            blend(left, right, max(reduction, reprise * effectLevel));
             *out++ = left;
             *out++ = right;
         }

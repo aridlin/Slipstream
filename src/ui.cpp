@@ -222,11 +222,14 @@ bool HUD::button(Action id, Hit b) {
     return false;
 }
 #include "room_ui.inc"
+#include "planner_ui.inc"
 
 Canvas HUD::layout(int w, int h, Mode mode) const {
     float minimum = 1080;
     if (!console.open && !room.overlay() && !(room.active() && mode == Mode::Paused)) {
-        if (settings.open)
+        if (planner.open)
+            minimum = 672;
+        else if (settings.open)
             minimum = settings.view == Settings::Controls ? 820 : 620;
         else if (wires.open)
             minimum = 720;
@@ -373,7 +376,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                             !contracts && !stunt.active();
     const bool firstGap = onboarding && !g.last;
     const bool modal = room.overlay() || (online && mode == Mode::Paused);
-    if (width < 1080 && (settings.open || console.open || wires.open) && !modal) {
+    if (planner.open && mode == Mode::Menu) {
+        planMenu(r);
+    } else if (width < 1080 && (settings.open || console.open || wires.open) && !modal) {
         rect(0, 0, width, 810, black, .35f);
     } else if (modal) {
         roomUI(r, mode);
@@ -530,7 +535,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         center(edge + half * .5f, base + 84, labels[g.difficulty], 20, white);
         tab(New, edge + half + 12, base + 50, half, 55, "SEED  " + serial(g.seed) + "   /  NEW", 18);
         const float third = (span - 24) / 3;
-        tab(Endless, edge, base + 117, third, 65, "ENDLESS", 24);
+        tab(Endless, edge, base + 117, third - 62, 65, "ENDLESS", 24);
+        setupButton(r, edge + third - 60, base + 117, 60, 65);
         tab(Daily, edge + third + 12, base + 117, third, 65, "DAILY", 24);
         tab(OpenMultiplayer, edge + 2 * (third + 12), base + 117, third, 65, roomLabel, 21);
         if (hasSave) {
@@ -646,12 +652,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         for (bool daily : {false, true}) {
             float y = hasSave ? (daily ? 491.f : 441.f) : (daily ? 545.f : 488.f);
             float left = edge + bw + 14;
-            bool over = button(daily ? Daily : Endless, {left, y, 219, hasSave ? 43.f : 47.f});
-            box(left, y, 219, hasSave ? 43.f : 47.f, over ? accent : white);
+            float length = daily ? 219.f : 166.f, height = hasSave ? 43.f : 47.f;
+            bool over = button(daily ? Daily : Endless, {left, y, length, height});
+            box(left, y, length, height, over ? accent : white);
+            if (!daily) setupButton(r, left + 168, y, 51, height);
             auto ink = over ? reversed : black;
             if (!touch)
                 text(left + 12, y + 28, daily ? "[D]" : "[E]", 17, ink);
-            text(left + 52, y + 31, daily ? "DAILY" : "ENDLESS", 30, ink, true);
+            text(left + 52, y + 31, daily ? "DAILY" : "ENDLESS", daily ? 30 : 26, ink, true);
         }
         // Leave the bottom row free for Continue and New Run when a save exists.
         const Hit multi{edge + bw + 14, hasSave ? 545.f : 600.f, 219, hasSave ? 42.f : 73.f};
@@ -1011,7 +1019,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             text(179, 58, std::to_string(cv.metres) + " M", 19, legible);
             rect(width - 342, 26, 312, 51, black);
             text(width - 326, 58, cv.day ? "DAILY" : "ENDLESS", 18, white);
-            text(width - 177, 58, c.peaceful ? "PEACEFUL" : "WAVE  " + std::to_string(g.wave), 17, legible);
+            text(width - 177, 58, c.peaceful ? "PEACEFUL" : cv.plan[EndlessPlan::Waves] == 3 || !g.rules.enemiesPct
+                    ? "NO ENEMIES" : "WAVE  " + std::to_string(g.wave), 17, legible);
         } else if (!firstGap) {
             const float target = g.goal() * (g.elapsed <= g.goal()           ? 1.f
                                              : g.elapsed <= 1.21f * g.goal() ? 1.21f
@@ -1431,6 +1440,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                         : two(c.stage) + "   /   " + stageName(c.stage), legible);
                     brief(57, "RPG   /   3 SCRAP PER RELOAD   /   INFINITE REWINDS", white);
                     brief(84, touch ? "PAUSE FOR GEAR AND HUD" : "[ESC]   BUY AIRBURST OR MINIGUN   /   HIDE HUD", white);
+                } else if (cv.custom) {
+                    brief(28, "CUSTOM ENDLESS   /   SEED " + cv.plan.seedLabel(), legible);
+                    brief(57, std::string(gunName(g.weapon)) + "   /   " + (c.rig ? stock[c.rig].title : "NO RIG"), white);
+                    brief(84, cv.plan.supplyInterval() ? "LAND ON A CROSS TO RESUPPLY" : "NO RESUPPLY AIRCRAFT", white);
                 } else if (cv.active) {
                     brief(28,
                           cv.day ? "DAILY   /   SAME COURSE UNTIL MIDNIGHT UTC"
@@ -1527,7 +1540,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     y += 21;
                 }
             if (g.convoy.active) {
-                text(left + 15, 547, g.rules.peaceful ? std::to_string(g.convoy.metres) + " M" : "WAVE   " + std::to_string(g.wave), 17, legible);
+                text(left + 15, 547, g.rules.peaceful || g.convoy.plan[EndlessPlan::Waves] == 3 || !g.rules.enemiesPct
+                    ? std::to_string(g.convoy.metres) + " M" : "WAVE   " + std::to_string(g.wave), 17, legible);
                 text(left + 15, 583, "SUPPLIES   " + std::to_string(g.convoy.pickups), 16, white);
             } else {
                 text(left + 15, 547, g.run.balance(), 17, legible);
@@ -1588,6 +1602,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                              : cv.world < 0 ? "WORLD  --"
                                             : "WORLD  " + std::to_string(cv.world) + " M"));
             detail(384, cv.writeFailed ? "Ghost could not be saved."
+                        : cv.custom    ? "Custom flight    /    Seed " + cv.plan.seedLabel()
                         : cv.day       ? "Daily route changes at midnight UTC."
                                        : "Your best run sets the ghost.");
         } else if (anchored) {

@@ -30,7 +30,7 @@ void loadCheckpoint() {
         return;
     }
     checkpointFile = savefile::utf8(savefile::path(logPath).parent_path() / "bko-v1.save");
-    if (!savedRun.read(checkpointFile)) {
+    if (!savedRun.read(checkpointFile, hud.settings.rules.peaceful)) {
         std::error_code error;
         hud.saveFailed = std::filesystem::exists(savefile::path(checkpointFile), error) || bool(error);
         return;

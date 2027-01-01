@@ -207,6 +207,27 @@ void profiles() {
     assert(!loaded.run.rig && !loaded.anchor.rig && loaded.run.offers == s.run.offers);
     s.run.offers[0] = FirstRig;
     roundTrip(8, false);
+    // Peaceful has ordinary support shops even on gun-counter flights.
+    // Bought slots must remain sold and the final two items must survive Continue.
+    for (int stage : {3, 7, 11, 15, 19, 23, 27, 29}) {
+        s = {};
+        s.active = s.aboard = true;
+        s.revision = 9;
+        s.run.begin(111, {});
+        s.run.stage = stage;
+        s.run.peaceful = true;
+        s.run.cash = 100;
+        s.run.restock();
+        assert(s.run.buy(0) && s.run.offers[1] >= 0 && s.run.offers[2] >= 0 && s.valid());
+        auto body = s.encode();
+        assert(savefile::write(path, body) && loaded.read(path, true) && loaded.active);
+        assert(loaded.run.offers == s.run.offers && loaded.encode() == body);
+        assert(!loaded.run.buy(0) && loaded.run.buy(1));
+        assert(loaded.read(path) && loaded.active);
+        for (int offer : loaded.run.offers)
+            assert(offer == -1 || Run::model(offer) > 0);
+    }
+    std::puts("PASS eight Peaceful support shops preserve purchased slots and convert to combat stock.");
     assert(savefile::remove(path));
     assert(std::filesystem::remove(folder));
     std::puts("PASS v8 migration, v9 distinct beacon and launch inventories, rejected malformed fields.");

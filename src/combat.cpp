@@ -777,7 +777,8 @@ void Game::combat(Input i) {
     if (rules.peaceful || (!weapon && run.stage < 3 && !flakFX))
         return;
     if (lockout() && started) deployBoss();
-    if (weather != Weather::Sunrise && run.stage >= 3 && run.stage != stages && started && last >= trigger &&
+    if ((weather != Weather::Sunrise || convoy.custom) && convoy.plan[EndlessPlan::Waves] != 3 &&
+        run.stage >= 3 && run.stage != stages && started && last >= trigger &&
         last + 1 < int(fleet.size())) {
         float s = (seed + wave) % 2 ? 1.f : -1.f;
         int n = run.stage;

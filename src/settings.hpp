@@ -76,6 +76,7 @@ struct Settings {
     static constexpr int minFov = 50, defaultFov = 72, maxFov = 100;
     int verticalFov = defaultFov;
     FlightRules rules{}, customRules{};
+    EndlessPlan endless;
     bool editingCustom = false;
     static constexpr int rulesPerPage = 5;
     int rulePage = 0, ruleFocus = 0;

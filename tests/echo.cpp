@@ -315,7 +315,85 @@ static void pulseTape() {
     puts("EMP: real campaign rewind can spend the runner, never replay a discharge or duplicate loot.");
 }
 
+// Pause and change the rewind allowance while the take is still playing.
+static void changeAllowance() {
+    for (bool voluntary : {false, true}) {
+        auto g = leg();
+        Rewind r;
+        g.rules.rewinds = 5;
+        g.run.setRewinds(5);
+        --g.run.lives; // already used one earlier this sector
+        g.started = true;
+        g.trigger = 99;
+        for (int j = 0; j < 570; ++j)
+            tick(g,r);
+        if (voluntary)
+            assert(r.fork(g));
+        else
+            r.start(g);
+        r.advance(g, .1f);
+        const int spent = voluntary ? 1 : 2;
+        for (int allowance : {1, 0, 3, 5, 0}) {
+            g.rules.rewinds = allowance;
+            g.run.setRewinds(allowance);
+            r.advance(g, .06f);
+            assert(r.active && g.run.rewindLimit == allowance);
+            assert(g.run.lives == max(0, allowance - spent));
+            assert(g.run.excessSpent == max(0, spent - allowance));
+        }
+        finish(g,r);
+        assert(!g.run.lives && g.run.excessSpent == spent);
+        g.run.setRewinds(5);
+        assert(g.run.lives == 5 - spent && g.echoUsed == voluntary);
+    }
+    puts("PASS pause-menu rewind changes preserve every spent life across both echo paths.");
+}
+
+static void interruptedTape() {
+    auto g = leg();
+    Rewind r;
+    g.started = true;
+    g.trigger = 99;
+    for (int j = 0; j < 570; ++j)
+        tick(g,r);
+    assert(r.canFork(g));
+    g.rules.rewinds = 0;
+    g.run.setRewinds(0);
+    for (int j = 0; j < 1152; ++j)
+        tick(g,r);
+    g.rules.rewinds = 2;
+    g.run.setRewinds(2);
+    // Eight seconds without recording. No take from the old timeline
+    // can still count as a recent foothold, even on the first input.
+    assert(!r.fork(g));
+    const auto enabledAt = g.time;
+    for (int j = 0; j < 180; ++j)
+        tick(g,r);
+    assert(r.fork(g));
+    finish(g,r);
+    assert(g.time >= enabledAt && g.echo.active);
+    g.rules.rewinds = 0;
+    g.run.setRewinds(0);
+    for (int j = 0; j < 20; ++j)
+        tick(g,r);
+    assert(g.echo.active && g.echo.age > 0);
+    // Re-enabling in mid-fall must not put every remaining life back
+    // into the same fatal state.
+    g.rules.rewinds = 2;
+    g.run.setRewinds(2);
+    g.floor = -1;
+    g.p.y -= 50;
+    tick(g,r);
+    assert(g.dead);
+    r.start(g);
+    finish(g,r);
+    assert(!g.dead && !g.echo.active && g.run.lives == 1 && Rewind::safe(g));
+    puts("PASS no old footing after a recording gap, active replay unaffected, safe midair restart.");
+}
+
 int main() {
+    interruptedTape();
+    changeAllowance();
     pulseChoice();
     pulseGates();
     counters();

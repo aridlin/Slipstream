@@ -83,6 +83,16 @@ async function run() {
         await page.keyboard.press('Escape');
         await page.waitForURL(base + '/slipstream/index.html?keep=1&slipstream-build=' + version);
         console.log('Settings blocked the check until returning to the title');
+        await open('planner');
+        await page.keyboard.press('u');
+        for (const digit of '4729')
+            await page.keyboard.press(digit);
+        await page.waitForTimeout(2700);
+        assert.equal(checks, 0, 'Unsaved custom Endless draft triggered an update');
+        assert.equal(pages, 1);
+        await page.keyboard.press('Escape');
+        await page.waitForURL(base + '/slipstream/index.html?keep=1&slipstream-build=' + version);
+        console.log('Custom draft protected until close; menu update then succeeds.');
         await open('delay');
         await page.keyboard.press('Enter');
         await phase('opening');

@@ -306,6 +306,8 @@ struct App {
 #include "settings.inc"
 #include "online.inc"
 #include "distance.inc"
+#include "planner.inc"
+#include "plannertest.inc"
 #include "checkpoint.inc"
 #include "bank.inc"
 #include "atmtest.inc"
@@ -430,7 +432,7 @@ struct App {
     }
     void restartRun() {
         if (game.convoy.active) {
-            startDistance(game.convoy.day != 0);
+            startDistance(game.convoy.day != 0, game.convoy.custom ? &game.convoy.plan : nullptr);
             return;
         }
         begin(freshRoute(), game.difficulty, game.attempt + 1);
@@ -485,6 +487,11 @@ struct App {
             setMode(Mode::Paused);
     }
     void act(int id) {
+        if (hud.planner.open || id == EditEndless) {
+            if (mode == Mode::Menu && !hud.room.active() && !hud.settings.open && !hud.console.open)
+                planAction(id);
+            return;
+        }
         if (id == Intro) {
             playIntro();
             return;
@@ -645,6 +652,7 @@ struct App {
             saveTheme();
             break;
         case Home:
+            if (game.convoy.custom) world.chase = cameraBeforePlan;
             leaveSandbox();
             telemetry.leave();
             if (storyMenu) {
@@ -868,6 +876,8 @@ struct App {
             }
             return;
         }
+        if (planKey(k))
+            return;
         if (roomKey(k))
             return;
         if (!hud.room.active() && !hud.settings.open && consoleKey(k))
@@ -1073,7 +1083,7 @@ struct App {
                 setMode(Mode::Lost);
             return;
         }
-        if (!hud.room.active() && (!game.convoy.active || game.rules.peaceful))
+        if (!hud.room.active() && (!game.convoy.active || game.rules.peaceful || game.convoy.custom))
             rewind.record(game);
         rewind.play(game);
         game.step(input);
@@ -1108,13 +1118,13 @@ struct App {
             }
             return;
         }
-        if (game.convoy.active && !game.rules.peaceful) {
+        if (game.convoy.active && !game.rules.peaceful && !game.convoy.infinite() && !game.run.lives) {
             if (game.dead)
                 wait = .4f;
             return;
         }
-        if (game.dead && (game.rules.peaceful || game.run.lives > 0)) {
-            if (!game.rules.peaceful && !hud.console.practice && !spendLife())
+        if (game.dead && (game.rules.peaceful || game.convoy.infinite() || game.run.lives > 0)) {
+            if (!game.convoy.active && !game.rules.peaceful && !hud.console.practice && !spendLife())
                 std::cerr << "Could not save life count\n";
             hud.pad.clear();
             rewind.start(game);
@@ -1970,7 +1980,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         int originalW = 0, originalH = 0;
         if (host)
             SDL_GetWindowSize(host, &originalW, &originalH);
-        a.portraitCheck = record == "tempest" || record == "thermal" || record == "ace" || record == "rigs" || record == "echo" || record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
+        a.portraitCheck = record == "planner" || record == "tempest" || record == "thermal" || record == "ace" || record == "rigs" || record == "echo" || record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
         a.init(seed, diff, !record.empty(), story, host);
         if (portrait)
             a.togglePortrait();
@@ -2046,6 +2056,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.verifyDamage();
         else if (record == "rigs")
             a.verifyRigs();
+        else if (record == "planner")
+            a.verifyPlanner();
         else if (record == "tempest")
             a.verifyStorm();
         else if (record == "thermal")

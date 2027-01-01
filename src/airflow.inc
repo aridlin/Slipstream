@@ -179,7 +179,7 @@ void Game::hazards() {
         dead = true;
         flags |= Impact;
     }
-    if (weather != Weather::Front || !rules.enemiesPct)
+    if (weather != Weather::Front || !rules.enemiesPct || convoy.plan[EndlessPlan::Waves] == 3)
         return;
     // The gun fires from a fixed point on the ground, at the lead
     // computed when the shell left the barrel. Sidestep or change pace.

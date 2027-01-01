@@ -404,7 +404,7 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
             vec2 p{lifeX + 8 + j * step, topRow + 14};
             quad(p, p + vec2(step - 1, -7), p + vec2(step - 1, 7), p, j < c.lives ? mark : t.shadow);
         }
-        if (c.peaceful)
+        if (c.peaceful || g.convoy.infinite())
             text(lifeX + 10, topRow + 19, "REWIND  INF", 14, mark);
         else
             text(lifeX + 41, topRow + 19, c.rewindLimit ? "REWIND " + std::to_string(c.lives) + "/" + std::to_string(c.rewindLimit) : "REWIND OFF", 14, paper);
@@ -480,9 +480,11 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
         const auto &cv = g.convoy;
         rect(30, y, 287, 68, ink, .95f);
         text(43, y + 25, c.peaceful ? "SCRAP   " + std::to_string(c.scrap)
+                                    : cv.custom ? "SEED   " + cv.plan.seedLabel()
                                     : "BEST   " + std::to_string(cv.personal) + " M", 17, paper);
         text(43, y + 51,
              c.peaceful     ? (pad.enabled ? "PAUSE FOR GEAR" : "[ESC] GEAR / HUD")
+             : cv.custom      ? "BEST   " + std::to_string(cv.personal) + " M"
              : !cv.ranked     ? "LOCAL ONLY"
              : cv.world < 0 ? "WORLD  --"
                             : "WORLD  " + std::to_string(cv.world) + " M",
@@ -831,7 +833,7 @@ void HUD::rewindHUD(Game &g, Renderer &r) {
         center(cx, 725, message, size, t.paper);
     }
     text(cx + 44, 632, "-" + timeText(ease(u) * r.rewindSeconds), 21, mark);
-    text(cx + 44, 654, g.rules.peaceful ? "UNLIMITED" : std::to_string(g.run.lives) + "/" + std::to_string(g.run.rewindLimit) + " CHARGES", 14, t.paper);
+    text(cx + 44, 654, (g.rules.peaceful || g.convoy.infinite()) ? "UNLIMITED" : std::to_string(g.run.lives) + "/" + std::to_string(g.run.rewindLimit) + " CHARGES", 14, t.paper);
     for (int k = 0; k <= 60; k++) {
         float x = cx + 199 - k * 6.8f;
         rect(x, 665, 2.7f, k % 5 ? 7 : 15, (k / 60.f <= ease(u)) ? mark : t.paper);

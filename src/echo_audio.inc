@@ -29,6 +29,7 @@ struct EchoAudio {
     struct Cue {
         Take front, back;
         float pan = 0, side = 0, gain = 0, reach = 0;
+        float accent = 0;
         bool playing() const { return front.clip || back.clip; }
         void locate(const Game &g, vec3 point, bool start) {
             side = bearing(g, point);
@@ -39,12 +40,15 @@ struct EchoAudio {
                 gain = reach;
             }
         }
-        void mix(float &l, float &r) {
+        void mix(float &l, float &r, float room = 0) {
             if (!playing())
                 return;
             pan += (side - pan) * .003f;
             gain += (reach - gain) * .003f;
-            const float sample = gain * (front.read() + back.read());
+            // Give the case or cloth a little more definition than the
+            // reversed body. Keep both at their original bearing.
+            const float lift = accent * room;
+            const float sample = gain * (front.read() * (1 + lift) + back.read() * (1 + .72f * lift));
             l += sample * (1 - pan);
             r += sample * (1 + pan);
         }
@@ -58,6 +62,9 @@ struct EchoAudio {
     bool spent = false;
     float level = 1, lowL = 0, lowR = 0;
     bool sounding = false, fading = false;
+
+    float room = 0, dip = 0, depth = 0;
+    int hold = 0;
 
     void clock(const Game &g) {
         // Only battle observes forward ticks. Frame draws can scrub history.
@@ -104,8 +111,14 @@ struct EchoAudio {
         }
         time = g.time;
         age = e.age;
-        if (arrival.playing())
+        if (arrival.playing()) {
             arrival.locate(g, chest, start);
+            if (start) {
+                arrival.accent = .38f;
+                depth = .23f * sat(arrival.reach * 2);
+                hold = int(.14f * rate);
+            }
+        }
         // Keep the cadence, but group extremely close volleys. The quiet
         // ejection comes first, then the report collapses into the muzzle.
         if (e.fired && age - lastShot >= .065f) {
@@ -114,6 +127,14 @@ struct EchoAudio {
             cue.front.start(w_case, .18f, ratio);
             cue.back.start(w_report, .30f, -ratio);
             cue.locate(g, chest + .53f * e.aim, true);
+            // Only punctuate spaced shots. No repeated dips on automatic
+            // fire, or double accent when the first shot coincides with entry.
+            const bool spaced = age - lastShot >= .24f && (age > .20f || !arrival.playing());
+            cue.accent = spaced ? .40f + .56f * (1 - cue.reach) : 0;
+            if (spaced && cue.reach > .025f) {
+                depth = .19f * sat(cue.reach * 5);
+                hold = int(.105f * rate);
+            }
             lastShot = age;
             sounding = true;
         }
@@ -127,15 +148,25 @@ struct EchoAudio {
         }
     }
 
-    void mix(float &l, float &r, float warning, bool radio) {
+    float mix(float &l, float &r, float warning, bool radio) {
+        // Reserve headroom for incoming fire and voice. Use a short attack
+        // and a longer release, even if the wave has already ended.
+        if (!sounding && !dip)
+            return 0;
+        const float free = (radio || fading) ? 0.f : 1 - warning;
+        room += (free - room) * .014f;
+        const float aim = hold > 0 && sounding ? depth * free : 0.f;
+        if (hold > 0) --hold;
+        dip += (aim - dip) / (rate * (aim > dip ? .008f : .042f));
+        if (dip < .00001f && !aim) dip = 0;
         if (!sounding)
-            return;
+            return dip;
         float a = 0, b = 0;
-        arrival.mix(a, b);
+        arrival.mix(a, b, room);
         spring.mix(a, b);
         discharge.mix(a, b);
         for (auto &shot : shots)
-            shot.mix(a, b);
+            shot.mix(a, b, room);
         // Leave the bright edge of a shot to the real runner. A brief
         // release keeps a rewind or an interrupted transmission click-free.
         const float target = fading ? 0.f : (radio ? .46f : 1.f) * (1 - .72f * warning);
@@ -150,5 +181,6 @@ struct EchoAudio {
             lowL = lowR = 0;
             sounding = false;
         }
+        return dip;
     }
 };

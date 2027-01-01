@@ -58,7 +58,31 @@ static void stockTest() {
                 hands.size(), seen.size());
 }
 
+static void tapeLimit() {
+    int offered = 0;
+    for (unsigned seed = 0; seed < 64; ++seed) {
+        for (int spent = 1; spent <= 5; ++spent) {
+            Run r;
+            r.begin(seed, {});
+            r.stage = 2;
+            r.setRewinds(5);
+            r.lives -= spent;
+            r.setRewinds(1);
+            auto ids = r.supplyChoices();
+            int slot = r.suggestSupply();
+            bool tape = ids[slot] == Run::SpareTape;
+            offered += tape;
+            assert(r.takeSupply(slot));
+            r.setRewinds(5);
+            assert(r.lives == 5 - spent + int(tape));
+        }
+    }
+    assert(offered > 0);
+    puts("PASS lowering the cap cannot turn one spool into multiple rewinds.");
+}
+
 int main() {
+    tapeLimit();
     stockTest();
     auto trial = [](int kit) {
         Game g;

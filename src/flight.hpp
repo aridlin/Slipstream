@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include "difficulty.hpp"
+#include "endless_plan.hpp"
 #include "expedition.hpp"
 #include <array>
 #include <cmath>
@@ -253,8 +254,12 @@ struct Game {
         float offset = 0, supplyFX = 0;
         int gift = 0, personal = 0, world = -1;
         bool ranked = false, writeFailed = false;
+        bool custom = false;
+        EndlessPlan plan{};
+        bool infinite() const { return custom && plan.unlimited(); }
+        Weather skyAt(int decks) const;
     } convoy;
-    void endless(int day, int route, FlightRules choice);
+    void endless(int day, int route, FlightRules choice, const EndlessPlan *setup = nullptr);
     void extendConvoy();
     void convoyTick();
     void shiftOrigin();
@@ -273,7 +278,7 @@ struct Game {
     Current current = Still;
     float currentFX = 0, heat = 0, washLock = 0, draft = 0;
     bool rigActive(int id) const {
-        return run.stage > interval && !convoy.active && !linked && !racing &&
+        return (convoy.active ? convoy.custom : run.stage > interval) && !linked && !racing &&
                !rules.peaceful && run.has(id);
     }
     int coilDeck = -1, coilTicks = 0;

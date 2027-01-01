@@ -1,22 +1,46 @@
 // Fixed-length window on an unbounded route. The next station depends only
 // on the seed and its ordinal, never on kills, frame rate or render distance.
-void Game::endless(int day, int route, FlightRules choice) {
+Weather Game::Convoy::skyAt(int decks) const {
+    // Weather advances with distance even if combat difficulty is held steady.
+    constexpr Weather cycle[] = {Weather::Clear, Weather::Valley, Weather::Night, Weather::Storm,
+                                 Weather::Front, Weather::Night, Weather::Valley, Weather::Storm};
+    constexpr Weather fixed[] = {Weather::Clear, Weather::Valley, Weather::Night, Weather::Storm,
+                                 Weather::Front, Weather::Sunrise};
+    int sky = plan[EndlessPlan::Sky];
+    if (sky >= 2) return fixed[sky - 2];
+    return cycle[(decks / (sky == 1 ? 7 : 14)) % std::size(cycle)];
+}
+void Game::endless(int day, int route, FlightRules choice, const EndlessPlan *setup) {
+    // Snapshot the options before stage() replaces *this, including on Retry.
+    const bool custom = setup && day == 0;
+    const EndlessPlan plan = custom ? *setup : EndlessPlan{};
+    choice = plan.rules(choice);
     Run r;
-    r.begin(0xb17e5eedu ^ (uint32_t(day) * 0x9e3779b9u), {});
+    r.begin(0xb17e5eedu ^ (uint32_t(day ? day : plan[EndlessPlan::Seed]) * 0x9e3779b9u), {});
     r.stage = 3;
     r.hearts = r.capacity = 4;
-    r.setRewinds(0);
+    r.setRewinds(choice.peaceful ? 0 : plan.lives());
+    if (custom && !choice.peaceful) {
+        r.gun = Riveter + plan[EndlessPlan::Weapon];
+        if (plan[EndlessPlan::Rig])
+            r.rig = FirstRig + plan[EndlessPlan::Rig] - 1;
+    }
     rules = choice;
     stage(r, route);
     convoy.active = true;
-    run.fixedLoadout = true;
+    convoy.custom = custom;
+    convoy.plan = plan;
+    run.fixedLoadout = !custom;
+    convoy.tier = plan.waveLevel(0);
+    run.stage = 3 + convoy.tier * 3;
+    if (run.stage == 21) run.stage = 22;
     convoy.day = day;
-    convoy.ranked = !rules.peaceful && rules.mode() != FlightRules::Custom;
+    convoy.ranked = !custom && !rules.peaceful && rules.mode() != FlightRules::Custom;
     convoy.generated = 1;
     fleet.resize(1);
     fleet.reserve(36);
     boxCraft = -1;
-    weather = Weather::Clear;
+    weather = convoy.skyAt(0);
     extendConvoy();
 }
 void Game::extendConvoy() {
@@ -34,7 +58,8 @@ void Game::extendConvoy() {
         d.side = .81f + random() * (1.9f + .8f * level);
         d.surge = .74f * random();
         d.style = int(rng() % 3);
-        if (j % 7 == 0)
+        const auto &plan = convoy.plan;
+        if (const int interval = plan.supplyInterval(); interval && j % interval == 0)
             d.supply = 1 + int(rng() % 6);
         else if (j % 6 == 2)
             d.style = 3;
@@ -68,6 +93,26 @@ void Game::extendConvoy() {
             // for a vault or a late dash even at the long end of the range.
             gap += 2.35f + level * 1.1f;
             dy = min(dy, -1.3f);
+        }
+        // Preserve the sequence of random draws and the authored climb heights.
+        // Steer on the centre line rather than adding drift to every new deck.
+        if (convoy.custom) {
+            int turn = plan[EndlessPlan::Turns];
+            if (turn == 1) dx *= .30f;
+            if (turn == 2) dx = (j % 2 ? 1.f : -1.f) * (d.climb ? 5.f : 10.f + 2.f * level);
+            if (turn == 3) {
+                float target = 22.f * sinf(j * .48f) + 6.f * sinf(j * .92f);
+                float limit = d.climb ? 6.f : 13.f;
+                dx = clamp(target - prev.base.x, -limit, limit);
+            }
+            if (turn != 0) dx = clamp(prev.base.x + dx, -29.f, 29.f) - prev.base.x;
+            if (plan[EndlessPlan::Gaps] == 1) gap = max(8.7f, gap - 2.4f);
+            if (plan[EndlessPlan::Gaps] == 2 && !d.climb) gap += 1.65f;
+            if (plan[EndlessPlan::Motion] == 1) {
+                d.side *= .32f; d.heave *= .44f; d.surge *= .25f;
+            } else if (plan[EndlessPlan::Motion] == 2) {
+                d.freq *= 1.17f; d.heave *= 1.22f; d.side *= 1.14f;
+            }
         }
         d.base =
             prev.base + vec3(dx, dy, -gap - (prev.compact() ? 2.45f : 10.45f) - (d.compact() ? 2.4f : 10.4f));
@@ -159,6 +204,7 @@ void Game::convoyTick() {
                 s.owner = max(-1, s.owner - cut);
         c.passed += cut;
         last -= cut;
+        coilDeck = max(-1, coilDeck - cut);
         trigger -= cut;
         if (floor >= 0)
             floor -= cut;
@@ -170,13 +216,11 @@ void Game::convoyTick() {
     }
     shiftOrigin();
     extendConvoy();
-    c.tier = (c.passed + last) / 7;
+    c.tier = c.plan.waveLevel((c.passed + last) / 7);
     run.stage = min(28, 3 + c.tier * 3);
     if (run.stage == 21)
         run.stage = 22;
-    constexpr Weather cycle[] = {Weather::Clear, Weather::Valley, Weather::Night,  Weather::Storm,
-                                 Weather::Front, Weather::Night,  Weather::Valley, Weather::Storm};
-    Weather next = cycle[(c.tier / 2) % int(std::size(cycle))];
+    Weather next = c.skyAt(c.passed + last);
     if (next != weather && floor >= 0) {
         weather = next;
         shellLeft = 0;

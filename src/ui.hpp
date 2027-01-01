@@ -42,6 +42,9 @@ enum Action {
     OpenSettings, SellLeft, SellRight,
     Endless, Daily, BuyAirburst, BuyMinigun, ToggleFlightHUD,
     Intro, IntroDone, IntroExit,
+    EditEndless, PlanCourse, PlanPilot, PlanReset, PlanBack, PlanFly, PlanShuffle,
+    PlanMinus, PlanLast = PlanMinus + EndlessPlan::pageSize * 2 - 1,
+    PlanSeedInput, PlanErase, PlanAccept, PlanDigit0, PlanDigit9 = PlanDigit0 + 9,
     OpenMultiplayer, HostRace, HostCoop, JoinRoom, RoomBack, RoomConfirm, RoomErase,
     RoomDigit0, RoomDigit1, RoomDigit2, RoomDigit3, RoomDigit4, RoomDigit5,
     RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave
@@ -54,7 +57,27 @@ struct Canvas {
           extra(std::max(0.f, (width * h / std::max(1,w) - 810.f) * .5f)) {}
     vec2 at(float x, float y) const { return {x * width, y * (810 + 2 * extra) - extra}; }
 };
+// This is an editor for a future launch. Escape discards the draft, Enter
+// applies it. The direct Endless and Daily buttons never consult this draft.
+struct FlightPlanner {
+    EndlessPlan draft;
+    int tab = 0, row = 0, digits = 0;
+    bool open = false, numberPad = false;
+    int entered = 0;
+    EndlessPlan::Field field() const { return EndlessPlan::Field(tab * EndlessPlan::pageSize + row); }
+    bool locked(EndlessPlan::Field f, const FlightRules &rules) const {
+        return f >= EndlessPlan::Weapon && f <= EndlessPlan::Rewinds && draft.rules(rules).peaceful;
+    }
+    void focus(int dir, const FlightRules &rules) {
+        do row = (row + dir + EndlessPlan::pageSize) % EndlessPlan::pageSize;
+        while (locked(field(), rules));
+        digits = 0;
+    }
+};
 struct HUD {
+    FlightPlanner planner;
+    void planMenu(const Renderer &);
+    void setupButton(const Renderer &, float x, float y, float w, float h);
     Stunt stunt;
     bool offerIntro = true;
     dialogue::Caption speech;

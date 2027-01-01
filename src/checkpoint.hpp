@@ -145,7 +145,7 @@ struct State {
         }
         return checked(out.str());
     }
-    bool read(const std::string &path) {
+    bool read(const std::string &path, bool peaceful = false) {
         std::ifstream in(savefile::path(path), std::ios::binary);
         char bytes[1024];
         if (!in || in.read(bytes, sizeof bytes) || !in.eof() || in.bad())
@@ -203,6 +203,9 @@ struct State {
             // Migrate old listings only after verifying the original bytes.
             // Keep purchased gear, paid orders, cash and rerolls intact.
             auto &r = next.run;
+            // Shop type depends on the active preset, not serialized state.
+            // Peaceful has support gear even on Pat's final pickup flight.
+            r.peaceful = peaceful;
             if (next.aboard && r.floormart()) {
                 // Older versions replaced the entire rack with ordinary
                 // goods after an order and at the final pickup.

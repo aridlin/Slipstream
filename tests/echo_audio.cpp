@@ -111,6 +111,50 @@ static void gates() {
     assert(a.count <= 16 && a.count >= 12 && peak < .45f);
 }
 
+static float scoreDip(bool shot, float x, float warning = 0, bool voice = false) {
+    Game g;
+    EchoAudio a;
+    g.echo.active = true;
+    g.echo.age = shot ? 1.f : 0.f;
+    g.echo.p = {x, 0, -1};
+    g.echo.fired = shot;
+    a.step(g);
+    float previous = 0, peak = 0;
+    for (int n = 0; n < rate; ++n) {
+        float l = 0, r = 0;
+        const float dip = a.mix(l, r, warning, voice);
+        assert(dip >= 0 && dip < .24f && std::abs(dip - previous) < .001f);
+        peak = max(peak, dip);
+        previous = dip;
+    }
+    assert(previous == 0);
+    return peak;
+}
+
+static void priority() {
+    for (bool shot : {true, false}) {
+        assert(scoreDip(shot, 0) > (shot ? .18f : .22f));
+        assert(!scoreDip(shot, 64));
+        assert(!scoreDip(shot, 0, 1));
+        assert(!scoreDip(shot, 0, 0, true));
+    }
+    Game g;
+    EchoAudio a;
+    g.echo.active = g.echo.fired = true;
+    g.echo.age = 1;
+    g.echo.p = {0, 0, -2};
+    for (int tick = 0; tick < 144; ++tick) {
+        a.step(g);
+        for (int n = 0; n < rate / 144; ++n) {
+            float l = 0, r = 0;
+            const float dip = a.mix(l, r, 0, false);
+            if (tick >= 90) assert(!dip); // No pumping under a sustained burst.
+        }
+        g.echo.age += timestep;
+    }
+    assert(a.count > 10);
+}
+
 struct AudioTest {
     // Compare the same live pulse at the player, then relay it via a
     // runner to either side. Use the actual mixer at full SFX level.
@@ -242,6 +286,7 @@ int main(int argc, char **argv) {
         std::fclose(pulse);
     auto *file = argc >= 2 ? std::fopen(argv[1], "wb") : nullptr;
     assert(file || argc == 1);
+    priority();
     spatial();
     gates();
     AudioTest::listen(file);

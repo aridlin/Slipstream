@@ -72,6 +72,21 @@ struct Distance {
         else
             c.world = -2;
     }
+    // Keep one last custom course, distinct from every preset and the older
+    // custom difficulty boards. Only an exact match may replay its ghost.
+    static std::string course(const Game &g) {
+        if (!g.convoy.custom) return {};
+        auto options = g.convoy.plan;
+        options.values[EndlessPlan::View] = 0; // camera does not alter physics
+        const auto &r = g.rules;
+        std::ostringstream line;
+        line << "COURSE1 " << g.difficulty;
+        options.write(line);
+        line << ' ' << r.coyoteMs << ' ' << r.reachPct << ' ' << r.enemiesPct << ' ' << r.damagePct
+             << ' ' << r.airControlPct << ' ' << r.bufferMs << ' ' << r.attackPct << ' ' << r.immunityMs
+             << ' ' << r.timeSlipPct << '\n';
+        return line.str();
+    }
     void start(Game &g, const std::string &folder, bool offline) {
         auto &c = g.convoy;
         finished = false;
@@ -91,13 +106,14 @@ struct Distance {
             query(g, false);
         if (folder.empty())
             return;
-        file = folder + "distance-" + (c.day ? "daily-" : "open-") + std::to_string(board(g)) +
+        file = c.custom ? folder + "distance-planner.txt" : folder + "distance-" + (c.day ? "daily-" : "open-") + std::to_string(board(g)) +
                (c.ranked ? "-preset.txt" : "-custom.txt");
 #ifdef __EMSCRIPTEN__
         browserRestore(file.c_str());
 #endif
         std::ifstream in(savefile::path(file));
         std::string tag;
+        if (c.custom && (!std::getline(in, tag) || tag + '\n' != course(g))) return;
         uint32_t root;
         int mark, n;
         if (!(in >> tag >> root >> mark >> n) || tag != "G2" || root != g.run.root || mark <= 0 ||
@@ -120,6 +136,13 @@ struct Distance {
     void tick(Game &g, bool offline) {
         if (finished || !g.started)
             return;
+        // An assisted run only records the final timeline. Do not write the
+        // dead branch as a result while the rewind is still about to play.
+        if (g.convoy.custom) {
+            if (g.dead && (g.run.lives || g.convoy.infinite())) return;
+            while (!recording.empty() && recording.back().t >= g.elapsed)
+                recording.pop_back();
+        }
         if (ticks++ % stride == 0) {
             if (recording.size() == limit) {
                 for (int j = 1; j < limit / 2; ++j)
@@ -140,7 +163,7 @@ struct Distance {
             return;
         c.personal = c.metres;
         std::ostringstream out;
-        out << "G2 " << g.run.root << ' ' << c.metres << ' ' << recording.size() << '\n';
+        out << course(g) << "G2 " << g.run.root << ' ' << c.metres << ' ' << recording.size() << '\n';
         for (const auto &s : recording)
             out << std::llround(s.t * 1000.) << ' ' << std::llround(s.x * 100.) << ' '
                 << std::llround(s.y * 100.) << ' ' << std::llround(s.z * 100.) << ' '
@@ -170,11 +193,19 @@ struct Distance {
         return &ghost;
     }
 } distanceRun;
-void startDistance(bool daily) {
+bool cameraBeforePlan = false;
+void startDistance(bool daily, const EndlessPlan *setup = nullptr) {
     rewind.reset();
     telemetry.leave();
     int day = daily ? Distance::utcDay() : 0;
-    game.endless(day, game.difficulty, hud.settings.rules);
+    const bool retry = game.convoy.custom;
+    if (setup && !retry) cameraBeforePlan = world.chase;
+    auto rules = retry ? game.rules : hud.settings.rules;
+    game.endless(day, game.difficulty, rules, setup);
+    if (game.convoy.custom && !retry && game.convoy.plan[EndlessPlan::View]) {
+        hud.cleanFlight = true;
+        world.chase = game.convoy.plan[EndlessPlan::View] == 2;
+    }
 #ifdef SLIPSTREAM_PLAYTEST
     game.convoy.ranked = false;
 #endif

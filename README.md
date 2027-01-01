@@ -32,6 +32,17 @@ The distance counter tracks your best progress through the formation. A parked r
 
 The game checks the world record at launch and submits your distance and elapsed time when the run ends. Only the highest distance is stored for each course, route and preset. Assist, Standard and Expert each have their own records. Custom runs are local. Settings changes apply on the next attempt.
 
+### Custom Endless
+
+Click the sliders beside **Endless** or press **U** on the title screen. Press **Tab** to switch between Course and Pilot. Use up and down to select a row. Use left and right or tap a value to change it. Type a four-digit seed, tap the seed to open the keypad or press **N** to roll another one. **R** resets the draft. **Esc** cancels. **Enter** or **Fly Endless** saves your choices and launches the flight.
+
+- **Course** sets the seed, sky, turns, gaps, aircraft motion and supply interval. Choose a fixed sky for consistent light or Fast Cycle to change the weather every seven decks.
+- **Pilot** sets the difficulty, starting gun, rig, enemy waves, rewinds and camera. Peaceful always starts with the RPG, no rig, no enemies and infinite rewinds.
+- **For recording**, try **F9** on the title screen, then **U**. Choose Sunrise, Sweeping, Short and Steady on Course. Choose Peaceful and Clean / First on Pilot. The hidden HUD and camera apply only to this flight.
+- **For landing practice**, try seed **0888**, Warzone, Gentle, Short, Steady, Standard, Harpoon, Deadeye, waves off and three rewinds. Leave supplies at every seven decks. The burning city stays in view with no ground fire.
+
+Custom flights stay off the global boards. A completed combat run can leave a local best ghost for the same course and rules. Changing the camera keeps that ghost. There is one custom ghost slot, separate from regular Endless and Daily. Retry keeps the same course. Quick launch with **E** or **D** still uses your usual settings.
+
 ### Vertical recording
 
 Click **9:16** on the title screen or press **F9** to fit a portrait window on your display. Press **F9** again to restore the previous window. Desktop builds also accept `--portrait`. If you already bound F9 to a game action, use the title button. In a browser open `?portrait=1` for a fixed portrait frame or resize the tab freely. On a phone, turn the screen upright.
@@ -78,7 +89,7 @@ Three clean fast transfers store an extra burst. Cross the middle of a flying wi
 - **Echo Burst** unlocks on flight 6. Once your bursts are spent, hold C and tap Shift to squeeze out another midair burst for a quarter bar. A new deck resets the ability.
 - **High route** on flights 18, 22, 24, 27 and 29. At the fork, steer into the spiralling ribbons while gliding. At the top, point at the chevrons and dive to land beyond the fork for three scrap. Drop out early to return to the lower wing. This is optional in the solo campaign with enemies.
 - **Expert** pilots can bait a Harrier's first shot, then dodge away from the marked follow-up lane. Clear a mortar impact, then jump or dash through the low pressure ring. EMP can cancel it. A hard route alone leaves the original attacks in place.
-- **Run rigs** stay fitted until you swap them or start a new run. At Lev's stops after flights 5, 9, 13, 17, 21 and 25, look in slot 3. Reroll to see another. You can use one rig and one supply kit together. These choices are for the solo campaign with enemies.
+- **Run rigs** stay fitted until you swap them or start a new run. At Lev's stops after flights 5, 9, 13, 17, 21 and 25, look in slot 3. Reroll to see another. You can use one rig and one supply kit together. You can also select a rig at launch in Custom Endless outside Peaceful.
   - **Slip coil** stores an extra burst after 0.2 seconds in a fighter wake or jet exhaust, once per new deck. Exhaust heats you twice as fast.
   - **Deadeye** adds two damage to each primary shot in Time Slip. Each trigger spends up to an eighth of your Yb bar, even on a miss.
   - **Flywheel** refills Yb and makes your EMP ready on a perfect landing. Other landings no longer refill Yb.

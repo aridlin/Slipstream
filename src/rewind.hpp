@@ -118,8 +118,12 @@ struct Rewind {
     }
     const Game &ago(int n) const { return ring[(head - 1 - n + capacity) % capacity]; }
     void record(const Game &g) {
-        if (!g.rules.peaceful && !g.run.lives)
+        if (!g.rules.peaceful && !g.run.lives && !g.convoy.infinite()) {
+            // A disabled interval breaks the recording. Keep the independent
+            // take playing, but never splice an older route onto a new one.
+            head = count = skip = next = 0;
             return;
+        }
         if (!g.time && !g.convoy.active && !g.echo.active)
             reset();
         path[next] = Pose(g);
@@ -130,9 +134,8 @@ struct Rewind {
             lastSafe = g;
         else if (!count) {
             lastSafe = g;
-            // A preset change in midair has no safe pre-change snapshots.
-            if (g.rules.peaceful)
-                lastSafe.rescue();
+            // Re-enabling in midair has no safe pre-change snapshots.
+            lastSafe.rescue();
         }
         ring[head] = g;
         head = (head + 1) % capacity;
@@ -143,7 +146,7 @@ struct Rewind {
         spent = g.echoUsed || intentional;
         charge = max(0.f, g.yb - .5f);
         fatal = g.run.hearts ? HurtCue{} : g.hitCue;
-        remaining = g.run.lives - int(!g.rules.peaceful && !intentional);
+        remaining = g.run.lives - int(!g.rules.peaceful && !g.convoy.infinite() && !intentional);
         keepRotary = g.run.rotary;
         keepAirburst = g.run.airburst;
         active = true;
@@ -172,6 +175,9 @@ struct Rewind {
         phase = min(1.f, phase + dt / (.87f + .22f * min(4.f, seconds)));
         int back = int(ease(phase) * target + .5f);
         const auto rules = g.rules;
+        // The live allowance was debited at start(). A pause-menu change
+        // during playback may already have rebased it to a different limit.
+        const int lives = g.run.lives, allowance = g.run.rewindLimit, excess = g.run.excessSpent;
         g = ago(back);
         g.echo = {};
         g.echoRange = 0;
@@ -217,10 +223,9 @@ struct Rewind {
             };
             retain(keepAirburst, g.run.airburst, Run::Airburst);
             retain(keepRotary, g.run.rotary, Run::Minigun);
-        } else {
-            g.run.rewindLimit = rules.rewinds;
-            g.run.excessSpent = 0;
         }
-        g.run.lives = remaining;
+        g.run.rewindLimit = allowance;
+        g.run.excessSpent = excess;
+        g.run.lives = lives;
     }
 };

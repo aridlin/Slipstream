@@ -310,9 +310,12 @@ void Settings::write(std::ostream &out) const {
     out << "RULES " << int(preset);
     for (const auto &field : fields)
         out << ' ' << saved.*field.member;
+    out << "\nENDLESS1";
+    endless.write(out);
     out << '\n';
 }
 void Settings::read(std::istream &in) {
+    endless = {};
     verticalFov = defaultFov;
     rules = customRules = {};
     editingCustom = false;
@@ -431,6 +434,9 @@ void Settings::read(std::istream &in) {
                 }
                 customRules = saved;
                 selectPreset(FlightRules::Preset(preset));
+                // Optional trailing extension. Keep older settings intact.
+                if (in.peek() != std::char_traits<char>::eof() && in >> token && token == "ENDLESS1")
+                    endless.read(in);
             }
         }
     }
