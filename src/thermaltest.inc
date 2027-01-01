@@ -89,3 +89,45 @@ void verifyThermal() {
     }
     puts("Valley and storm updraft, glide, dive, salvage, portrait and clean frames passed");
 }
+
+// Place the same pilot on real decks on each side of the moving front.
+// Recording positions come from the formation, independent of route length.
+void verifyStorm() {
+    if (!testing || inheritedDisplay)
+        throw std::runtime_error("Storm check needs its own test window");
+    hud.settings.selectPreset(FlightRules::Standard);
+    applyRules();
+    begin(1, 1);
+    game.run.stage = 27;
+    game.stage(game.run, 1);
+    setMode(Mode::Running);
+    game.started = true;
+    game.time = 2 * Game::stormPeriod + .16f - (game.seed % 31) * .1f;
+    for (auto &deck : game.fleet)
+        deck.update(game.time);
+    int index = 0;
+    for (float fraction : {.27f, .61f, .88f, .61f}) {
+        int best = 0;
+        for (int j = 1; j < int(game.fleet.size()) - 1; ++j) {
+            if (abs(game.fleet[j].base.z + fraction * game.dist) <
+                abs(game.fleet[best].base.z + fraction * game.dist))
+                best = j;
+        }
+        game.floor = game.last = best;
+        game.p = game.fleet[best].pose.world({0, 0, 2});
+        game.pitch = -.1f;
+        game.yaw = 0;
+        const float strength = game.stormStrength();
+        if ((fraction < .4f && strength != 1) || (fraction > .8f && strength != 0) ||
+            (fraction == .61f && (strength <= .05f || strength >= .95f)))
+            throw std::runtime_error("Unexpected weather for this deck");
+        frame("work/weather-" + std::to_string(++index) + ".png");
+        if (glGetError() != GL_NO_ERROR || abs(world.sky.clearing + strength - 1) > .0001f)
+            throw std::runtime_error("Sky did not follow weather on deck");
+        std::cout << "Flight 27 deck " << best << " storm " << strength << "\n";
+    }
+    keydown(SDLK_F9);
+    frame("work/weather-tall.png");
+    if (glGetError() != GL_NO_ERROR || world.w >= world.h)
+        throw std::runtime_error("Portrait weather check failed");
+}

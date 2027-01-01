@@ -1970,7 +1970,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         int originalW = 0, originalH = 0;
         if (host)
             SDL_GetWindowSize(host, &originalW, &originalH);
-        a.portraitCheck = record == "thermal" || record == "ace" || record == "rigs" || record == "echo" || record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
+        a.portraitCheck = record == "tempest" || record == "thermal" || record == "ace" || record == "rigs" || record == "echo" || record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
         a.init(seed, diff, !record.empty(), story, host);
         if (portrait)
             a.togglePortrait();
@@ -2046,6 +2046,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.verifyDamage();
         else if (record == "rigs")
             a.verifyRigs();
+        else if (record == "tempest")
+            a.verifyStorm();
         else if (record == "thermal")
             a.verifyThermal();
         else if (record == "ace")

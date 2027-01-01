@@ -259,7 +259,7 @@ uniform sampler2DArray ridges;
 uniform sampler3D cloudMap;
 uniform vec3 eye;
 uniform vec3 sun;
-uniform float pixel,drift,flash;
+uniform float pixel,drift,flash,clearing;
 uniform int climate;
 uniform bool softSky,fullPrint;
 in vec3 ray;
@@ -283,6 +283,13 @@ float dots(float coverage,float low,float high) {
     if(coverage<=0.)return high;
     float area=coverage*.31831+max(0.,coverage-.78)*.78;
     return mix(high,low,step(dot(cell,cell),area));
+}
+
+vec3 sunrise(float gray,float y,float disc){
+    vec3 sky=mix(vec3(1.,.61,.39),vec3(.63,.48,.72),smoothstep(.0,.5,y));
+    sky=mix(sky,vec3(1.,.86,.75),smoothstep(.08,.51,-y));
+    vec3 lit=sky*(.21+.84*gray)+vec3(.43,.28,.13)*exp(-4.*disc);
+    return mix(lit,vec3(1.,.95,.79),1.-smoothstep(.152,.16,disc));
 }
 
 void main(){
@@ -384,6 +391,14 @@ void main(){
         float cloud=textureLod(cloudMap,vec3(v.xz*.52+eye.xz*.00036,.42+.3*v.y),0.).r;
         rgb=vec3(.39,.425,.47)*gray*(1.-.56*cloud);
         rgb+=vec3(.56,.59,.63)*flash*(.38+.62*cloud);
+        if(clearing>0.){
+            // The first break in the bank frames the sun. The same
+            // world-facing cloud edge travels overhead and clears aft.
+            float edge=.50+.215*v.z+.16*abs(y-.03)+.215*(cloud-.45)-.10*exp(-4.*disc);
+            edge=clamp(edge,.125,.875);
+            float light=smoothstep(edge-.12,edge+.12,clearing);
+            rgb=mix(rgb,sunrise(gray,y,disc),light);
+        }
     }else if(climate==6){
         // Relay Zero. Keep the paper-white rails legible against a storm
         // bank cut in broad charcoal bands. No strobe or white frame.
@@ -409,10 +424,7 @@ void main(){
         float haze=.61*exp(-7.*abs(y+.075));
         rgb=vec3(mix(gray,.86,haze*smoothstep(.15,.16,disc)));
     }else if(climate==5){
-        vec3 sky=mix(vec3(1.,.61,.39),vec3(.63,.48,.72),smoothstep(.0,.5,y));
-        sky=mix(sky,vec3(1.,.86,.75),smoothstep(.08,.51,-y));
-        rgb=sky*(.21+.84*gray)+vec3(.43,.28,.13)*exp(-4.*disc);
-        rgb=mix(rgb,vec3(1.,.95,.79),1.-smoothstep(.152,.16,disc));
+        rgb=sunrise(gray,y,disc);
     }
     color=vec4(rgb,1.);
 }
@@ -540,6 +552,7 @@ void Sky::draw(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition,
     glUniform1f(loc("pixel"), float(std::max(1, std::min(w / 1320, h / 890) + 1)));
     glUniform1i(loc("climate"), climate);
     glUniform1f(loc("flash"), flash);
+    glUniform1f(loc("clearing"), clearing);
     glUniform1f(loc("drift"), .012f * std::sin(travel * .0016f));
     glUniform3f(loc("eye"), cameraPosition.x, 24.f * std::tanh(cameraPosition.y / 24.f), -travel);
     glBindVertexArray(vao);

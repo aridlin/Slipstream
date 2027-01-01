@@ -127,11 +127,14 @@ struct AirAudio {
         float pace = sat(g.speed / 36.f);
         bool cabin = g.inCabin();
         shieldGoal = cabin ? .14f : (1 - .37f * g.slidePose) * (1 - .56f * tow);
-        biasGoal = .32f * clamp(glm::dot(wind + motion, right) / cruise, -1.f, 1.f);
+        // Incoming air comes from the opposite side to the lateral impulse.
+        const float crosswind = g.gust() / 10.8f;
+        biasGoal = .32f * clamp(glm::dot(wind + motion, right) / cruise, -1.f, 1.f)
+                   - .29f * crosswind * right.x;
         // A sheltered racer hears less buffeting. The loaded fabric of a
         // gliding suit, the blade slap and the hot plume are separate cues.
         float pressure =
-            .15f * pace + .21f * dive + .075f * g.diving + (g.weather == Weather::Storm ? .082f : 0.f);
+            .15f * pace + .21f * dive + .075f * g.diving + (.046f * g.stormStrength() + .07f * abs(crosswind));
         buffeting.play(a_buffet, pressure * shieldGoal, biasGoal, .8f + .48f * pace + .32f * dive, 3);
         cloth.play(a_fabric, (.105f * g.gliding + .23f * lift + .13f * tow) * (cabin ? 0.f : 1.f),
                    -.55f * biasGoal, .82f + .24f * pace + .24f * lift + .16f * rise, 1);

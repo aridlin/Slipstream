@@ -86,23 +86,29 @@
         if (g.weather == Weather::Blackout) {
 #include "blackout_render.inc"
         }
-        if (g.weather == Weather::Storm) {
+        if (const float rain = g.stormStrength(); rain > 0) {
+            const vec3 streak(.034f * g.gust(), -1.25f, 2.7f);
             for (int j = 0; j < 260; ++j) {
+                // A fixed threshold per drop thins the shower in place,
+                // including when travelling back through the same patch.
+                float fade = rain < 1 ? ease((rain - (j * 73 % 260) * (.8f / 260)) * 5) : 1;
+                if (fade < .03f)
+                    continue;
                 float a = j * 2.399963f, r = 4 + fmodf(j * 14.23f, 26.f);
                 vec3 v = eye + vec3(r * cosf(a), fmodf(j * 19.12f + 36 * skyTime, 45.f) - 22,
                                     9 - fmodf(j * 47.93f + origin - eye.z, 57.f));
-                ribbon(v, v + vec3(.034f * g.gust(), -1.25f, 2.7f), .012f, 3);
+                ribbon(v, v + streak * fade, .012f * fade, 3);
             }
-            if (g.lightning() > .16f) {
-                float bolt = floorf((skyTime + (g.seed % 31) * .1f) / 6.87f);
-                vec3 top(eye.x + 138 * sinf(31 * bolt + .83f), eye.y + 195, eye.z - 290);
+            if (const float strike = g.lightning(); strike > .16f) {
+                float bolt = floorf(g.stormClock() / Game::stormPeriod);
+                vec3 top(eye.x + 138 * g.boltSide(), eye.y + 195, eye.z - 290);
                 vec3 prev = top;
                 for (int j = 1; j <= 23; ++j) {
                     vec3 at = top + vec3(12 * sinf(12.2f * j + bolt) + 7 * cosf(j * 7.7f), -10 * j,
                                          5 * cosf(j * 41.f));
-                    ribbon(prev, at, 1.58f * g.lightning(), 3);
+                    ribbon(prev, at, 1.58f * strike, 3);
                     if (j % 6 == 1)
-                        ribbon(at, at + vec3(24, -32, 7), .76f * g.lightning(), 3);
+                        ribbon(at, at + vec3(24, -32, 7), .76f * strike, 3);
                     prev = at;
                 }
             }

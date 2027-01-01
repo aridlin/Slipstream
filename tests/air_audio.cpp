@@ -101,6 +101,65 @@ struct AudioTest {
         assert(!air.buffeting.target && !air.turbine.target);
     }
 
+    static void storm(FILE *out) {
+        Game g;
+        g.fleet.emplace_back();
+        g.floor = -1;
+        g.seed = 0;
+        g.weather = Weather::Storm;
+        StormAudio rumble;
+        auto at = [&](float t) {
+            g.time = t;
+            rumble.step(g);
+        };
+        at(Game::stormPeriod - timestep);
+        assert(!rumble.roll.clip);
+        at(Game::stormPeriod + timestep);
+        const int delay = rumble.roll.delay;
+        assert(rumble.roll.clip == &thunder && delay > int(.84f * rate) && delay < rate);
+        float l = 0, r = 0;
+        rumble.mix(l, r, false);
+        assert(l == 0 && r == 0);
+        at(g.time);
+        assert(rumble.roll.delay == delay - 1);
+        at(1.f); // rewind before the flash
+        rumble.mix(l, r, false);
+        assert(!rumble.roll.clip);
+        Sound::Mixer m;
+        m.master = .83f;
+        m.inGame = m.enabled = true;
+        m.scoreLevel = m.scoreTarget = 0;
+        double side[2][2]{};
+        float peak = 0;
+        for (int pass = 0; pass < 2; ++pass) {
+            g.yaw = pass ? -1.26f : 1.26f;
+            // Let the previous recording finish before measuring the opposite bearing.
+            for (int n = -1; n < 792; ++n) {
+                g.time = Game::stormPeriod + n * timestep;
+                m.storm.step(g);
+                const int frames = n % 3 == 0 ? 334 : 333;
+                float audio[334 * 2];
+                m.render(audio, frames);
+                for (int j = 0; j < 2 * frames; ++j) {
+                    const float x = audio[j];
+                    assert(std::isfinite(x));
+                    if (n < 110)
+                        assert(x == 0);
+                    side[pass][j % 2] += x * x;
+                    peak = max(peak, abs(x));
+                }
+                if (out)
+                    std::fwrite(audio, sizeof(float), frames * 2, out);
+            }
+        }
+        assert(!m.storm.roll.clip);
+        assert(side[0][1] > 4 * side[0][0] && side[1][0] > 4 * side[1][1]);
+        assert(peak > .01f && peak < .65f);
+        std::printf(
+            "Thunder delay %.3fs, peak %.4f, turn ratios %.2f and %.2f. Rewind cancels pending thunder.\n",
+            double(delay) / rate, peak, side[0][1] / side[0][0], side[1][0] / side[1][1]);
+    }
+
     static void stream(std::FILE *out) {
         Game g;
         g.floor = -1;
@@ -195,6 +254,10 @@ int main(int argc, char **argv) {
     auto *out = argc > 1 ? std::fopen(argv[1], "wb") : nullptr;
     assert(argc == 1 || out);
     AudioTest::spatial();
+    auto *storm = argc > 2 ? std::fopen(argv[2], "wb") : nullptr;
+    assert(argc <= 2 || storm);
+    AudioTest::storm(storm);
+    if (storm) std::fclose(storm);
     AudioTest::stream(out);
     if (out)
         std::fclose(out);

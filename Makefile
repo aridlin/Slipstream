@@ -53,7 +53,7 @@ work/dialogue: tests/dialogue.cpp src/dialogue.hpp src/dialogue_mix.hpp src/dial
 work/obj/sound.o: src/airbattle_audio.inc src/steps_audio.inc src/air_audio.inc src/weapon_audio.inc src/stress_audio.inc
 work/sortie work/audition: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o work/obj/music.o work/obj/packed.o work/obj/sound.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
-work/thermal work/loadout work/echo work/engine work/airbattle work/crossing work/fracture: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/crossing work/fracture: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 MIX_DEPS = work/obj/sound.o work/obj/music.o work/obj/packed.o work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
@@ -101,10 +101,11 @@ test-cargo: outputs/Slipstream work/campaign
 	outputs/Slipstream --verify cargo --difficulty 1 --portrait
 
 .PHONY: test
-test: outputs/Slipstream work/thermal work/loadout work/echo work/engine work/airbattle work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
+test: outputs/Slipstream work/tempest work/thermal work/loadout work/echo work/engine work/airbattle work/ace work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
 	work/crossing
 	work/airbattle
 	work/airbattle_audio
+	work/tempest
 	work/thermal
 	work/ace
 	work/loadout
@@ -153,6 +154,7 @@ test: outputs/Slipstream work/thermal work/loadout work/echo work/engine work/ai
 	outputs/Slipstream --verify black-sun
 	outputs/Slipstream --verify crossing
 	outputs/Slipstream --verify journey
+	outputs/Slipstream --verify tempest
 	outputs/Slipstream --verify depth
 	outputs/Slipstream --verify portrait
 	outputs/Slipstream --verify firstread

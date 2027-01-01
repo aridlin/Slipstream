@@ -274,6 +274,7 @@ struct Sound::Mixer {
     BattleAudio battleSky{};
     Incoming incoming;
     EchoAudio echo;
+    StormAudio storm;
     void fire(const Game &game) {
         // Called once per physics tick with Fire set. A fresh shot starts
         // at .16 exactly. Older flashes are already decaying by this point.
@@ -446,6 +447,7 @@ struct Sound::Mixer {
             ordnance = {};
             hull = {};
             battleSky = {};
+            storm = {};
             incoming = {};
             echo = {};
             damage = {};
@@ -481,6 +483,7 @@ struct Sound::Mixer {
                 t.main.mix(left, right);
                 t.layer.mix(left, right);
             }
+            storm.mix(left, right, radio);
             duck *= .99991f;
             left *= 1.f - .57f * duck;
             right *= 1.f - .57f * duck;
@@ -625,6 +628,7 @@ void Sound::quietRoom() {
         mixer->ordnance = {};
         mixer->hull = {};
         mixer->battleSky = {};
+        mixer->storm = {};
         mixer->incoming = {};
         mixer->echo = {};
         mixer->inGame = true;
@@ -671,6 +675,7 @@ void Sound::battle(const Game &game) {
         mixer->edit([&] {
             mixer->incoming.step(game);
             mixer->echo.step(game);
+            mixer->storm.step(game);
         });
     if (mixer && !muted && game.weather == Weather::Blackout && !game.dead && !game.won &&
         (game.relayStrike() || (flags & Boost)))

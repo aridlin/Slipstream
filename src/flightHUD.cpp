@@ -329,10 +329,13 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
     if (g.relayWing(g.floor))
         ribbon(cx, 130, g.relayReady() ? jump + " + " + key(Settings::Dash) + "   /   CENTRE RAIL"
                                        : "STEADY LIGHTS   /   RAIL CHARGING", g.relayReady());
-    if (g.weather == Weather::Storm) {
+    if (const float strength = g.stormStrength(); strength > 0) {
+        if (strength < .92f && strength > .59f)
+            ribbon(cx, 153, "CROSSWIND EASING", false);
         float a = g.gust() * cosf(g.yaw);
         vec2 tip(cx + 4 * a, 130);
-        line({cx, 130}, tip, 4, ink);
+        if (abs(a) > .12f)
+            line({cx, 130}, tip, 4, ink);
         if (abs(a) > 1) {
             vec2 flank = tip - vec2(copysignf(8, a), 0);
             line(flank + vec2(0, 5), tip, 3, mark);

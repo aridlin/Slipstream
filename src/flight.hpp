@@ -304,6 +304,11 @@ struct Game {
     void crewMotion();
     void raceDraft();
     static Weather forecast(int leg);
+    static constexpr float stormPeriod = 6.87f;
+    float stormClock() const { return weatherClock() + (seed % 31) * .1f; }
+    float boltSide() const { return sinf(31 * floorf(stormClock() / stormPeriod) + .83f); }
+    vec2 stormBand() const;
+    float stormStrength() const;
     float gustAt(float seconds) const;
     float gust() const { return gustAt(weatherClock()); }
     float lightning() const;

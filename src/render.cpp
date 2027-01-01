@@ -142,6 +142,7 @@ void Renderer::init() {
  in vec3 w,n,style;out vec4 color;
  uniform vec3 inks[4];
  uniform float daylight;
+ uniform vec2 stormBand;
  uniform bool ghostPass;
  uniform float echoInk;
  uniform float sheared;
@@ -199,7 +200,12 @@ void Renderer::init() {
    t=clamp(mix(t,2.25,smoothstep(98.,296.,length(w))),0.,3.);
    float d=floor(fract(t)*8.+.5);
    float f=texelFetch(plate,ivec2(vec2(d,style.y)*8.+mod(px,8.)),0).r;
-   color=vec4(inks[clamp(int(floor(t)+step(.5,f)),0,3)]/255.*daylight,1.);
+   // The next deck can already be in daylight while rain still
+   // lashes the wing underfoot. Keep the four inks unchanged.
+   float light=daylight;
+   if(!iconPass && stormBand.y>0.)
+       light=mix(daylight,1.,smoothstep(0.,1.,stormBand.x-w.z*stormBand.y));
+   color=vec4(inks[clamp(int(floor(t)+step(.5,f)),0,3)]/255.*light,1.);
  }
  )")
                       .c_str());
@@ -484,6 +490,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     const bool roomScene = room >= 0 || ending >= 11.4f;
     sky.climate = menu || roomScene || opening >= 0 || g.shop ? 0 : int(g.weather);
     sky.flash = sky.climate ? g.lightning() * (sky.smooth() ? .24f : 1.f) : 0;
+    const auto band = sky.climate == int(Weather::Storm) ? g.stormBand() : vec2(0);
+    sky.clearing = ease(band.x);
     if (g.weather == Weather::Blackout && sky.smooth())
         sky.flash = 0;
     const float travel = menu ? t * 11 : g.originZ() - eye.z;
@@ -509,6 +517,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     glUniform3fv(glGetUniformLocation(prog, "feet"), 1, glm::value_ptr(feet));
     glUniform1f(glGetUniformLocation(prog, "pixel"), h >= 970 ? 2 : 1);
     glUniform1i(glGetUniformLocation(prog, "softSky"), sky.smooth());
+    glUniform2f(glGetUniformLocation(prog, "stormBand"), band.x + (g.p.z - eye.z) * band.y, band.y);
     glUniform1f(glGetUniformLocation(prog,"daylight"),
                 sky.climate == int(Weather::Blackout) ? .77f + .085f * sky.flash :
                 sky.climate == 2 ? .72f : sky.climate == 1 ? .79f + sky.flash * .38f : 1.f);

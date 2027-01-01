@@ -9,11 +9,24 @@ Weather Game::forecast(int leg) {
     static_assert(std::size(legs) == stages);
     return legs[clamp(leg, 1, stages) - 1];
 }
+// Flight 27. The rear edge of the storm moves with the convoy. X is
+// the runner's signed distance through the band in units of its width,
+// Y the change per metre forward. A rewind needs no new timer or latch.
+vec2 Game::stormBand() const {
+    if (weather != Weather::Storm || run.stage != 27 || convoy.active || linked || racing ||
+        rules.peaceful || run.fixedLoadout || dist <= 0)
+        return vec2(0);
+    const float width = .38f * dist;
+    return {(progressZ() - .42f * dist) / width, 1.f / width};
+}
+float Game::stormStrength() const {
+    return weather == Weather::Storm ? 1.f - ease(stormBand().x) : 0.f;
+}
 float Game::gustAt(float seconds) const {
     if (weather != Weather::Storm)
         return 0;
     float phase = seconds * 1.57f + float(seed % 19);
-    return 7.f * sinf(phase) + 3.8f * sinf(2.35f * phase);
+    return (7.f * sinf(phase) + 3.8f * sinf(2.35f * phase)) * stormStrength();
 }
 float Game::lightning() const {
     // One slow, low-contrast bloom. The navigation lamps remain independent
@@ -24,8 +37,8 @@ float Game::lightning() const {
     }
     if (weather != Weather::Storm)
         return 0;
-    float age = fmodf(weatherClock() + (seed % 31) * .1f, 6.87f);
-    return ease(age / .065f) * (1 - ease((age - .065f) / .58f));
+    const float age = fmodf(stormClock(), stormPeriod);
+    return ease(age / .065f) * (1 - ease((age - .065f) / .58f)) * stormStrength();
 }
 void Game::airflow() {
     constexpr float dt = timestep;
