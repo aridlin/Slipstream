@@ -64,9 +64,9 @@ story/app.cpp: $(ROOT)/tooling/story.py $(wildcard $(ROOT)/tooling/rookfall/*.hp
 	python3 -B $< --generate-only $(ROOK_ROOT) $(ANDROID_OUT)/story
 endif
 
-$(ROOK_OBJ): $(ROOK_APP) $(HERE)/native.mk | obj
+$(ROOK_OBJ): $(ROOK_APP) $(HERE)/native.mk rook.version | obj
 	$(CXX) $(CXXFLAGS) -std=c++17 -I$(dir $<) -I$(ROOK_ROOT)/src -I$(ROOK_ROOT)/include -I$(GLUE) \
-	  -Iprefix/include -DROOK_BALANCE_BUILD='"0.25.8-android"' -DROOKFALL_VERSION='"0.25.8"' -c $< -o $@
+	  -Iprefix/include -DROOK_BALANCE_BUILD='"$(ROOK_VERSION)-android"' -DROOKFALL_VERSION='"$(ROOK_VERSION)"' -c $< -o $@
 
 obj/bridge.o: $(HERE)/bridge.cpp $(HERE)/native.mk | obj
 	$(CXX) $(CXXFLAGS) -std=c++17 -I$(GLUE) -c $< -o $@

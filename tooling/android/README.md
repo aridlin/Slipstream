@@ -14,6 +14,12 @@ certificate of release 0.24.0 and enforces the updater's 32 MiB limit.
 Rookfall launches Slipstream in a private SDL activity. Leaving the flight
 returns to Rookfall.
 
+For integrated Rookfall sources with a `SLIPSTREAM_REVISION` pin, the
+package and native version come from Rookfall's own Android manifest.
+All other manifest fields must still match the official template. This
+lets two Rookfall releases share the flight engine without changing
+their Android version codes.
+
 Standalone Slipstream 0.5.1 (10) has its own icon, saves and settings. It
 checks GitHub Releases for a signed manifest when launched. Gameplay remains
 available offline. A player can download an offered update or defer it.
@@ -52,6 +58,13 @@ and distribution directories. Use a matching key and store password.
 The signing script accepts a protected file in `APK_PASSWORD_FILE` or
 an existing `APK_STORE_PASS` environment variable. Set `NATIVE_ONLY=1`
 to compile both ABIs without packaging or signing.
+
+To stage an APK for offline signing, omit the key variables and run
+`UNSIGNED_ONLY=1 bash tooling/android/build.sh slipstream`. This checks
+both ABIs, activities, assets and alignment before writing
+`Slipstream-Android-unsigned.apk`. The file cannot be installed or
+published as an update until signed and verified with the existing
+release identity. This command leaves any signed APK untouched.
 
 The first build checks `work/win64/src` or `ANDROID_ARCHIVES` for dependency
 archives, downloads any missing archives and checks SHA-256 digests.

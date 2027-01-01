@@ -20,6 +20,20 @@ case "$edition" in
     *) echo "Use build.sh rookfall, slipstream or local" >&2; exit 2 ;;
 esac
 here="$ROOT/tooling/android"
+export ROOK_MANIFEST="$here/official/AndroidManifest.xml"
+if [[ $edition == rookfall && -f "$ROOK_ROOT/SLIPSTREAM_REVISION" ]]; then
+    # Integrated releases own their version. Keep checking every other
+    # manifest field against the flight engine's activity and service set.
+    ROOK_MANIFEST="$ROOK_ROOT/ports/android/AndroidManifest.xml"
+    without_version() {
+        sed -E 's/android:versionCode="[0-9]+"/android:versionCode=""/;s/android:versionName="[0-9]+\.[0-9]+\.[0-9]+"/android:versionName=""/' "$1"
+    }
+    cmp <(without_version "$here/official/AndroidManifest.xml") <(without_version "$ROOK_MANIFEST") ||
+        { echo "Rookfall Android manifest mismatch" >&2; exit 1; }
+fi
+ROOK_VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' "$ROOK_MANIFEST")
+[[ $ROOK_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+export ROOK_VERSION
 # Keep the original ARM64 work directory and a parallel x86_64 tree.
 for abi in arm64-v8a x86_64; do (
     export ANDROID_ABI="$abi"
@@ -35,6 +49,12 @@ for abi in arm64-v8a x86_64; do (
           "$ROOT/tooling/win_deps.py" -nt prefix/deps.stamp ]]; then
         python3 -B "$here/deps.py"
         touch prefix/deps.stamp
+    fi
+    if [[ $target == all ]]; then
+        # A reused work tree can switch between two integrated checkouts.
+        if [[ ! -f rook.version || $(cat rook.version) != "$ROOK_ROOT $ROOK_VERSION" ]]; then
+            echo "$ROOK_ROOT $ROOK_VERSION" > rook.version
+        fi
     fi
     make -j"${BUILD_JOBS:-6}" -f "$here/native.mk" "$target"
 ); done

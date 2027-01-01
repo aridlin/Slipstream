@@ -2,7 +2,9 @@
 # Called from the external Android work tree by build.sh. Keys are private
 # inputs. No application or staging directory contains signing material.
 set -euo pipefail
-: "${APK_KEYSTORE:?}" "${APK_KEY_ALIAS:?}"
+if [[ ${UNSIGNED_ONLY:-0} != 1 ]]; then
+    : "${APK_KEYSTORE:?}" "${APK_KEY_ALIAS:?}"
+fi
 edition=$1
 here="$ROOT/tooling/android"
 tools="$ANDROID_HOME/build-tools/35.0.0"
@@ -18,7 +20,7 @@ case "$edition" in
     rookfall)
         name=Rookfall-Android
         namespace=rookfall
-        manifest="$here/official/AndroidManifest.xml"
+        manifest="$ROOK_MANIFEST"
         # Add just the native-to-Java bridge method to a generated copy.
         # All original service, updater and file-handling methods stay intact.
         sed '/public final class RookfallActivity extends NativeActivity {/r '"$here/official/startFlight.inc" \
@@ -86,6 +88,18 @@ for abi in arm64-v8a x86_64; do
     (cd "$pkg" && zip -q -9 "$stage/base.apk" "${files[@]}")
 done
 "$tools/zipalign" -f -P 16 4 "$stage/base.apk" "$stage/aligned.apk"
+check_package() {
+    "$tools/zipalign" -c -P 16 4 "$1"
+    "$tools/aapt2" dump badging "$1" | grep -E "^(package:|native-code:|launchable-activity:)"
+    python3 -B "$here/check.py" "$1" "$edition"
+}
+if [[ ${UNSIGNED_ONLY:-0} == 1 ]]; then
+    check_package "$stage/aligned.apk"
+    mv "$stage/aligned.apk" "$ANDROID_OUT/$name-unsigned.apk"
+    echo "Unsigned package for offline signing only. Do not distribute or install."
+    sha256sum "$ANDROID_OUT/$name-unsigned.apk"
+    exit 0
+fi
 if [[ -n ${APK_PASSWORD_FILE:-} ]]; then
     password="file:$APK_PASSWORD_FILE"
 else
@@ -101,8 +115,6 @@ if [[ $edition == rookfall ]]; then
     grep -q 'certificate SHA-256 digest: bb91c86d49236cbd546195c480a85ddd437d6e20f0ae0efaf088ddb39a99eb38' \
         "$stage/signature.txt" || { echo "Rookfall release signer mismatch" >&2; exit 1; }
 fi
-"$tools/zipalign" -c -P 16 4 "$stage/release.apk"
-"$tools/aapt2" dump badging "$stage/release.apk" | grep -E "^(package:|native-code:|launchable-activity:)"
-python3 -B "$here/check.py" "$stage/release.apk" "$edition"
+check_package "$stage/release.apk"
 mv "$stage/release.apk" "$ANDROID_OUT/$name.apk"
 sha256sum "$ANDROID_OUT/$name.apk"
