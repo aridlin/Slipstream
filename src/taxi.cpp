@@ -1,5 +1,6 @@
 #include "taxi.hpp"
 #include "render.hpp"
+#include "deckpaint.hpp"
 
 namespace {
 constexpr float tau = 6.28318530718f;
@@ -128,38 +129,32 @@ void roof(Shell &b) {
             b.face(a[i], a[j], c[j], c[i], color);
         }
     };
-    auto deck = ring(3.30f, 3.90f, -.019f);
+    auto deck = ring(3.30f, 3.90f, 0);
     auto lip = ring(3.30f, 3.90f, -.18f), rim = ring(3.16f, 3.78f, -.31f);
     auto seal = ring(2.94f, 3.69f, -.39f), base = ring(2.17f, 3.5f, -.79f);
     band(deck, lip, signal);
     band(lip, rim, ink);
     band(rim, seal, hull);
     band(seal, base, dark);
-    for (int i = 1; i < 7; i++) {
-        b.tri(deck[0], deck[i], deck[i + 1], snow);
+    for (int i = 1; i < 7; i++)
         b.tri(base[0], base[i + 1], base[i], dark);
-    }
-    auto stamp = [&](float x, float z, float w, float h, vec3 tone, float y = -.008f) {
-        b.face({x, y, z}, {x + w, y, z}, {x + w, y, z + h}, {x, y, z + h}, tone);
-    };
+    DeckPaint top;
+    top.deck(3.30f, 3.90f, .34f, snow);
     // Two checker ribbons flank a large slanted TAXI stencil. The open
     // white lane preserves the player's landing shadow and jump direction.
     for (float side : {-1.f, 1.f}) {
-        stamp(side * 2.93f, -3.55f, side * .26f, 7.10f, signal);
-        stamp(side * 2.14f, -3.55f, side * .045f, 7.10f, ink);
+        top.stripe(side * 2.93f, -3.55f, side * .26f, 7.10f, signal);
+        top.stripe(side * 2.14f, -3.55f, side * .045f, 7.10f, ink);
         for (int j = 0; j < 20; j++)
-            stamp(side * (2.22f + .34f * (j % 2)), -3.40f + j * .34f, side * .34f, .34f, ink);
-        for (float z : {-2.98f, -2.33f}) {
-            float y = -.003f;
-            b.face({0, y, z}, {1.58f * side, y, z + .45f}, {1.58f * side, y, z + .78f}, {0, y, z + .33f},
-                   signal);
-        }
-        stamp(side * .26f, 2.72f, side * 1.55f, .15f, ink);
-        stamp(side * .26f, 3.04f, side * 1.55f, .26f, signal);
+            top.stripe(side * (2.22f + .34f * (j % 2)), -3.40f + j * .34f, side * .34f, .34f, ink);
+        for (float z : {-2.98f, -2.33f})
+            top.panel({{0, z}, {1.58f * side, z + .45f}, {1.58f * side, z + .78f}, {0, z + .33f}}, signal);
+        top.stripe(side * .26f, 2.72f, side * 1.55f, .15f, ink);
+        top.stripe(side * .26f, 3.04f, side * 1.55f, .26f, signal);
     }
-    auto letter = [&](float x, float y) { return vec3(x - .13f * y, 0, y + .32f); };
-    auto stroke = [&](float x, float y, float end, float top, float w) {
-        b.face(letter(x, y), letter(x + w, y), letter(end + w, top), letter(end, top), ink);
+    auto letter = [&](float x, float y) { return vec2(x - .13f * y, y + .32f); };
+    auto stroke = [&](float x, float y, float end, float h, float w) {
+        top.panel({letter(x, y), letter(x + w, y), letter(end + w, h), letter(end, h)}, ink);
     };
     stroke(-1.69f, -.83f, -1.69f, -.54f, .80f);
     stroke(-1.43f, -.54f, -1.43f, .83f, .28f);
@@ -169,6 +164,7 @@ void roof(Shell &b) {
     stroke(.05f, -.83f, .72f, .83f, .30f);
     stroke(.72f, -.83f, .05f, .83f, .30f);
     stroke(1.24f, -.83f, 1.24f, .83f, .31f);
+    top.bake(b, [](float x, float z) { return vec3(x, 0, z); });
 }
 
 // Cambered high wing with swept tip and a second, rising V-tail.
