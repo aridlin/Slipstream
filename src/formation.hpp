@@ -92,6 +92,11 @@ inline void arrange(Game &g, int stage) {
             d.side *= .46f;
             d.heave *= .55f;
             if (fork) d.style = 4;
+            if (merge && stage == 20) {
+                // Both lightning shortcuts end on a wide, unobstructed wing.
+                d.style = 3;
+                d.surge *= .55f;
+            }
         } else if (i == 1) {
             gap = 11.2f + g.difficulty;
             dx *= .5f;
@@ -127,6 +132,10 @@ inline void arrange(Game &g, int stage) {
             gap = 9.35f;
             d.side *= .42f;
             d.heave *= .67f;
+        }
+        if (stage == 20 && (i == 4 || i == 8)) {
+            d.style = 3;
+            d.side *= .46f;
         }
         x += sign * dx;
         y += dy + noise * .46f;

@@ -157,7 +157,7 @@ void environments() {
         lit |= g.lightning() > .8f;
     }
     assert(left && right && lit);
-    g = stage(20);
+    g = stage(14);
     assert(g.weather == Weather::Front);
     g.flakClock = 0;
     g.hazards();

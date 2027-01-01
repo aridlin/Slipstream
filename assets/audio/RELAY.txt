@@ -1,0 +1,13 @@
+SLIPSTREAM · RELAY ZERO
+
+relay.pcm
+Distant Thunder 4 by Fission9
+https://freesound.org/people/Fission9/sounds/581125/
+Creative Commons 0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+H4n Pro field recording. The 4.364–8.814 s excerpt of the public HQ MP3
+preview was high-passed at 42 Hz, low-passed at 1.85 kHz, faded in for
+48 ms and out for 1.33 s, folded to mono and peak matched to 28500.
+32 kHz signed 16-bit little-endian PCM. Distance, direction and timing
+are set at runtime. The live rail reuses the recorded arc in WEAPONS.txt.

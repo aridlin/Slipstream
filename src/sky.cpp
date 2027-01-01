@@ -384,6 +384,15 @@ void main(){
         float cloud=textureLod(cloudMap,vec3(v.xz*.52+eye.xz*.00036,.42+.3*v.y),0.).r;
         rgb=vec3(.39,.425,.47)*gray*(1.-.56*cloud);
         rgb+=vec3(.56,.59,.63)*flash*(.38+.62*cloud);
+    }else if(climate==6){
+        // Relay Zero. Keep the paper-white rails legible against a storm
+        // bank cut in broad charcoal bands. No strobe or white frame.
+        vec2 driftUV=v.xz*.52 + eye.xz*.00036;
+        float bank=textureLod(cloudMap,vec3(driftUV,.38+.32*v.y),0.).r;
+        float seam=exp(-6.*abs(y+.045));
+        float soot=(.068+.165*gray+.12*seam)*(1.-.56*bank);
+        if(!softSky) soot=mix(soot,floor(soot*13.)/13.,.58);
+        rgb=vec3(soot+.12*flash*(.26+.74*bank));
     }else if(climate==2){
         float horizon=exp(-6.*abs(y));
         rgb=mix(vec3(.067,.058,.094),vec3(.37,.25,.35),horizon)*(.2+.8*gray);

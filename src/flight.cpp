@@ -2,6 +2,7 @@
 #include "formation.hpp"
 #include "threats.hpp"
 #include "airflow.inc"
+#include "blackout.inc"
 #include "vehicles.hpp"
 #include <random>
 
@@ -1093,6 +1094,7 @@ void Game::moveRunner(Input i) {
             flags |= Slide;
         }
     }
+    const int launchDeck = grounded ? floor : last;
     // A zero buffer disables early presses, never the current input.
     if ((i.jump || buffer > 0) && (grounded || hang > 0)) {
         float spring = landingAge < .17f && chain > 0 ? 1.f : 0.f;
@@ -1137,9 +1139,16 @@ void Game::moveRunner(Input i) {
         flags |= Burst;
         dashes++;
     }
+    // A normal jump and dash in either order. The gate never consumes
+    // an extra charge, makes a second jump or penalizes a missed window.
+    if (weather == Weather::Blackout && !grounded && dashLeft > 0 && takeoffFX > .025f &&
+        ((flags & Leap) || (i.dash && (flags & Burst))))
+        relayJump(launchDeck, intent);
+    if (grounded || !i.hold || i.dive)
+        relayHold = false;
     // The press that started a slide cannot also force a dive on takeoff.
     diving = !grounded && i.dive && !slideLatch;
-    gliding = !grounded && i.hold && velocity.y < 0 && !diving;
+    gliding = !grounded && i.hold && velocity.y < 0 && !diving && !relayHold;
     if (sliding()) {
         vec3 h(velocity.x, 0, velocity.z);
         float pace = glm::length(h);

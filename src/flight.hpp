@@ -186,7 +186,7 @@ struct Debris {
     float age = 2;
     float scale = 0;
 };
-enum class Weather { Clear, Storm, Night, Valley, Front, Sunrise };
+enum class Weather { Clear, Storm, Night, Valley, Front, Sunrise, Blackout };
 struct Game {
     Weather weather = Weather::Clear;
     struct Convoy {
@@ -244,6 +244,23 @@ struct Game {
     float gustAt(float seconds) const;
     float gust() const { return gustAt(weatherClock()); }
     float lightning() const;
+    bool relayHold = false;
+    static constexpr float relayPeriod = 6.8f;
+    float relayClock(float back = 0) const { return (time - back) + 3.85f + float((seed >> 3) % 17) * .082f; }
+    float relayAge() const { return fmodf(relayClock(), relayPeriod); }
+    int relayCycle() const { return int(relayClock() / relayPeriod); }
+    bool relayStrike() const { return int(relayClock(timestep) / relayPeriod) != relayCycle(); }
+    float relaySide() const { return (relayCycle() ^ seed) & 1 ? -1.f : 1.f; }
+    bool relayReady() const {
+        return weather == Weather::Blackout &&
+               relayAge() < (rules.peaceful || run.quietFlight ? 3.55f : aggressive() ? 1.86f : 2.64f);
+    }
+    bool relayWing(int id) const {
+        return weather == Weather::Blackout && id >= 0 && id + 3 < int(fleet.size()) &&
+               fleet[id].style == 3 && fleet[id].wreck < 0 && fleet[id+3].wreck < 0 &&
+               fleet[id+1].base.z == fleet[id+2].base.z;
+    }
+    void relayJump(int launch, vec3 intent);
     void airflow();
     void hazards();
     float terrain(float x, float z) const;

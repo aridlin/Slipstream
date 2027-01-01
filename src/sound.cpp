@@ -195,6 +195,7 @@ struct Hit {
 
 #include "weapon_audio.inc"
 #include "stress_audio.inc"
+#include "blackout_audio.inc"
 
 // The hit on the player needs to survive simultaneous detonations and
 // gunfire. Reserve these four voices instead of competing for effect slots.
@@ -620,6 +621,9 @@ void Sound::score(float speed, int chain, float progress, int flags, int state, 
 }
 void Sound::battle(const Game &game) {
     const int flags = game.flags;
+    if (mixer && !muted && game.weather == Weather::Blackout && !game.dead && !game.won &&
+        (game.relayStrike() || (flags & Boost)))
+        mixer->edit([&] { relaySounds(*mixer, game); });
     if (mixer && !muted && (flags & (Foot | Touch | Bump | Catch | Slide | Leap))) {
         // The game calls step before land when both happen in one tick.
         if (flags & (Touch | Bump))

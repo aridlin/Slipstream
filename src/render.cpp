@@ -444,6 +444,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     const bool roomScene = room >= 0 || ending >= 11.4f;
     sky.climate = menu || roomScene || opening >= 0 || g.shop ? 0 : int(g.weather);
     sky.flash = sky.climate ? g.lightning() * (sky.smooth() ? .24f : 1.f) : 0;
+    if (g.weather == Weather::Blackout && sky.smooth())
+        sky.flash = 0;
     const float travel = menu ? t * 11 : g.originZ() - eye.z;
     if (!roomScene)
         sky.prepare(vp, eye, travel, w, h);
@@ -468,6 +470,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     glUniform1f(glGetUniformLocation(prog, "pixel"), h >= 970 ? 2 : 1);
     glUniform1i(glGetUniformLocation(prog, "softSky"), sky.smooth());
     glUniform1f(glGetUniformLocation(prog,"daylight"),
+                sky.climate == int(Weather::Blackout) ? .77f + .085f * sky.flash :
                 sky.climate == 2 ? .72f : sky.climate == 1 ? .79f + sky.flash * .38f : 1.f);
     bindMaterials();
     glActiveTexture(GL_TEXTURE0);

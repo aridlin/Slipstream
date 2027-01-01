@@ -27,12 +27,17 @@ work/obj/main.o: src/distance.inc src/journeytest.inc src/portraittest.inc src/s
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
 work/obj/threats.o: src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
+work/obj/flight.o: src/blackout.inc
+work/obj/render.o: src/blackout_render.inc
+work/obj/sound.o: src/blackout_audio.inc
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
 work/obj/ui.o: src/room_ui.inc assets/mono.ttf assets/display.ttf
 work/refuel work/stunt work/journey work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out %.inc,$^) -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
+work/blackout: tests/blackout.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/traversal: tests/traversal.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
@@ -81,12 +86,13 @@ test-cargo: outputs/Slipstream work/campaign
 	outputs/Slipstream --verify cargo --difficulty 1 --portrait
 
 .PHONY: test
-test: outputs/Slipstream work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey
+test: outputs/Slipstream work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
 	work/crossing
 	work/fracture
 	work/air_audio
 	work/hull_audio
 	work/movement_audio
+	work/blackout
 	work/journey
 	work/supplies
 	work/traversal

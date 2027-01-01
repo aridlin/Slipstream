@@ -4,7 +4,7 @@ Weather Game::forecast(int leg) {
     using enum Weather;
     constexpr Weather legs[] = {Clear, Clear,  Valley, Storm, Night,   Clear,  Valley, Night,
                                 Storm, Front,  Clear,  Night, Valley,  Front,  Storm,  Night,
-                                Storm, Valley, Night,  Front, Sunrise, Valley, Front,  Storm,
+                                Storm, Valley, Night,  Blackout, Sunrise, Valley, Front, Storm,
                                 Night, Valley, Storm,  Front, Sunrise, Night};
     static_assert(std::size(legs) == stages);
     return legs[clamp(leg, 1, stages) - 1];
@@ -16,6 +16,12 @@ float Game::gustAt(float seconds) const {
     return 7.f * sinf(phase) + 3.8f * sinf(2.35f * phase);
 }
 float Game::lightning() const {
+    // One slow, low-contrast bloom. The navigation lamps remain independent
+    // of this light, including in the smooth sky's no-flash rendering.
+    if (weather == Weather::Blackout) {
+        const float t = relayAge();
+        return ease(t / .34f) * (1.f - ease((t - .34f) / 1.18f));
+    }
     if (weather != Weather::Storm)
         return 0;
     float age = fmodf(weatherClock() + (seed % 31) * .1f, 6.87f);

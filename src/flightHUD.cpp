@@ -318,6 +318,9 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         rect(cx - 54, 335, 108, 7, ink);
         rect(cx - 52, 337, 104 * g.heat, 3, g.heat > .73f ? mark : paper);
     }
+    if (g.relayWing(g.floor))
+        ribbon(cx, 130, g.relayReady() ? jump + " + " + key(Settings::Dash) + "   /   CENTRE RAIL"
+                                       : "STEADY LIGHTS   /   RAIL CHARGING", g.relayReady());
     if (g.weather == Weather::Storm) {
         float a = g.gust() * cosf(g.yaw);
         vec2 tip(cx + 4 * a, 130);

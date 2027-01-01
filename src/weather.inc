@@ -83,6 +83,9 @@
             }
         }
         const float origin = g.originZ(), skyTime = g.weatherClock();
+        if (g.weather == Weather::Blackout) {
+#include "blackout_render.inc"
+        }
         if (g.weather == Weather::Storm) {
             for (int j = 0; j < 260; ++j) {
                 float a = j * 2.399963f, r = 4 + fmodf(j * 14.23f, 26.f);
