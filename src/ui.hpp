@@ -67,7 +67,7 @@ struct HUD {
     Settings settings;
     FrameHistory history;
     Wiring wires;
-    void flightHUD(Game &g, Renderer &r);
+    void flightHUD(Game &g, Renderer &r, bool onboarding);
     void damageHUD(const Game &, const Renderer &);
     void vitals(const Game &, const Theme &);
     void gripHUD(Game &g, Renderer &r);

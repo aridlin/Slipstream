@@ -316,6 +316,7 @@ struct App {
 #include "crossingtest.inc"
 #include "journeytest.inc"
 #include "portraittest.inc"
+#include "firstreadtest.inc"
 #include "stunttest.inc"
 #include "refuelflight.inc"
     void interact() {
@@ -1959,7 +1960,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         int originalW = 0, originalH = 0;
         if (host)
             SDL_GetWindowSize(host, &originalW, &originalH);
-        a.portraitCheck = record == "portrait" || record == "intro" || (portrait && !record.empty());
+        a.portraitCheck = record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
         a.init(seed, diff, !record.empty(), story, host);
         if (portrait)
             a.togglePortrait();
@@ -1983,6 +1984,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.introSmoke();
         else if (record == "tanker")
             a.previewTanker();
+        else if (record == "firstread")
+            a.verifyFirstRead();
         else if (record == "portrait")
             a.verifyPortrait();
         else if (record == "journey")

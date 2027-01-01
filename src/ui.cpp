@@ -361,6 +361,12 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         center(cx, y, s, sz, white);
     };
     const bool online = room.active();
+    // A previous delivery opts the player out, including on a restarted campaign.
+    // The existing Contracts action exposes the complete instruments at any time.
+    const bool onboarding = g.run.stage == 1 && !g.run.book.bestStage && !g.convoy.active &&
+                            !online && !g.linked && !console.practice && !g.rules.peaceful &&
+                            !contracts && !stunt.active();
+    const bool firstGap = onboarding && !g.last;
     const bool modal = room.overlay() || (online && mode == Mode::Paused);
     if (width < 1080 && (settings.open || console.open || wires.open) && !modal) {
         rect(0, 0, width, 810, black, .35f);
@@ -955,16 +961,18 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             }
         }
         const auto topStart = rows.size();
-        rect(30, 26, 287, 51, black);
-        rect(30, 26, 6, 51, accent);
-        text(50, 60, timeText(g.elapsed), 23, white);
+        if (!firstGap || g.started) {
+            rect(30, 26, firstGap ? 150 : 287, 51, black);
+            rect(30, 26, 6, 51, accent);
+            text(50, 60, timeText(g.elapsed), 23, white);
+        }
         const auto &cv = g.convoy;
         if (cv.active) {
             text(179, 58, std::to_string(cv.metres) + " M", 19, legible);
             rect(width - 342, 26, 312, 51, black);
             text(width - 326, 58, cv.day ? "DAILY" : "ENDLESS", 18, white);
             text(width - 177, 58, c.peaceful ? "PEACEFUL" : "WAVE  " + std::to_string(g.wave), 17, legible);
-        } else {
+        } else if (!firstGap) {
             const float target = g.goal() * (g.elapsed <= g.goal()           ? 1.f
                                              : g.elapsed <= 1.21f * g.goal() ? 1.21f
                                                                              : 1.50f);
@@ -984,20 +992,24 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         }
         dock(topStart, -extra);
         const auto bottomStart = rows.size();
-        rect(30, 733, 144, 46, black);
-        center(102, 763, std::to_string(int(g.speed * 3.6f + .5f)) + " KM/H", 20, white);
+        if (!firstGap || g.started) {
+            rect(30, 733, 144, 46, black);
+            center(102, 763, std::to_string(int(g.speed * 3.6f + .5f)) + " KM/H", 20, white);
+        }
         const bool canBurst = g.charged || g.extra;
         const bool airborne = g.floor < 0 && g.mantle < 0 && g.ride < 0;
         const bool echo = airborne && g.slowed && c.stage >= 6 && !canBurst && g.echoReady && g.yb >= .25f;
-        box(182, 733, 163, 46, canBurst || echo ? accent : white);
-        const auto burst = echo       ? key(Settings::Dash) + " ECHO"
-                           : canBurst ? key(Settings::Dash) + (g.extra && g.charged ? " BURST x2"
-                                                               : airborne           ? " AIR BURST"
-                                                                                    : " BURST")
-                                      : "RECHARGE";
-        center(263, 763, burst, min(16.f, 246.f / burst.size()), canBurst || echo ? reversed : black);
-        for (int j = 0; j < 3; j++)
-            box(182 + j * 55, 718, 53, 11, g.flow > j * .34f ? accent : white);
+        if (!firstGap || g.dashes || !canBurst) {
+            box(182, 733, 163, 46, canBurst || echo ? accent : white);
+            const auto burst = echo       ? key(Settings::Dash) + " ECHO"
+                               : canBurst ? key(Settings::Dash) + (g.extra && g.charged ? " BURST x2"
+                                                                   : airborne           ? " AIR BURST"
+                                                                                        : " BURST")
+                                          : "RECHARGE";
+            center(263, 763, burst, min(16.f, 246.f / burst.size()), canBurst || echo ? reversed : black);
+            for (int j = 0; j < 3; j++)
+                box(182 + j * 55, 718, 53, 11, g.flow > j * .34f ? accent : white);
+        }
         if (!c.peaceful && (g.weapon || c.stage >= 3)) {
             if (g.floor >= 0 && g.fleet[g.floor].weak()) {
                 rect(30, 83, 133, 30, black);
@@ -1218,7 +1230,14 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                                     : dive + " DIVE";
                 if (hold.ready)
                     call.clear(); // The glove already shows the exact catch.
-                else if (sling)
+                else if (firstGap && g.floor == 0) {
+                    badgeScale = portrait ? 1.8f : 1.32f;
+                    call = g.speed < 4 ? (touch ? "STICK UP TO RUN" : key(Settings::Forward) + "  RUN")
+                                       : (touch ? "JUMP AT THE ARROWS" : jump + "  JUMP AT THE ARROWS");
+                } else if (firstGap && airborne && !g.diving && !g.fallGrace) {
+                    badgeScale = portrait ? 1.8f : 1.32f;
+                    call = "HOLD " + jump + " TO GLIDE";
+                } else if (sling)
                     call = (airborne ? ""
                             : touch  ? "JUMP    /    "
                                      : jump + " JUMP    /    ") +
@@ -1258,15 +1277,19 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             if (!g.started) {
                 float w = min(748.f, touch ? max(width - 744.f * TouchPad::scale(width), 225.f) : width - 68);
                 float top = r.following ? 648.f : 591.f;
+                if (firstGap)
+                    w = min(w, 608.f);
                 // Tall phones have room above the flight path. Leave the touch targets
                 // where they are and wrap the briefing there instead of shrinking the type.
                 const bool tall = extra >= 315;
                 std::vector<std::pair<std::string, unsigned>> lines;
                 if (!tall)
-                    rect(cx - w / 2, top, w, 98, black);
+                    rect(cx - w / 2, top, w, firstGap ? 110 : 98, black);
                 auto brief = [&](float y, const std::string &line, unsigned color) {
                     if (!tall) {
-                        center(cx, top + y, line, min(16.f, (w - 30) / (.61f * line.size())), color);
+                        const bool action = firstGap && y == 84;
+                        center(cx, top + y + (action ? 9 : 0), line,
+                               min(action ? 22.f : 16.f, (w - 30) / (.61f * line.size())), color);
                         return;
                     }
                     // Balance the two lines, preferring a separator over a word break.
@@ -1298,7 +1321,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     } else
                         lines.emplace_back(line, color);
                 };
-                if (c.peaceful) {
+                if (firstGap) {
+                    brief(28, "01  " + std::string(stageName(1)) + "   /   REACH THE OPEN BAY", legible);
+                    brief(57, story::brief(1), white);
+                    brief(84, touch ? "PUSH THE STICK UP TO RUN" : key(Settings::Forward) + "  RUN TO THE ARROWS", white);
+                } else if (c.peaceful) {
                     brief(28, cv.active ? (cv.day ? "DAILY   /   PEACEFUL" : "ENDLESS   /   PEACEFUL")
                                         : two(c.stage) + "   /   " + stageName(c.stage), legible);
                     brief(57, "RPG   /   3 SCRAP PER RELOAD   /   INFINITE REWINDS", white);
@@ -1513,7 +1540,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         if (r.rewindPhase >= 0)
             rewindHUD(g, r);
         else
-            flightHUD(g, r);
+            flightHUD(g, r, onboarding);
     }
     if (!modal && !stunt.active() && mode == Mode::Running && r.opening < 0 && g.hitCue.remaining > 0)
         damageHUD(g, r);

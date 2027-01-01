@@ -264,7 +264,8 @@ vec2 styleMeter(HUD &ui, const Game::Style &s, const Renderer &r, float top) {
 }
 } // namespace
 
-void HUD::flightHUD(Game &g, Renderer &r) {
+void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
+    const bool firstGap = onboarding && !g.last;
     const auto &t = r.theme();
     const auto &c = g.run;
     const auto ink = t.ink, paper = t.paper, mark = legibleAccent(t);
@@ -384,41 +385,45 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     const auto slow = key(Settings::TimeSlip);
     const bool airborne = g.floor < 0 && g.mantle < 0 && g.ride < 0;
     const bool canEcho = airborne && !g.extra && !g.charged && c.stage >= 6 && g.echoReady && g.yb >= .25f;
-    rect(lifeX, topRow, 225, 69, ink);
-    const float step = min(11.f, 28.f / max(1, c.rewindLimit));
-    for (int j = 0; !c.peaceful && j < c.rewindLimit; ++j) {
-        vec2 p{lifeX + 8 + j * step, topRow + 14};
-        quad(p, p + vec2(step - 1, -7), p + vec2(step - 1, 7), p, j < c.lives ? mark : t.shadow);
-    }
-    if (c.peaceful)
-        text(lifeX + 10, topRow + 19, "REWIND  INF", 14, mark);
-    else
-        text(lifeX + 41, topRow + 19, c.rewindLimit ? "REWIND " + std::to_string(c.lives) + "/" + std::to_string(c.rewindLimit) : "REWIND OFF", 14, paper);
-    std::string destination = g.convoy.active   ? "NO STOP"
-                              : c.sector() == 6 ? "EXIT 30"
-                                                : "BEACON " + std::string(c.sector() == 1 ? "0" : "") +
-                                                      std::to_string(c.sector() * interval);
-    text(lifeX + 140, topRow + 19, destination, 14, c.beacon() ? mark : paper);
-    text(lifeX + 10, topRow + 55, "Yb", 27, mark, true);
-    const std::string slowHint = canEcho
-                                     ? (g.slowed ? "" : slow + " + ") + key(Settings::Dash) + " ECHO BURST"
-                                 : g.slowed  ? "TIME SLOWED"
-                                 : g.yb <= 0 ? "LAND TO RECHARGE"
-                                 : airborne  ? "HOLD " + slow + " TO SLOW TIME"
-                                             : "IN AIR   /   HOLD " + slow;
-    text(lifeX + 45, topRow + 42, slowHint, min(14.f, 279.f / slowHint.size()),
-         g.slowed || canEcho ? mark : paper);
-    for (int k = 0; k < 4; ++k) {
-        float a = lifeX + 45 + k * 43.f;
-        auto fill = [&](float n, unsigned col) {
-            if (n > 0)
-                quad({a + 3, topRow + 50}, {a + 3 + 39 * n, topRow + 50}, {a + 39 * n, topRow + 60},
-                     {a, topRow + 60}, col);
-        };
-        fill(1, t.shadow);
-        fill(sat(4 * g.yb - k), g.slowed ? paper : mark);
-    }
+    // Keep a spent resource readable even if it is used before the second landing.
+    const bool showResources = !onboarding || g.last >= 2;
+    if (showResources || g.slowed || g.yb < 1 || c.lives < c.rewindLimit) {
+        rect(lifeX, topRow, 225, 69, ink);
+        const float step = min(11.f, 28.f / max(1, c.rewindLimit));
+        for (int j = 0; !c.peaceful && j < c.rewindLimit; ++j) {
+            vec2 p{lifeX + 8 + j * step, topRow + 14};
+            quad(p, p + vec2(step - 1, -7), p + vec2(step - 1, 7), p, j < c.lives ? mark : t.shadow);
+        }
+        if (c.peaceful)
+            text(lifeX + 10, topRow + 19, "REWIND  INF", 14, mark);
+        else
+            text(lifeX + 41, topRow + 19, c.rewindLimit ? "REWIND " + std::to_string(c.lives) + "/" + std::to_string(c.rewindLimit) : "REWIND OFF", 14, paper);
+        std::string destination = g.convoy.active   ? "NO STOP"
+                                  : c.sector() == 6 ? "EXIT 30"
+                                                    : "BEACON " + std::string(c.sector() == 1 ? "0" : "") +
+                                                          std::to_string(c.sector() * interval);
+        text(lifeX + 140, topRow + 19, destination, 14, c.beacon() ? mark : paper);
+        text(lifeX + 10, topRow + 55, "Yb", 27, mark, true);
+        const std::string slowHint = canEcho
+                                         ? (g.slowed ? "" : slow + " + ") + key(Settings::Dash) + " ECHO BURST"
+                                     : g.slowed  ? "TIME SLOWED"
+                                     : g.yb <= 0 ? "LAND TO RECHARGE"
+                                     : airborne  ? "HOLD " + slow + " TO SLOW TIME"
+                                                 : "IN AIR   /   HOLD " + slow;
+        text(lifeX + 45, topRow + 42, slowHint, min(14.f, 279.f / slowHint.size()),
+             g.slowed || canEcho ? mark : paper);
+        for (int k = 0; k < 4; ++k) {
+            float a = lifeX + 45 + k * 43.f;
+            auto fill = [&](float n, unsigned col) {
+                if (n > 0)
+                    quad({a + 3, topRow + 50}, {a + 3 + 39 * n, topRow + 50}, {a + 39 * n, topRow + 60},
+                         {a, topRow + 60}, col);
+            };
+            fill(1, t.shadow);
+            fill(sat(4 * g.yb - k), g.slowed ? paper : mark);
+        }
 
+    }
     if (c.kit != Run::Empty) {
         const auto &gear = Run::kits[c.kit];
         // The touch hand controls occupy the strip beneath Time Slip.
@@ -469,6 +474,15 @@ void HUD::flightHUD(Game &g, Renderer &r) {
             vec2 q = project(d.pose.world({0, 5, 0}));
             if (q.x > 50 && q.x < width - 50 && q.y > 166 - extra && q.y < 678 + extra)
                 ribbon(q.x, q.y + extra, "+ SUPPLY", true);
+        }
+    } else if (onboarding && g.last < 3) {
+        // Touch already has a Jobs button. A keyboard player can open the same
+        // list immediately, in the slot where it expands after three transfers.
+        if (!pad.enabled) {
+            const auto hint = key(Settings::Contracts) + "  CONTRACTS";
+            const float top = g.started ? y : 26.f;
+            rect(30, top, 200, 37, ink);
+            center(130, top + 24, hint, min(17.f, 284.f / hint.size()), paper);
         }
     } else {
         rect(30, y, w, contracts ? 168 : 122, ink, .95f);
@@ -548,7 +562,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     if (settings.style && g.style.chain && !g.dead)
         styleEdge = styleMeter(*this, g.style, r, y + (contracts ? 184 : 138));
     // The marker is centered over the matching node of the route strip.
-    if (panel && width > 1030 && g.fleet.size() > 1) {
+    if (panel && !firstGap && width > 1030 && g.fleet.size() > 1) {
         float x = cx - 156 + 312.f * deck / (g.fleet.size() - 1);
         rect(x - 22, 10, 44, 23, ink);
         quad({x - 8, 32}, {x + 8, 32}, {x, 42}, {x, 42}, ink);
@@ -584,8 +598,12 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     }
     const float row = extra + (!c.peaceful && (g.weapon || c.stage >= 3) ? 706 : 756);
     const float launcherX = width - 342;
-    rect(launcherX, row - 20, 312, 40, ink);
-    launcher(*this, {launcherX + 11, row + 6}, c.loaded || g.summon > 0, t);
+    const bool showLauncher = showResources || c.airburst || g.summon > 0 || !c.loaded || g.rocket.active ||
+                              g.reloadFX > 0 || g.pitch < -1.02f;
+    if (showLauncher) {
+        rect(launcherX, row - 20, 312, 40, ink);
+        launcher(*this, {launcherX + 11, row + 6}, c.loaded || g.summon > 0, t);
+    }
     bool live=c.airburst && (g.summon>0 || g.rocket.active);
     const auto rocketKey=key(Settings::Rocket);
     if(c.airburst) {
@@ -595,7 +613,8 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     }
     std::string action=pad.enabled?std::string{}:rocketKey+" ";
     action+=live?"BURST":c.loaded || g.rocket.active?"RPG":"SCRAP";
-    text(launcherX + 104, row + 6, action, min(17.f, 151.f / action.size()), paper);
+    if (showLauncher)
+        text(launcherX + 104, row + 6, action, min(17.f, 151.f / action.size()), paper);
     std::string status = g.airburstQueued?"PRIMED":g.rocket.active?(live?"AUTO":"IMPACT"):
         g.summon>0?"DRAWING":g.reloadFX>0?"RELOADED":c.loaded?(c.airburst?"AIRBURST":"READY"):"";
     if(g.onMissile() && !c.airburst){
@@ -622,9 +641,9 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         break;
     }
     if(g.finaleFX>0) ribbon(cx,154,"CATHEDRAL DOWN   /   BAY OPEN",true);
-    if (!status.empty())
+    if (showLauncher && !status.empty())
         center(launcherX + 254, row + 6, status, 16, mark);
-    else {
+    else if (showLauncher) {
         for (int k = 0; k < 3; ++k)
             scrapPiece(*this, {launcherX + 211 + 20.f * k, row}, t, c.scrap > k);
         text(launcherX + 266, row + 6, std::to_string(c.scrap) + "/3", 16, paper);
