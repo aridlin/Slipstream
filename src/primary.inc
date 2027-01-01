@@ -28,6 +28,11 @@ void Game::primaryFire(int model, bool secondary, bool right) {
     int first = -1;
     auto &trace = secondary ? altTracer : tracer;
     trace = eye + dir * nearest;
+    if (model == Harpoon && aimingAlly(46) && teamSend(Team::Hook)) {
+        trace = harpoonPoint = peerPos + vec3(0, 1, 0);
+        flags |= Catch;
+        return;
+    }
     auto targetable = [&](int k) {
         const auto &e = foes[k];
         return e.hp > 0 && !e.mounted() && ride != k;

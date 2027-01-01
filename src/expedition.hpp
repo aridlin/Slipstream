@@ -158,14 +158,15 @@ struct Run {
         earned += bounty(id);
         cash += bounty(id);
     }
+    bool landingMission() const { return stage < 3 || quietFlight || stage == 21 || stage == 29; }
     int objective() const {
         return stage == 1 ? 2 : stage == 2 ? 3 : leg() == 5 ? 1 : stage % 6 == 0 ? 4 : 2;
     }
     int progress(int perfect) const {
-        return stage < 3 || quietFlight ? perfect : leg() == 5 ? rides - initialRides : drones - initialDrones;
+        return landingMission() ? perfect : leg() == 5 ? rides - initialRides : drones - initialDrones;
     }
     const char *mission() const {
-        return stage < 3 || quietFlight ? "Clean landings" : leg() == 5 ? "Ride a drone" : "Down drones";
+        return landingMission() ? "Clean landings" : leg() == 5 ? "Ride a drone" : "Down drones";
     }
     // The third payout slot retains its original bit in saved runs. Rotate
     // a six-job sheet from the root seed, dealing each job once per six flights.

@@ -50,6 +50,47 @@ async function run() {
             assert.equal(await page.locator('#canvas').getAttribute('data-phase'), p);
             console.log('reached', p);
         };
+        if (process.argv.includes('--journey')) {
+            // Exercise the real WASM save and network paths without posting QA records.
+            const packets = [];
+            await ctx.route('https://aridlin.pl/slipstream/rooms/', route => {
+                packets.push(route.request().postDataBuffer().toString());
+                return route.fulfill({status:200, headers:{'Access-Control-Allow-Origin':'*'}, body:'D1 651'});
+            });
+            const launch = async key => {
+                await open('');
+                await phase('menu');
+                await page.keyboard.press(key);
+                await phase('flight');
+            };
+            await launch('e');
+            await page.keyboard.down('w');
+            await phase('hold');
+            await page.keyboard.up('w');
+            const records = () => page.evaluate(() => Object.entries(localStorage)
+                .filter(([name]) => name.startsWith('slipstream.v1:') && name.includes('/distance-')));
+            const files = await records();
+            assert.equal(files.length, 1);
+            assert.match(files[0][0], /distance-open-[012]-preset\.txt$/);
+            assert.match(files[0][1], /^G2 \d+ [1-9]\d* [1-9]\d*\n/);
+            await page.waitForTimeout(500);
+            await page.screenshot({path:'endless-score.png'});
+            await launch('e');
+            await page.keyboard.down('s');
+            await page.waitForTimeout(600);
+            await page.keyboard.up('s');
+            await page.screenshot({path:'endless-ghost.png'});
+            await launch('d');
+            await page.waitForTimeout(500);
+            await page.screenshot({path:'daily.png'});
+            assert.deepEqual(await records(),files);
+            assert.match(packets[0],/^D1 0 [0-2] 0 0$/);
+            assert.ok(packets.some(p => /^D1 0 [0-2] [1-9]\d* [1-9]\d*$/.test(p)));
+            assert.match(packets.at(-1),/^D1 [1-9]\d+ [0-2] 0 0$/);
+            assert.deepEqual(errors,[]);
+            console.log('Endless and Daily loaded, replay persisted, isolated boards queried and score sent to local fixture');
+            return;
+        }
         if (touch) {
             await open('');
             await phase('menu');

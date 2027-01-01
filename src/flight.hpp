@@ -64,7 +64,9 @@ struct Craft {
     bool compact() const { return heli() || style == 4 || style == 6; }
     bool finned() const { return style >= 0 && style <= 2; }
     int hull() const { return climb ? 6 + climb : heli() ? 1 : std::max(0, style < 3 ? 0 : style); }
-    vec3 base{};
+    vec3 base{}, helm{};
+    int supply = 0;
+    float orbit = 0;
     float side = 0, heave = 0, surge = 0, phase = 0, freq = 1;
     Pose pose, old;
     Pose at(float t) const;
@@ -117,7 +119,7 @@ struct Enemy {
     vec3 shot{};
     float flybyLift = 0, arrival = 0, arrivalLength = 0, flyTime = 0;
     vec3 fighter{}, source{};
-    bool locked = false, boarded = false, stolen = false;
+    bool locked = false, boarded = false, stolen = false, secondPass = false;
     int pilot = 3;
     int hullFraction = 0, pilotFraction = 0;
     float fall = 0, pistol = 0, detachTime = 0, approachLock = 0;
@@ -159,7 +161,68 @@ struct Debris {
     float age = 2;
     float scale = 0;
 };
+enum class Weather { Clear, Storm, Night, Valley, Front, Sunrise };
 struct Game {
+    Weather weather = Weather::Clear;
+    struct Convoy {
+        bool active = false;
+        int day = 0, generated = 0, passed = 0, pickups = 0, metres = 0, tier = 0;
+        float offset = 0, supplyFX = 0;
+        int gift = 0, personal = 0, world = -1;
+        bool ranked = false, writeFailed = false;
+    } convoy;
+    void endless(int day, int route, FlightRules choice);
+    void extendConvoy();
+    void convoyTick();
+    void shiftOrigin();
+    float progressZ() const { return convoy.offset - p.z - cruise * time; }
+    float weatherClock() const { return time + (convoy.active ? fleet.front().orbit : 0.f); }
+    float originZ() const { return convoy.active ? cruise * fleet.front().orbit + convoy.offset : 0.f; }
+    float battlefield() const {
+        if (convoy.active)
+            return -50.f;
+        float y = 0.f;
+        for (auto &deck : fleet)
+            y = min(y, deck.base.y);
+        return y - 43.f;
+    }
+    enum Current { Still, Wake, Wash, Exhaust, Draft };
+    Current current = Still;
+    float currentFX = 0, heat = 0, washLock = 0, draft = 0;
+    float flakClock = 3.2f, shellLeft = 0;
+    vec3 battery{}, impact{};
+    bool racing = false, peerLive = false;
+    vec3 peerPos{}, peerDir{};
+    float peerSpeed = 0;
+    int peerFloor = -1;
+    struct Team {
+        enum Action { None, Hand, Hook, Scrap, Gun };
+        int sent = 0, received = 0, ack = 0, kind = None, item = 0;
+        int incoming = None, gift = 0, pilot = -1, remote = -1;
+        bool capable = false, guest = false;
+        vec3 command{};
+        float sendFX = 0, receiveFX = 0, pull = 0, gripCD = 0;
+        bool busy() const { return sent > ack || sendFX > 0; }
+    } team;
+    int giftGun() const {
+        return run.gun > Riveter && !rightOnly() ? run.gun : run.second > Riveter ? run.second : 0;
+    }
+    bool pilotSeat() const;
+    bool aimingAlly(float radius) const;
+    bool teamSend(int action);
+    void teamInput(Input &i);
+    void teamTick();
+    void receiveGift();
+    void crewMotion();
+    void raceDraft();
+    static Weather forecast(int leg);
+    float gust() const;
+    float lightning() const;
+    void airflow();
+    void hazards();
+    float terrain(float x, float z) const;
+    vec2 corridor(float z) const;
+
 #include "salvage.inc"
 #include "style.inc"
     std::vector<Craft> fleet;
@@ -293,6 +356,15 @@ struct Game {
     }
     // Advance the hostile attack pattern in its own time. World drift,
     // entry animations and hit cues stay on the normal simulation clock.
+    bool aggressive() const {
+        return rules.mode() == FlightRules::Expert ||
+               (difficulty == 2 && rules.enemiesPct >= 100 && rules.attackPct <= 100);
+    }
+    // Predict once, then commit. Players can juke, brake or dash after lock.
+    vec3 lead(float seconds) const {
+        vec3 track(velocity.x + carry.x, 0, velocity.z + carry.z);
+        return track * min(1.f, 22.f / max(1.f, glm::length(track))) * (seconds * rules.attackPct / 100.f);
+    }
     float attackStep() const { return timestep / (rules.attackPct / 100.f); }
     void heavyTick(Enemy &);
     void deployBoss();

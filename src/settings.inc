@@ -111,7 +111,7 @@ void runKey(SDL_Keycode k) {
         interact();
         break;
     case Settings::Contracts:
-        hud.contracts = !hud.contracts;
+        if (!game.convoy.active) hud.contracts = !hud.contracts;
         break;
     case Settings::Swap:
     case Settings::RightGun:

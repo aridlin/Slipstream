@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.5.2**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.6.0**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -15,6 +15,22 @@ Choose **Multiplayer** on the title screen or press **P**. Host a Race or Co-op 
 **Co-op** advances both pilots when either finishes. You each start with 5 scrap and share damage against the main enemy waves. While your ally is down, press **V** or tap **Revive** to spend 5 of your scrap and bring them back to a safe deck. If you finish while they are still down, both pilots skip that shop or supply stop. Floormart still delivers any gun due for collection. Revive before crossing to keep the full stop.
 
 Choose **Ready** after shopping or select a supply to ready up. The next countdown starts when both pilots are ready. Pausing only stops your own flight. Leaving ends the room for both pilots.
+
+In Race, line up directly behind a moving rival within 22 m. Drafting builds speed while airborne.
+
+In Co-op, both pilots need version 0.6.0 or later for these moves.
+
+- Hold a free hand’s grip within 4.8 m of a falling ally to pull them onto your wing. For a longer rescue, aim a harpoon at them within 46 m. Jump or dash to break away from a pull.
+- Aim at your ally within 24 m. Press **B** to toss one scrap or **G** to throw a special gun. The receiver needs a free slot for a gun they don’t already own. The Riveter stays with its pilot.
+- Stand on the forward fuselage of a full-size finned jet and hold **E** (Use). Steer with WASD and look up or down for altitude. The other pilot can keep moving and firing from the wing. Release Use to let the jet settle back into formation.
+
+## Endless and Daily
+
+Press **E** in the menu for Endless or **D** for the daily course. The daily seed changes at midnight UTC. Each is one continuous convoy with no shops or rewinds. Land on the marked supply jet every seventh transfer for a repair, a refreshed burst, three scrap and a weapon or armour. Expect tighter banks and overlapping enemy waves farther in.
+
+The distance counter tracks your best progress through the formation. A parked runner earns no metres from the aircraft’s cruising speed. Your best run becomes a local ghost. Both modes leave your campaign beacon and bank alone.
+
+The game checks the world record at launch and submits your distance and elapsed time when the run ends. Only the highest distance is stored for each course, route and preset. Assist, Standard and Expert each have their own records. Custom runs are local. Settings changes apply on the next attempt.
 
 ## First crossing
 
@@ -83,7 +99,18 @@ Press **A** at a shop or supply stop to open the **BKO Bank Olski** ATM. Deposit
 
 The thirty flights use different turns, climbs and descents. The seed varies the aircraft and mirrors the route. At a fork, take the lower taxi or spring deck for a launch, or catch the high sling for a direct crossing. Both lead back to the convoy.
 
+Later flights turn sharply after raised sling loads. Follow the double chevron to the next wing or look toward the edge it points to. On a wide turn, aim for the near wingtip and cut back toward the fuselage.
+
+### Airflow and visibility
+
+- Hold Jump to glide through the wake behind a wingtip or passing fighter. The outer edge of a rotor can launch you upwards. Dive to pass through the lift.
+- Skimming a jet exhaust accelerates you. Watch the heat bar and leave the plume before it costs you armour or a heart.
+- In a storm, correct for crosswinds in midair. On night crossings, follow the wing lights through the searchlights. In the valleys, the rock below you is solid.
+- Watch the countdown and impact circle over active batteries. Change pace or sidestep once they fire. Flights 21 and 29 give you a clear sunrise and a landing contract.
+
 ## A moving target
+
+On **Expert** and on **Redline** with standard enemy density and timing or harder, expect quicker missiles, gunners that lead your movement and staggered attacks. A Scythe can return low from the opposite side. Change direction after the gunner commits and jump the return sweep. Assist keeps the gentler attack patterns on every route.
 
 The first two flights are clear. From flight 3, listen for a quadcopter climbing from the clouds, a propeller-driven Kite on the horizon, or the twin buzz of a Brood descending to release its two drones. A fighter pass signals missile separation. The direction and distance of each sound follow the aircraft.
 
@@ -151,6 +178,9 @@ Choose **Theme** on the main menu or pause screen, or press **T** at any time to
 | 1–3, Enter at a supply stop | Pick a case or take the recommended one and depart |
 | Esc | Pause, inspect equipment or resume |
 | Hold R | Start over with a fresh seed and reset the current beacon |
+| E, D in the menu | Fly Endless or Daily |
+| B, G in Co-op | Aim at your ally and pass scrap or a gun |
+| Hold E in Co-op | Pilot a finned jet from its nose |
 | N in the menu | Pick a new seed |
 | Enter, C in the menu | Continue a saved run when available |
 | J | Start a new run over the current save |
@@ -221,6 +251,8 @@ make -j4
 ```
 
 For a user-local application menu entry and icon, run `make install PREFIX="$HOME/.local"` after building.
+
+Run `make test-endless` to plan and replay 118 transfers for all three routes on two fixed courses.
 
 Run `make test-rooms` with PHP 8.1+ and Python 3 to test the room server and two offscreen players over loopback. See [Room hosting](tooling/rooms/README.md) for deployment details.
 

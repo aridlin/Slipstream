@@ -9,6 +9,8 @@ class Sky {
     int lightWidth = 0, lightHeight = 0;
 
   public:
+    int climate = 0;
+    float flash = 0;
     enum Mode { Horizon, Smooth, Halftone, ModeCount };
     Mode mode = Horizon;
     bool smooth() const { return mode == Smooth; }

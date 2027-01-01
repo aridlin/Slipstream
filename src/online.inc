@@ -64,6 +64,17 @@ void roomAction(int id) {
         online.after = 0;
     }
 }
+bool canPassGun() const {
+    int w = game.giftGun();
+    auto &r = online.peer.model.run;
+    return w && !r.owns(w) && !r.second;
+}
+void passItem(bool gun) {
+    if ((!gun || canPassGun()) && game.teamSend(gun ? Game::Team::Gun : Game::Team::Scrap)) {
+        online.after = 0;
+        notes |= Snap;
+    }
+}
 bool roomKey(SDL_Keycode k) {
     using R = RoomView;
     auto &v = hud.room;
@@ -74,6 +85,11 @@ bool roomKey(SDL_Keycode k) {
         return true;
     }
     if (!v.overlay()) {
+        if (mode == Mode::Running && !v.peerDown && v.coop && (k == SDLK_g || k == SDLK_b) &&
+            hud.settings.match(k) < 0) {
+            passItem(k == SDLK_g);
+            return true;
+        }
         if (k == SDLK_v && mode == Mode::Running && v.coop && v.peerDown) {
             roomAction(RoomRevive);
             return true;
@@ -215,6 +231,14 @@ void pollRoom(float delta) {
         }
     }
     if (m.peer.seen && m.phase == 'G') m.peer.blend(game, delta);
+    game.peerLive = m.peer.seen && m.phase == 'G' && !v.peerDown && !v.reconnecting;
+    if (game.peerLive) {
+        const auto &other = m.peer.model;
+        game.peerPos = other.p;
+        game.peerFloor = other.floor;
+        game.peerDir = mat3(Y(other.yaw)) * vec3(0, 0, -1);
+        game.peerSpeed = other.speed;
+    }
     if (http.busy() || m.after > 0 || m.token.empty()) return;
     if (m.packet.empty()) {
         // A retry reuses this exact sequence number, including for revives.

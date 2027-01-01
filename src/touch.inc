@@ -105,6 +105,12 @@ bool touchEvent(SDL_Event &e) {
     }
     if (rewind.active || game.dead)
         return true;
+    if (down && game.aimingAlly(24) && !game.team.busy()) {
+        for (bool gun : {false,true}) if (hud.passHit(gun).has(pos.x,pos.y)) {
+            passItem(gun);
+            return true;
+        }
+    }
     if (down && hud.room.coop && hud.room.peerDown && hud.reviveHit().has(pos.x, pos.y)) {
         roomAction(RoomRevive);
         return true;

@@ -29,6 +29,9 @@ void drive(Game &g, Tape &tape, float heading, Input input = {}) {
     // W, mouse and the same combat bindings as a player. Keep running toward
     // the intended landing, lifting the crosshair for incoming aircraft.
     input.f = 1;
+    if (g.aggressive() && g.shellLeft > 0 && g.shellLeft < .47f && g.floor >= 0 &&
+        g.fleet[g.floor].pose.local(g.p).z > -2 && !g.fleet[g.floor].compact())
+        input.dash = true;
     float pitch = g.floor < 0 ? -.395f : -.226f;
     if (g.weapon) {
         float nearest = 100;
@@ -37,7 +40,7 @@ void drive(Game &g, Tape &tape, float heading, Input input = {}) {
                 continue;
             vec3 delta = e.pos - g.p;
             float range = glm::length(delta);
-            if (range < 13.9f && !g.pulseCD && g.mantle < 0)
+            if (range < (g.aggressive() ? 19.f : 13.9f) && !g.pulseCD && g.mantle < 0)
                 input.pulse = true;
             delta.y -= 1.59f;
             float yaw = atan2f(-delta.x, -delta.z);
@@ -89,25 +92,28 @@ struct Approach {
     float launch, dash, dive, side;
 };
 float jump(Game &g, Tape &tape, int id, Approach a) {
-    auto &from = g.fleet[id];
-    int next = nextDeck(g);
-    auto &dest = g.fleet[next];
+    // A landing can retire several aircraft. Reacquire the target by its
+    // absolute station number instead of retaining a reference across step().
+    const int target = nextDeck(g) + g.convoy.passed;
+    auto dest = [&]() -> const Craft & { return g.fleet[target - g.convoy.passed]; };
     // Space during an armed vault can launch us on the very next tick.
     // The simulation expires one tick of the buffer before testing it.
     const bool vault = g.buffer > timestep;
-    for (int i = 0; !vault && (i < 2 || from.pose.local(g.p).z > a.launch); i++) {
+    for (int i = 0; !vault && a.launch < 16.f && (i < 2 || g.fleet[id].pose.local(g.p).z > a.launch); i++) {
+        if (g.convoy.active && g.floor != id && g.hang > 0)
+            break;
         if (g.dead || g.floor != id || i >= 300)
             return -100;
         drive(g, tape, runway(g, id));
     }
-    vec3 goal = dest.compact() ? vec3(0, 0, 1.8f) : vec3(a.side * 1.04f, 0, 9.1f);
-    float start = g.time;
+    vec3 goal = dest().compact() ? vec3(0, 0, 1.8f) : vec3(a.side * 1.04f, 0, abs(a.side) > 2 ? 2.f : 9.1f);
+    float start = g.elapsed;
     int bumps = 0, burst = int(a.dash / timestep);
-    for (int i = 0; i < 390 && !g.dead && g.floor != next; i++) {
+    for (int i = 0; i < 390 && !g.dead && g.floor != target - g.convoy.passed; i++) {
         if (i && g.floor >= 0)
             return -100;
-        auto aim = [&](float eta) { return dest.at(g.time + eta).world(goal) - wind * eta; };
-        float eta = clamp(1.24f - (g.time - start), .1f, 1.35f);
+        auto aim = [&](float eta) { return dest().at(g.time + eta).world(goal) - wind * eta; };
+        float eta = clamp(1.24f - (g.elapsed - start), .1f, 1.35f);
         float speed = i == burst ? 31.f : max(15.8f, g.speed);
         eta = clamp(max(3.2f, g.p.z - aim(eta).z) / speed, .1f, 1.32f);
         vec3 delta = aim(eta) - g.p;
@@ -121,18 +127,21 @@ float jump(Game &g, Tape &tape, int id, Approach a) {
         if (g.flags & Bump)
             bumps++;
     }
-    if (g.dead || g.floor != next)
+    if (g.dead || g.floor != target - g.convoy.passed)
         return -100;
-    vec3 landing = dest.pose.local(g.p);
-    if (landing.z < (dest.compact() ? -.85f : .6f))
+    vec3 landing = dest().pose.local(g.p);
+    float limit = dest().compact() ? -.85f : .6f;
+    if (g.convoy.active)
+        limit = dest().compact() ? -1.32f : -2.f;
+    if (landing.z < limit)
         return -100;
-    while (!dest.compact() && dest.pose.local(g.p).z > 4.9f) {
-        drive(g, tape, runway(g, next));
-        if (g.dead || g.floor != next || tape.size() > 600)
+    while (!dest().compact() && dest().pose.local(g.p).z > 4.9f) {
+        drive(g, tape, runway(g, target - g.convoy.passed));
+        if (g.dead || g.floor != target - g.convoy.passed || tape.size() > 600)
             return -100;
     }
-    return 20 - abs(landing.z - goal.z) * .6f - abs(dest.pose.local(g.p).x) * 2.f - bumps * 2.f -
-           (g.time - start);
+    return 20 - abs(landing.z - goal.z) * .6f - abs(dest().pose.local(g.p).x) * 2.f - bumps * 2.f -
+           (g.elapsed - start);
 }
 
 bool planStage(Game &g, Leg &leg) {
@@ -141,8 +150,8 @@ bool planStage(Game &g, Leg &leg) {
         idle.play(g);
         leg.tape.push_back(idle);
     }
-    const int last = int(g.fleet.size()) - 1;
-    while (g.last < last) {
+    const int last = g.convoy.active ? 118 : int(g.fleet.size()) - 1;
+    while (g.last + g.convoy.passed < last) {
         int id = g.floor;
         Game best;
         Tape winner;
@@ -154,19 +163,23 @@ bool planStage(Game &g, Leg &leg) {
         auto &dest = g.fleet[nextDeck(g)];
         float sign = from.base.x > dest.base.x ? 1.f : -1.f;
         for (float dash : {-1.f, .55f, .32f, .74f, .17f, 0.f, .9f}) {
-            for (float offset : {0.f, 1.6f, -.8f, 3.8f, 6.f}) {
+            for (float offset : {0.f, 1.6f, -.8f, 3.8f, 6.f, 30.f}) {
                 if (offset && g.buffer > timestep)
                     break; // The buffered vault fixes the launch point.
-                if (from.compact() && offset > 3.9f)
+                if (offset > 15 && !g.convoy.active)
                     continue;
-                for (float side : {sign, -sign}) {
-                    if (dest.compact() && side != sign)
+                if (from.compact() && offset > 3.9f && offset < 15)
+                    continue;
+                for (float side : {sign, -sign, sign * 5.f, sign * 9.f}) {
+                    if ((!g.convoy.active && abs(side) > 2) || (dest.compact() && side != sign))
                         continue;
                     for (float dive : {5.f, -8.f, 10.f}) {
                         Game test = g;
                         Tape trial;
                         Approach route{(from.compact() ? -2.65f : -10.25f) + offset, dash, dive, side};
                         float q = jump(test, trial, id, route);
+                        if ((g.aggressive() || g.convoy.active) && q > -100 && test.run.hearts < g.run.hearts)
+                            q -= 26;
                         if (q > score) {
                             score = q;
                             winner = std::move(trial);
@@ -189,6 +202,8 @@ bool planStage(Game &g, Leg &leg) {
         leg.tape.insert(leg.tape.end(), winner.begin(), winner.end());
         g = std::move(best);
     }
+    if (g.convoy.active)
+        return !g.dead && !g.won && !g.shop;
     for (int i = 0; i < 250 && !g.dead && !g.won; i++)
         drive(g, leg.tape, runway(g, last));
     return g.won && !g.dead;
@@ -256,8 +271,8 @@ bool deliver(Game &g, Leg &leg, bool replay) {
             // A single purchase per visit. Never bypass restock or price checks.
             // The input tape has no sale, order, or weapon-switch actions.
             // Fly with the issued riveter and spend only on support gear.
-            for (auto wanted : {Overclock, Shield, Rescue, Capacitor, Bloodhound, Insulator, Booster,
-                                LongReach, JumpJets, Sails, Repair}) {
+            for (auto wanted : {run.hearts < 3 ? Repair : Overclock, Overclock, Shield, Rescue, Capacitor,
+                                Bloodhound, Insulator, Booster, LongReach, JumpJets, Sails, Repair}) {
                 auto it = std::find(run.offers.begin(), run.offers.end(), wanted);
                 if (it != run.offers.end() && run.cost(wanted) <= run.cash) {
                     leg.shopSlot = int(it - run.offers.begin());
@@ -367,10 +382,32 @@ bool campaign(unsigned seed, int difficulty, const char *prefix) {
                 fresh.clock, fresh.book.parts, fresh.cash, fresh.kills, totalShots, totalPulses);
     return true;
 }
+bool endurance(int day, int route) {
+    Game g, replay;
+    Leg leg;
+    g.endless(day, route, {});
+    if (!planStage(g, leg)) {
+        std::fprintf(stderr, "Stopped on endless deck %d, day %d, route %d\n", g.last + g.convoy.passed, day,
+                     route);
+        return false;
+    }
+    replay.endless(day, route, {});
+    for (auto &frame : leg.tape)
+        frame.play(replay);
+    auto &c = replay.convoy;
+    if (replay.dead || replay.p != g.p || c.metres != g.convoy.metres || c.metres < 3000 ||
+        c.passed + replay.last != 118 || c.pickups != 16 || !c.offset || replay.fleet.front().orbit <= 0)
+        return false;
+    std::printf("PASS day %d, route %d, %d m, %d supplies, %zu inputs replayed.\n", day, route, c.metres,
+                c.pickups, leg.tape.size());
+    return true;
+}
 } // namespace
 
 // campaign [seed] [difficulty] [optional tape prefix, e.g. work/stage]
 int main(int argc, char **argv) {
+    if (argc == 4 && std::string(argv[1]) == "--endless")
+        return endurance(std::atoi(argv[2]), std::atoi(argv[3])) ? 0 : 1;
     unsigned seed = argc > 1 ? std::strtoul(argv[1], nullptr, 10) : 1;
     int difficulty = argc > 2 ? std::atoi(argv[2]) : 0;
     upper = std::getenv("SLIP_UPPER") != nullptr;

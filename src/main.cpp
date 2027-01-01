@@ -252,11 +252,15 @@ struct App {
         run.quietFlight = hud.settings.rules.enemiesPct < 50;
     }
     void applyRules() {
+        // A board always uses the settings selected at launch.
+        if (game.convoy.active)
+            return;
         game.rules = hud.settings.rules;
         updateLoadout(game.run);
     }
 #include "settings.inc"
 #include "online.inc"
+#include "distance.inc"
 #include "checkpoint.inc"
 #include "bank.inc"
 #include "atmtest.inc"
@@ -266,6 +270,7 @@ struct App {
 #include "console.inc"
 #include "touch.inc"
 #include "crossingtest.inc"
+#include "journeytest.inc"
     void interact() {
         if (game.mantle == game.boxCraft && game.atBox && !game.pulling &&
             !(game.run.completed & Run::Power)) {
@@ -368,6 +373,10 @@ struct App {
         return route;
     }
     void restartRun() {
+        if (game.convoy.active) {
+            startDistance(game.convoy.day != 0);
+            return;
+        }
         begin(freshRoute(), game.difficulty, game.attempt + 1);
         if (!hud.console.practice)
             telemetry.start(game);
@@ -384,6 +393,11 @@ struct App {
               (id >= BuyA && id <= Requisition) || id == SellLeft || id == SellRight)))
             return;
         switch (id) {
+        case Endless:
+        case Daily:
+            if (mode == Mode::Menu)
+                startDistance(id == Daily);
+            break;
         case ContinueRun:
             if (mode == Mode::Menu && hud.hasSave) {
                 resumeCheckpoint();
@@ -408,6 +422,10 @@ struct App {
             begin(game.run.root, (game.difficulty + (id == Prev ? 2 : 1)) % 3);
             break;
         case New:
+            if (game.convoy.active) {
+                restartRun();
+                break;
+            }
             begin(freshRoute(), game.difficulty);
             if (mode != Mode::Menu) {
                 if (!hud.console.practice)
@@ -417,7 +435,9 @@ struct App {
             }
             break;
         case Retry:
-            if (mode == Mode::Lost && hud.hasSave && (savedRun.anchored || savedRun.run.beacon())) {
+            if (game.convoy.active)
+                restartRun();
+            else if (mode == Mode::Lost && hud.hasSave && (savedRun.anchored || savedRun.run.beacon())) {
                 setMode(Mode::Menu);
                 act(ContinueRun);
             } else
@@ -681,6 +701,10 @@ struct App {
             return;
         if (!hud.room.active() && commandKey(k))
             return;
+        if (mode == Mode::Menu && (k == SDLK_e || k == SDLK_d)) {
+            act(k == SDLK_e ? Endless : Daily);
+            return;
+        }
         if (k == SDLK_t) {
             act(NextTheme);
             return;
@@ -857,9 +881,13 @@ struct App {
                 setMode(Mode::Lost);
             return;
         }
-        if (!hud.room.active()) rewind.record(game);
+        if (!hud.room.active() && !game.convoy.active)
+            rewind.record(game);
         game.step(input);
-        if (!hud.room.active()) telemetry.step(game);
+        if (game.convoy.active)
+            distanceRun.tick(game, testing || hud.console.practice);
+        else if (!hud.room.active())
+            telemetry.step(game);
         notes |= game.flags;
         sound.battle(game);
         input.leftPress = input.rightPress = false;
@@ -887,6 +915,11 @@ struct App {
             }
             return;
         }
+        if (game.convoy.active) {
+            if (game.dead)
+                wait = .4f;
+            return;
+        }
         if (game.dead && game.run.lives > 0) {
             if (!hud.console.practice && !spendLife())
                 std::cerr << "Could not save life count\n";
@@ -907,6 +940,7 @@ struct App {
     }
     void advance(float delta) {
         tm += delta;
+        distanceRun.poll(game);
         if (hud.room.active()) {
             pollRoom(delta);
             if (hud.room.overlay() || (mode == Mode::Running && game.won)) return;
@@ -1039,6 +1073,8 @@ struct App {
         bool peerVisible = online.phase == 'G' && online.peer.seen && !hud.room.peerDown;
         bool watch = peerVisible && hud.room.state == RoomView::Down;
         world.partner = peerVisible && !watch ? &online.peer.model : nullptr;
+        if (game.convoy.active)
+            world.partner = distanceRun.play(game);
         bool chase = world.chase;
         if (watch) world.chase = true;
         world.render(watch ? online.peer.model : game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov);
@@ -1708,7 +1744,9 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         }
         if (reveal)
             a.blackSun();
-        if (record == "crossing")
+        if (record == "journey")
+            a.verifyJourney();
+        else if (record == "crossing")
             a.verifyCrossing();
         else if (record == "black-sun" || (host && record == "return-menu")) {
             if (record == "black-sun")

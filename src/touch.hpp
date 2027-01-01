@@ -93,6 +93,7 @@ struct TouchPad {
         button(S::Pause, width - 318, 132, 43, label(S::Pause));
     }
     static bool visible(int role, const Game &g) {
+        if (role == Settings::Contracts && g.convoy.active) return false;
         if (role == Settings::Swap)
             return g.run.stage >= 3 || g.run.gun != Riveter;
         if (role == Settings::RightGun)

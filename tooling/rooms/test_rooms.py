@@ -93,6 +93,27 @@ class Rooms(unittest.TestCase):
             self.ports.append(port)
         self.a, self.b = self.ports
 
+    def test_distance_boards(self):
+        day = int(time.time() // 86400)
+        def record(port, d=0, route=0, m=0):
+            return request(port, f"D1 {d} {route} {m} {m * 60}")[1]
+        self.assertEqual(record(self.a), ["D1", "0"])
+        self.assertEqual(record(self.a, m=612), ["D1", "612"])
+        self.assertEqual(record(self.b, m=18), ["D1", "612"])
+        self.assertEqual(record(self.b, route=2), ["D1", "0"])
+        self.assertEqual(record(self.b, route=3, m=720), ["D1", "720"])
+        self.assertEqual(record(self.a, route=6), ["D1", "0"])
+        self.assertEqual(record(self.a, route=8), ["D1", "0"])
+        self.assertEqual(record(self.a, day, 1, 200), ["D1", "200"])
+        self.assertEqual(record(self.b, day - 1, 1), ["D1", "0"])
+        self.assertEqual(record(self.b, day, 1), ["D1", "200"])
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            list(pool.map(lambda p: record(*p), [(self.a, 0, 0, 730), (self.b, 0, 0, 901)]))
+        for values in ("0 0 -1 1", "0 0 9999 5", "0 0 51 0", "0 0 0 42", "0 9 2 400",
+                       f"{day+1} 0 0 0", f"{day-2} 0 0 0", "0 1 4", "0 1 0 0 extra"):
+            request(self.a, "D1 " + values, 400)
+        self.assertEqual(record(self.a), ["D1", "901"])
+
     def host(self, mode):
         seat = Pilot(self.a, request(self.a, "S1 C " + mode)[1])
         self.assertEqual((seat.mode, seat.seat), (mode, "0"))

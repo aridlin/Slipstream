@@ -5,6 +5,7 @@ void Game::stage(Run campaign, int mode) {
     generate(campaign.nextSeed(), mode);
     formation::arrange(*this, campaign.stage);
     run = campaign;
+    weather = forecast(run.stage);
     run.newLeg();
     // Vary the rounding phase between later legs. At 1% density, a
     // short route should still see occasional threats across a campaign.
@@ -664,6 +665,8 @@ void Game::rideTick(Input i) {
     }
 }
 #include "pursuit.inc"
+#include "crew.inc"
+#include "convoy.inc"
 #include "primary.inc"
 #include "boarding.inc"
 #include "raids.inc"
@@ -746,7 +749,8 @@ void Game::combat(Input i) {
     if (!weapon && run.stage < 3 && !flakFX)
         return;
     if (lockout() && started) deployBoss();
-    if (run.stage >= 3 && run.stage!=stages && started && last >= trigger && last + 1 < int(fleet.size())) {
+    if (weather != Weather::Sunrise && run.stage >= 3 && run.stage != stages && started && last >= trigger &&
+        last + 1 < int(fleet.size())) {
         float s = (seed + wave) % 2 ? 1.f : -1.f;
         int n = run.stage;
         int type = wave == 0 ? (n == 3   ? Hornet
@@ -781,8 +785,11 @@ void Game::combat(Input i) {
         // Preserve the lead threat on reduced waves, and the original
         // slot order at 100%. Extra escorts arrive on staggered passes.
         const bool heavy = n >= 16 && wave == 0;
-        const bool wing = (n == 6 && wave % 2) || (n > 10 && wave == 2) || (n > 20 && wave == 3);
-        int planned = 1 + heavy + wing, count = waveSize(planned);
+        // Interleave blade sweeps with ranged fire on later Redline legs.
+        const bool pincer = aggressive() && n >= 12 && wave % 5 == 4;
+        const bool wing = pincer || (n == 6 && wave % 2) || (n > 10 && wave == 2) || (n > 20 && wave == 3);
+        int escort = convoy.active && convoy.tier >= 4 && wave % max(2, 8 - convoy.tier) == 0;
+        int planned = 1 + heavy + wing, count = waveSize(planned + escort);
         auto encounter = [&](int slot, int kind, float side, float duration) {
             if (auto *e = spawn(kind, side, duration, true))
                 if (linked && 3 * wave + slot < int(inflicted.size()))
@@ -793,7 +800,7 @@ void Game::combat(Input i) {
         if (count)
             encounter(0, type, s, (type == Splitter ? 3.9f : 3.05f) - .09f * difficulty);
         if (wing && count >= 2)
-            encounter(2, Hornet, -s, 3.45f);
+            encounter(2, pincer ? (type == Scythe ? Harrier : Scythe) : Hornet, -s, 3.45f);
         for (int j = 0; j < count - planned; ++j) {
             float side = j % 2 ? s : -s;
             if (auto *escort = spawn(Hornet, side, 3.62f + .49f * j, true)) {
@@ -806,6 +813,8 @@ void Game::combat(Input i) {
             }
         }
         trigger = last + (n == 3 || (run.leg() == 1 && n < 21) ? 3 : 2);
+        if (convoy.active && convoy.tier >= 8 && wave % 3 == 2)
+            trigger = last + 1;
         wave++;
     }
     if (linked) mergeHits();
@@ -916,7 +925,7 @@ void Game::combat(Input i) {
             if (left < .72f) {
                 e.locked = true;
                 e.deck = floor >= 0 ? floor : mantle;
-                e.aim += vec3(velocity.x, 0, velocity.z) * .18f;
+                e.aim += aggressive() ? lead(left * .86f) : vec3(velocity.x, 0, velocity.z) * .18f;
             }
         }
         // Curving approach, then a short committed pass. A late move lets
@@ -927,6 +936,12 @@ void Game::combat(Input i) {
                           : e.kind == Hornet ? 1.7f
                                              : 0.f),
                    0);
+        if (aggressive() && e.kind != Kite) {
+            // A lateral break ends before the strike so its final line
+            // remains readable and can still be parried with EMP.
+            drift.x += e.side * 6.4f * sinf(13.f * u) * ease(u / .23f) * ease((.77f - u) / .2f);
+            drift.y -= 2.8f * sinf(8.f * u) * arc;
+        }
         vec3 next = glm::mix(e.start, e.aim, u) + drift;
         vec3 travel = next - e.pos - wind * dt;
         e.yaw = atan2f(-travel.x, -travel.z);
@@ -1005,17 +1020,26 @@ void Game::step(Input i) {
         else
             part.catchWindow = max(0.f, part.catchWindow - timestep);
     }
+    if (linked)
+        teamInput(i);
     const int oldLast = last, oldKills = run.kills;
     moveRunner(i);
     rescueFX = max(0.f, rescueFX - timestep);
     if (!won && !dead)
         combat(i);
+    if (linked)
+        teamTick();
+    if (!won && !dead && started)
+        hazards();
     // A catch, board or burst on the last playable tick must resolve first.
     checkFall();
     if (dead && run.saves && run.hearts > 0) {
         run.saves--;
         rescue();
     }
-    run.checkContracts(perfects, climbed, grabs, springs, dashes, reserves);
+    if (!convoy.active)
+        run.checkContracts(perfects, climbed, grabs, springs, dashes, reserves);
     style.tick(*this, oldLast, oldKills);
+    if (convoy.active)
+        convoyTick();
 }

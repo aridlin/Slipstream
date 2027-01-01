@@ -102,7 +102,8 @@ void Game::heavyTick(Enemy &e) {
     e.volley-=step;
     if(!e.locked && e.volley<=0 && (boss || t<5.f)){
         e.locked=true;
-        e.aim=centre+vec3(velocity.x,0,velocity.z)*.58f;
+        e.aim = centre + (aggressive() ? lead((boss && bossPhase == 3 ? .76f : 1.04f) * .96f)
+                                       : vec3(velocity.x, 0, velocity.z) * .58f);
         e.shot=e.pos;
         e.volley=boss && bossPhase==3?.76f:1.04f;
         e.duration=t+e.volley;

@@ -259,7 +259,8 @@ uniform sampler2DArray ridges;
 uniform sampler3D cloudMap;
 uniform vec3 eye;
 uniform vec3 sun;
-uniform float pixel,drift;
+uniform float pixel,drift,flash;
+uniform int climate;
 uniform bool softSky,fullPrint;
 in vec3 ray;
 
@@ -378,7 +379,31 @@ void main(){
         }
     }
 
-    color=vec4(vec3(gray),1.);
+    vec3 rgb=vec3(gray);
+    if(climate==1){
+        float cloud=textureLod(cloudMap,vec3(v.xz*.52+eye.xz*.00036,.42+.3*v.y),0.).r;
+        rgb=vec3(.39,.425,.47)*gray*(1.-.56*cloud);
+        rgb+=vec3(.56,.59,.63)*flash*(.38+.62*cloud);
+    }else if(climate==2){
+        float horizon=exp(-6.*abs(y));
+        rgb=mix(vec3(.067,.058,.094),vec3(.37,.25,.35),horizon)*(.2+.8*gray);
+        if(y<0.) rgb+=gray*vec3(.1,.085,.12)*smoothstep(0.,.36,-y);
+        vec2 st=vec2(angle*820.,y*166.);
+        float star=fract(sin(dot(floor(st),vec2(37.1,13.8)))*5317.);
+        rgb+=vec3(step(.986,star)*(1.-smoothstep(.0,.17,length(fract(st)-.5)))*smoothstep(.09,.23,y));
+        rgb+=vec3(.73,.76,.83)*(1.-smoothstep(.063,.066,disc)+.22*exp(-9.*disc));
+    }else if(climate==3){
+        rgb=mix(vec3(.61,.74,.72),vec3(.92,.93,.91),exp(-3.*abs(y)))*gray;
+    }else if(climate==4){
+        rgb=vec3(1.,.79,.65)*gray*mix(.56,1.,smoothstep(.0,.32,abs(y)));
+        rgb+=vec3(.32,.08,.015)*exp(-9.*abs(y));
+    }else if(climate==5){
+        vec3 sky=mix(vec3(1.,.61,.39),vec3(.63,.48,.72),smoothstep(.0,.5,y));
+        sky=mix(sky,vec3(1.,.86,.75),smoothstep(.08,.51,-y));
+        rgb=sky*(.21+.84*gray)+vec3(.43,.28,.13)*exp(-4.*disc);
+        rgb=mix(rgb,vec3(1.,.95,.79),1.-smoothstep(.152,.16,disc));
+    }
+    color=vec4(rgb,1.);
 }
 )GLSL";
 
@@ -503,6 +528,8 @@ void Sky::draw(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition,
     glUniform1i(loc("softSky"), smooth());
     glUniform1i(loc("fullPrint"), mode == Halftone);
     glUniform1f(loc("pixel"), float(std::max(1, std::min(w / 1320, h / 890) + 1)));
+    glUniform1i(loc("climate"), climate);
+    glUniform1f(loc("flash"), flash);
     glUniform1f(loc("drift"), .012f * std::sin(travel * .0016f));
     glUniform3f(loc("eye"), cameraPosition.x, 24.f * std::tanh(cameraPosition.y / 24.f), -travel);
     glBindVertexArray(vao);

@@ -14,22 +14,22 @@ work/obj/%.o: src/%.cpp $(wildcard src/*.hpp) src/salvage.inc src/style.inc
 work/banks/samples.inc: tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm)
 	python3 -B tooling/pack.py work/banks
 work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/threats.o work/obj/carrier.o: work/banks/samples.inc
-work/obj/render.o: assets/press.png assets/rig.bin assets/airframes.bin
+work/obj/render.o: src/weather.inc assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/room.o: assets/aurelia.xz assets/rookfall.png
 work/obj/runner.o: assets/runner.bin
-work/obj/combat.o: src/raids.inc src/pursuit.inc src/boarding.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc
-work/obj/flight.o: src/panel.inc src/climbing.inc
+work/obj/combat.o: src/raids.inc src/pursuit.inc src/boarding.inc src/crew.inc src/convoy.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc
+work/obj/flight.o: src/panel.inc src/climbing.inc src/airflow.inc
 work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katana.inc
 work/obj/threats.o: src/heavymodels.inc
 work/obj/terminal.o: src/rookpanel.inc
-work/obj/main.o: src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
+work/obj/main.o: src/distance.inc src/journeytest.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
 work/obj/threats.o: src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
 work/obj/ui.o: src/room_ui.inc assets/mono.ttf assets/display.ttf
-work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+work/journey work/collision work/combat work/recovery work/panel work/boss: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/supplies: tests/supplies.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
@@ -53,7 +53,10 @@ work/campaign: tests/campaign.cpp work/obj/flight.o work/obj/combat.o work/obj/a
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 work/pilot: tests/pilot.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
-.PHONY: test-rooms work/rooms
+.PHONY: test-rooms work/rooms test-endless
+test-endless: work/campaign
+	@set -e; for day in 0 20819; do for route in 0 1 2; do work/campaign --endless $$day $$route; done; done
+
 test-rooms: outputs/Slipstream
 	python3 -B tooling/rooms/test_rooms.py
 	python3 -B tooling/rooms/check_game.py
@@ -61,7 +64,8 @@ work/rooms: tests/rooms.cpp $(filter-out work/obj/main.o,$(OBJECTS))
 	@test -n "$(TEST_ROOM_URL)"
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) '-DSLIPSTREAM_ROOM_URL="$(TEST_ROOM_URL)"' $^ $(LDLIBS) -o $@
 .PHONY: test
-test: outputs/Slipstream work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies
+test: outputs/Slipstream work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey
+	work/journey
 	work/supplies
 	work/traversal
 	work/collision
@@ -90,6 +94,7 @@ test: outputs/Slipstream work/collision work/dialogue work/check work/pilot work
 	outputs/Slipstream --verify opening
 	outputs/Slipstream --verify black-sun
 	outputs/Slipstream --verify crossing
+	outputs/Slipstream --verify journey
 
 PREFIX ?= /usr/local
 .PHONY: install

@@ -81,6 +81,39 @@ int main() {
     assert(a.game.run.scrap == 5 && b.game.run.scrap == 5);
     b.game.p.z -= 6;
     waitFor([&] { return glm::distance(a.online.peer.model.p, a.game.p) > 4; });
+    waitFor([&] { return a.game.team.capable && b.game.team.capable && a.game.aimingAlly(24); });
+    a.keydown(SDLK_b);
+    a.keydown(SDLK_b);
+    assert(a.game.run.scrap == 4);
+    waitFor([&] { return b.game.team.receiveFX > 0 && a.game.team.ack == 1; });
+    for (int n = 0; n < 80; ++n) {
+        a.physics();
+        b.physics();
+    }
+    assert(b.game.run.scrap == 6 && a.game.run.scrap == 4);
+    a.game.run.unlock(Shotgun);
+    a.game.syncHands();
+    waitFor([&] { return a.game.aimingAlly(24) && a.canPassGun(); });
+    a.keydown(SDLK_g);
+    assert(!a.game.run.owns(Shotgun));
+    waitFor([&] { return b.game.team.received == 2 && a.game.team.ack == 2; });
+    for (int n = 0; n < 34; ++n) {
+        a.physics();
+        b.physics();
+    }
+    a.pollRoom(.01f);
+    a.frame("work/room-throw.png");
+    for (int n = 0; n < 50; ++n) {
+        a.physics();
+        b.physics();
+    }
+    assert(b.game.run.owns(Shotgun) && b.game.run.scrap == 6);
+    // Reconnected snapshots repeat the same serial without reapplying a transfer.
+    waitFor([&] { return a.online.peer.model.run.owns(Shotgun); });
+    assert(b.game.team.receiveFX == 0);
+    b.game.run.gun = Riveter;
+    b.game.run.second = 0;
+    b.game.syncHands();
     a.frame("work/room-flight.png");
     assert(glGetError() == GL_NO_ERROR);
     fall(a);
@@ -143,6 +176,13 @@ int main() {
     leave();
     std::cout << "Co-op, shared damage, five-scrap revive, supplies skip, Floormart and leave passed\n";
     start(HostRace);
+    b.game.p.z -= 7;
+    b.game.speed = 16;
+    waitFor([&] { return a.game.peerSpeed > 15 && glm::distance(a.game.peerPos, a.game.p) > 5; });
+    a.game.velocity = {0, 0, -13};
+    a.physics();
+    assert(a.game.current == Game::Draft && !a.game.linked);
+    a.frame("work/room-draft.png");
     finish(a);
     waitFor([&] { return a.mode == Mode::Shop && b.mode == Mode::Shop; });
     assert(a.hud.room.score[0] == 1 && b.hud.room.score[0] == 1 && !b.hud.room.score[1]);
@@ -158,4 +198,24 @@ int main() {
     assert(a.hud.room.score[1] == 1 && b.hud.room.score[1] == 1);
     leave();
     std::cout << "Race points, retry, disconnect and solo isolation passed\n";
+    for (auto *app : {&a, &b})
+        app->game.endless(0, 1, {});
+    auto exchange = [&](App &app, bool posting, int expected) {
+        auto &g = app.game;
+        app.distanceRun.query(g, posting);
+        waitFor([&] {
+            app.distanceRun.poll(g);
+            return !app.distanceRun.connection.busy();
+        });
+        assert(g.convoy.world == expected);
+    };
+    exchange(a, false, 0);
+    a.game.elapsed = 35;
+    a.game.convoy.metres = 571;
+    exchange(a, true, 571);
+    exchange(b, false, 571);
+    b.game.elapsed = 16;
+    b.game.convoy.metres = 257;
+    exchange(b, true, 571);
+    std::cout << "Two seats exchanged scrap, a primary and a race draft. Distance record shared over HTTP.\n";
 }

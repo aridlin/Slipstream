@@ -425,7 +425,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         const bool stacked = width < 1220;
         const float cardW = min(615.f, right - edge - (stacked ? 340.f : 570.f));
         const float cardX = right - cardW, cardY = stacked ? (hasSave ? 441.f : 480.f) : 634.f;
-        if (cardW >= 342) {
+        if (cardW >= 342 && !stacked) {
             rect(cardX, cardY, cardW, 88, black);
             quad({cardX + 5, cardY + 5}, {cardX + 79, cardY + 5}, {cardX + 66, cardY + 83},
                  {cardX + 5, cardY + 83}, accent);
@@ -465,8 +465,17 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(edge, 545, bw, 42, black);
         text(edge + 14, 572, "SEED " + serial(g.seed), 16, white);
         text(edge + 226, 572, touch ? "NEW" : "[N] NEW", 17, over ? white : legible);
-        // Preserve the saved run and new-run targets. On a continued game,
-        // put multiplayer beside the seed, below the compact rewind card.
+        for (bool daily : {false, true}) {
+            float y = hasSave ? (daily ? 491.f : 441.f) : (daily ? 545.f : 488.f);
+            float left = edge + bw + 14;
+            bool over = button(daily ? Daily : Endless, {left, y, 219, hasSave ? 43.f : 47.f});
+            box(left, y, 219, hasSave ? 43.f : 47.f, over ? accent : white);
+            auto ink = over ? reversed : black;
+            if (!touch)
+                text(left + 12, y + 28, daily ? "[D]" : "[E]", 17, ink);
+            text(left + 52, y + 31, daily ? "DAILY" : "ENDLESS", 30, ink, true);
+        }
+        // Leave the bottom row free for Continue and New Run when a save exists.
         const Hit multi{edge + bw + 14, hasSave ? 545.f : 600.f, 219, hasSave ? 42.f : 73.f};
         const bool multiplayer = button(OpenMultiplayer, multi);
         box(multi.x, multi.y, multi.w, multi.h, multiplayer ? accent : white);
@@ -779,21 +788,29 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         rect(30, 26, 287, 51, black);
         rect(30, 26, 6, 51, accent);
         text(50, 60, timeText(g.elapsed), 23, white);
-        const float target = g.goal() * (g.elapsed <= g.goal()           ? 1.f
-                                         : g.elapsed <= 1.21f * g.goal() ? 1.21f
-                                                                         : 1.50f);
-        text(180, 57, g.elapsed <= target ? std::string(g.grade()) + " " + timeText(target) : "NO MEDAL", 14,
-             accent);
-        rect(width - 342, 26, 312, 51, black);
-        text(width - 327, 58, "STAGE " + two(c.stage) + " / " + two(stages), 17, white);
-        const auto balance = c.balance();
-        const float currencySize = min(15.f, 227.f / max(1.f, float(balance.size())));
-        text(width - 45 - .61f * currencySize * balance.size(), 58, balance, currencySize, legible);
-        if (width > 1030) {
-            float a = cx - 156;
-            box(a, 49, 312, 8, white);
-            for (int j = 0; j <= length; j++)
-                box(a + j * 312.f / length - 6, 43, 12, 20, j <= g.last ? accent : white);
+        const auto &cv = g.convoy;
+        if (cv.active) {
+            text(179, 58, std::to_string(cv.metres) + " M", 19, legible);
+            rect(width - 342, 26, 312, 51, black);
+            text(width - 326, 58, cv.day ? "DAILY" : "ENDLESS", 18, white);
+            text(width - 177, 58, "WAVE  " + std::to_string(g.wave), 17, legible);
+        } else {
+            const float target = g.goal() * (g.elapsed <= g.goal()           ? 1.f
+                                             : g.elapsed <= 1.21f * g.goal() ? 1.21f
+                                                                             : 1.50f);
+            text(180, 57, g.elapsed <= target ? std::string(g.grade()) + " " + timeText(target) : "NO MEDAL",
+                 14, accent);
+            rect(width - 342, 26, 312, 51, black);
+            text(width - 327, 58, "STAGE " + two(c.stage) + " / " + two(stages), 17, white);
+            const auto balance = c.balance();
+            const float currencySize = min(15.f, 227.f / max(1.f, float(balance.size())));
+            text(width - 45 - .61f * currencySize * balance.size(), 58, balance, currencySize, legible);
+            if (width > 1030) {
+                float a = cx - 156;
+                box(a, 49, 312, 8, white);
+                for (int j = 0; j <= length; j++)
+                    box(a + j * 312.f / length - 6, 43, 12, 20, j <= g.last ? accent : white);
+            }
         }
         rect(30, 733, 144, 46, black);
         center(102, 763, std::to_string(int(g.speed * 3.6f + .5f)) + " KM/H", 20, white);
@@ -1021,42 +1038,59 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 auto brief = [&](float y, const std::string &line, unsigned color) {
                     center(cx, top + y, line, min(16.f, (w - 30) / (.61f * line.size())), color);
                 };
-                std::string route = c.stage == stages ? "BORDER"
-                                    : c.beacon()      ? "BEACON FLIGHT"
-                                    : c.sector() == 6 ? "BORDER AT " + two(stages)
-                                                      : "BEACON AT " + two(interval * c.sector());
-                brief(28, "SOVA   /   " + two(c.stage) + "  " + stageName(c.stage) + "   /   " + route,
-                      legible);
-                brief(57, c.quietFlight && c.stage == 3 ? "Watch your footing. Stay with the convoy."
-                                                        : story::brief(c.stage), white);
-                const auto slow = key(Settings::TimeSlip);
-                std::string lesson = weapons;
-                if (c.stage == 1)
-                    lesson = touch ? "JUMP AT THE ARROWS   /   HOLD TO GLIDE   /   REACH THE OPEN BAY"
-                                   : jump + " JUMP AT THE ARROWS   /   HOLD " + jump +
-                                         " TO GLIDE   /   REACH THE OPEN BAY";
-                else if (c.stage == stages)
-                    lesson = "BREAK BOTH RELAYS   /   DESTROY CATHEDRAL   /   REACH THE BAY";
-                else if (c.stage==5 && !c.quietFlight)
-                    lesson="JUMP ON A MISSILE   /   HOLD "+key(Settings::Board)+" TO TAKE ITS AIRBURST MODULE";
-                else if ((c.stage==3 || c.stage==8 || c.stage==12) && c.second)
-                    lesson=key(Settings::Swap)+"  LEFT   /   "+key(Settings::RightGun)+"  RIGHT   /   STOW BOTH FOR LONGER GRABS";
-                else if (online && c.beacon())
-                    lesson = room.coop ? "EITHER PILOT CAN FINISH   /   REVIVE FOR 5 SCRAP"
-                                       : "REACH THE END FIRST TO SCORE";
-                else if (c.beacon())
-                    lesson =
-                        "REACH THE BEACON   /   RESUME AT " + two(c.stage + 1) + (c.rewindLimit ? "   /   RECHARGE" : "");
-                else if (c.stage == 6)
-                    lesson = "ECHO BURST   /   AFTER A BURST, HOLD " + slow + " AND TAP " + dash +
-                             " AGAIN   /   25% Yb";
-                else if (c.leg() == 2)
-                    lesson = "HOLD " + slow + " IN AIR TO SLOW TIME   /   " + timeText(g.timeSlipDuration()) + " PER FULL BAR";
-                else if (c.leg() == 4)
-                    lesson = "Yb RECHARGE   /   NEW DECK +25%   /   CLEAN LANDING OR CLIMB +50%";
-                else if (c.stage > 6 && c.leg() == 1)
-                    lesson = "HOLD " + slow + " TO SLOW TIME   /   " + dash + " ECHO BURST COSTS 25% Yb";
-                brief(84, lesson, white);
+                if (cv.active) {
+                    brief(28,
+                          cv.day ? "DAILY   /   SAME COURSE UNTIL MIDNIGHT UTC"
+                                 : "ENDLESS   /   LONGEST DISTANCE WINS",
+                          legible);
+                    brief(57, "LAND ON A CROSS FOR HEALTH, SCRAP AND EQUIPMENT", white);
+                    brief(84,
+                          cv.ranked ? "NO SHOPS   /   NO REWINDS"
+                                    : "PERSONAL BEST ONLY   /   STANDARD RULES FOR WORLD RECORDS",
+                          white);
+                } else {
+                    std::string route = c.stage == stages ? "BORDER"
+                                        : c.beacon()      ? "BEACON FLIGHT"
+                                        : c.sector() == 6 ? "BORDER AT " + two(stages)
+                                                          : "BEACON AT " + two(interval * c.sector());
+                    brief(28, "SOVA   /   " + two(c.stage) + "  " + stageName(c.stage) + "   /   " + route,
+                          legible);
+                    brief(57,
+                          c.quietFlight && c.stage == 3 ? "Watch your footing. Stay with the convoy."
+                                                        : story::brief(c.stage),
+                          white);
+                    const auto slow = key(Settings::TimeSlip);
+                    std::string lesson = weapons;
+                    if (c.stage == 1)
+                        lesson = touch ? "JUMP AT THE ARROWS   /   HOLD TO GLIDE   /   REACH THE OPEN BAY"
+                                       : jump + " JUMP AT THE ARROWS   /   HOLD " + jump +
+                                             " TO GLIDE   /   REACH THE OPEN BAY";
+                    else if (c.stage == stages)
+                        lesson = "BREAK BOTH RELAYS   /   DESTROY CATHEDRAL   /   REACH THE BAY";
+                    else if (c.stage == 5 && !c.quietFlight)
+                        lesson = "JUMP ON A MISSILE   /   HOLD " + key(Settings::Board) +
+                                 " TO TAKE ITS AIRBURST MODULE";
+                    else if ((c.stage == 3 || c.stage == 8 || c.stage == 12) && c.second)
+                        lesson = key(Settings::Swap) + "  LEFT   /   " + key(Settings::RightGun) +
+                                 "  RIGHT   /   STOW BOTH FOR LONGER GRABS";
+                    else if (online && c.beacon())
+                        lesson = room.coop ? "EITHER PILOT CAN FINISH   /   REVIVE FOR 5 SCRAP"
+                                           : "REACH THE END FIRST TO SCORE";
+                    else if (c.beacon())
+                        lesson = "REACH THE BEACON   /   RESUME AT " + two(c.stage + 1) +
+                                 (c.rewindLimit ? "   /   RECHARGE" : "");
+                    else if (c.stage == 6)
+                        lesson = "ECHO BURST   /   AFTER A BURST, HOLD " + slow + " AND TAP " + dash +
+                                 " AGAIN   /   25% Yb";
+                    else if (c.leg() == 2)
+                        lesson = "HOLD " + slow + " IN AIR TO SLOW TIME   /   " +
+                                 timeText(g.timeSlipDuration()) + " PER FULL BAR";
+                    else if (c.leg() == 4)
+                        lesson = "Yb RECHARGE   /   NEW DECK +25%   /   CLEAN LANDING OR CLIMB +50%";
+                    else if (c.stage > 6 && c.leg() == 1)
+                        lesson = "HOLD " + slow + " TO SLOW TIME   /   " + dash + " ECHO BURST COSTS 25% Yb";
+                    brief(84, lesson, white);
+                }
             }
         }
     } else {
@@ -1076,27 +1110,49 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     text(left + 15, y, g.run.itemTitle(i, false), 16, white);
                     y += 21;
                 }
-            text(left + 15, 547, g.run.balance(), 17, legible);
-            text(left + 15, 583, "RESCUE LINES    " + two(g.run.saves), 16, white);
+            if (g.convoy.active) {
+                text(left + 15, 547, "WAVE   " + std::to_string(g.wave), 17, legible);
+                text(left + 15, 583, "SUPPLIES   " + std::to_string(g.convoy.pickups), 16, white);
+            } else {
+                text(left + 15, 547, g.run.balance(), 17, legible);
+                text(left + 15, 583, "RESCUE LINES    " + two(g.run.saves), 16, white);
+            }
             text(left + 15, 622, "ARMOUR          " + two(g.run.shields), 16, white);
             text(left + 15, 659, "RPG SCRAP       " + two(g.run.scrap), 16, legible);
         }
+        constexpr const char *preset[] = {"ASSIST", "STANDARD", "EXPERT", "CUSTOM"};
         text(a + 29, 176,
-             std::string(labels[g.difficulty]) + "  /  " + serial(g.run.root) + "  /  STAGE " +
-                 two(g.run.stage) + "/" + two(stages),
+             g.convoy.active
+                 ? std::string(labels[g.difficulty]) + (g.convoy.day ? "  /  DAILY" : "  /  ENDLESS") +
+                       "  /  " + preset[g.rules.mode()]
+                 : std::string(labels[g.difficulty]) + "  /  " + serial(g.run.root) + "  /  STAGE " +
+                       two(g.run.stage) + "/" + two(stages),
              17, black);
         rect(a + 29, 193, 458, 2, black);
         if (!lost)
             themeSelector(a + 261, 226);
         const bool approach = lost && hasSave && savedStage == g.run.stage && g.run.beacon();
-        const bool anchored = approach || (lost && hasSave && savedStage > 1 && (savedStage - 1) % interval == 0);
+        const bool anchored =
+            !g.convoy.active &&
+            (approach || (lost && hasSave && savedStage > 1 && (savedStage - 1) % interval == 0));
         text(a + 27, 272, anchored ? "OUT OF TIME" : lost ? "RUN LOST" : "PAUSED", 80, black, true);
         const auto reset = touch ? std::string("HOLD TO RESET THE RUN")
                                  : "HOLD " + key(Settings::Restart) + " FOR A FULL RESET";
         auto detail = [&](float y, const std::string &line) {
             text(a + 29, y, line, min(16.f, 746.f / line.size()), black);
         };
-        if (anchored) {
+        if (g.convoy.active) {
+            const auto &cv = g.convoy;
+            detail(310, std::to_string(cv.metres) + " M   /   " + std::to_string(g.run.kills) +
+                            " KILLS   /   " + std::to_string(cv.pickups) + " RESUPPLIES");
+            detail(348, "BEST  " + std::to_string(cv.personal) + " M   /   " +
+                            (!cv.ranked     ? "LOCAL ONLY"
+                             : cv.world < 0 ? "WORLD  --"
+                                            : "WORLD  " + std::to_string(cv.world) + " M"));
+            detail(384, cv.writeFailed ? "Ghost could not be saved."
+                        : cv.day       ? "Daily route changes at midnight UTC."
+                                       : "Your best run sets the ghost.");
+        } else if (anchored) {
             detail(310, g.run.hearts ? "Fell from the convoy. No rewinds left."
                                      : "Suit breached. No rewinds left.");
             detail(348, approach ? (settings.rules.rewinds ? "Retry this flight. Land to refill rewinds." : "Retry this flight. Land to save.")
@@ -1122,6 +1178,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         for (int j : {0, 1}) {
             float y = 528 + j * 61;
             float span = j && !lost ? 224.f : 458.f;
+            if (lost && g.convoy.active) {
+                if (!j)
+                    continue;
+                y = 545.f;
+            }
             bool over = button(j ? Home : lost ? New : Retry, {a + 29, y, span, 48});
             box(a + 29, y, span, 48, over ? accent : white);
             center(a + 29 + span / 2, y + 31,

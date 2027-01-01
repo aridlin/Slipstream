@@ -38,6 +38,7 @@ enum Action {
     OpenBank,
     ContinueRun,
     OpenSettings, SellLeft, SellRight,
+    Endless, Daily,
     OpenMultiplayer, HostRace, HostCoop, JoinRoom, RoomBack, RoomConfirm, RoomErase,
     RoomDigit0, RoomDigit1, RoomDigit2, RoomDigit3, RoomDigit4, RoomDigit5,
     RoomDigit6, RoomDigit7, RoomDigit8, RoomDigit9, RoomRevive, RoomReady, RoomLeave
@@ -94,6 +95,7 @@ struct HUD {
     bool button(Action, Hit);
     RoomView room;
     Hit reviveHit() const;
+    Hit passHit(bool gun) const { return {width*.5f+(gun ? -156.f : 6.f),218,150,52}; }
     void roomUI(const Renderer &, Mode);
     void roomFlight(const Game &, const Theme &);
     void draw(Game &, Renderer &, Mode, float mx, float my, bool mute, float best);

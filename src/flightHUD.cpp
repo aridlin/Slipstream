@@ -37,6 +37,105 @@ void scrapPiece(HUD &ui, vec2 p, const Theme &t, bool filled) {
     ui.quad(pt(-3, -4), pt(-1, -5), pt(0, -3), pt(-2, -2), t.ink);
 }
 
+// A two-ink, 22-unit stencil for each objective. All geometry goes through
+// the HUD batch so the symbols follow the palette, DPI and touch scale.
+void contractIcon(HUD &ui, const Run &run, Run::Job slot, vec2 at, const Theme &theme) {
+    const unsigned fg = theme.paper, hot = legibleAccent(theme);
+    auto bar = [&](float x, float y, float w, float h, unsigned color) {
+        ui.rect(at.x + x, at.y + y, w, h, color);
+    };
+    auto stroke = [&](vec2 a, vec2 b, float w, unsigned color) { ui.line(at + a, at + b, w, color); };
+    auto panel = [&](vec2 a, vec2 b, vec2 c, vec2 d, unsigned color) {
+        ui.quad(at + a, at + b, at + c, at + d, color);
+    };
+    auto circle = [&](float r, float y, unsigned color) {
+        vec2 center = at + vec2(0, y);
+        auto p = [&](int n) {
+            float a = n * .39269908f;
+            return center + r * vec2(cosf(a), sinf(a));
+        };
+        for (int j = 0; j < 16; j += 2)
+            ui.quad(center, p(j), p(j + 1), p(j + 2), color);
+    };
+    if (slot == Run::Express) {
+        bar(-3, -11, 6, 3, fg);
+        stroke({6, -5}, {9, -8}, 3, fg);
+        circle(8.7f, 1, fg);
+        circle(6, 1, theme.ink);
+        stroke({0, 1}, {3, -3}, 2.6f, hot);
+        circle(1.8f, 1, hot);
+        return;
+    }
+    if (slot == Run::Mission) {
+        if (run.landingMission()) {
+            bar(-10, 7, 20, 2.6f, hot);
+            bar(-1.6f, -10, 3.2f, 13, fg);
+            for (float s : {-1.f, 1.f})
+                stroke({s * 7, -3}, {-s * .9f, 4}, 3, fg);
+        } else {
+            const bool ride = run.leg() == 5;
+            const float h = ride ? 5 : 0;
+            for (float s : {-1.f, 1.f}) {
+                bar(7 * s - 4, h - 4, 8, 2.5f, fg);
+                stroke({7 * s, h - 2}, {5 * s, h + 1}, 2.5f, fg);
+            }
+            panel({-8, h}, {8, h}, {4, h + 4}, {-4, h + 4}, fg);
+            bar(-2, h, 4, 3, hot);
+            if (ride) {
+                circle(2.6f, -8, hot);
+                stroke({0, -5}, {-2, 0}, 3, hot);
+                stroke({-3, -.6f}, {3, 0}, 3, hot);
+                stroke({2, 0}, {5, 4}, 2, hot);
+            } else {
+                for (float s : {-1.f, 1.f}) {
+                    bar(-1.2f, s * 8 - 2.5f, 2.4f, 5, hot);
+                    bar(s * 9 - 1.6f, 2, 3.2f, 2.4f, hot);
+                }
+            }
+        }
+        return;
+    }
+    switch (run.sideJob()) {
+    case Run::Rewire:
+        panel({1, -10}, {7, -10}, {0, 1}, {-8, 1}, hot);
+        panel({0, -2}, {8, -2}, {-5, 11}, {-2, 1}, hot);
+        break;
+    case Run::ClimbCargo:
+        for (int y : {-7, -1, 5})
+            bar(-6, y, 12, 2.5f, hot);
+        for (int x : {-8, 5})
+            bar(x, -10, 3, 20, fg);
+        break;
+    case Run::LaunchDeck:
+        for (float s : {-1.f, 1.f}) {
+            stroke({7 * s, -3}, {-s * .9f, -9}, 3, fg);
+            stroke({7 * s, 4}, {-s * .9f, -2}, 3, hot);
+        }
+        bar(-10, 7, 20, 2.6f, fg);
+        break;
+    case Run::CatchLedge:
+        bar(-10, -8, 20, 3, fg);
+        bar(6, -6, 4, 7, fg);
+        for (int x : {-8, -4, 0})
+            bar(x, -10, 2.6f, 7, hot);
+        panel({-8, -1}, {6, -1}, {1, 5}, {-6, 5}, hot);
+        bar(-6, 4, 7, 6, hot);
+        break;
+    case Run::BurstRun:
+        for (float x : {-9.f, 0.f})
+            for (float s : {-1.f, 1.f})
+                panel({x, 8 * s}, {x + 5, 8 * s}, {x + 11, 0}, {x + 6, 0}, x ? hot : fg);
+        break;
+    case Run::Reserve:
+        bar(-11, -7, 19, 14, fg);
+        bar(8, -3, 3, 6, fg);
+        bar(-8, -4, 13, 8, theme.ink);
+        for (int x : {-7, -3, 1})
+            bar(x, -3, 3, 6, hot);
+        break;
+    }
+}
+
 // Slanted flight number, call sign and a pair of wing-root gauges. The
 // fixed-step timers in Game drive every entrance, pulse and dismissal.
 vec2 styleMeter(HUD &ui, const Game::Style &s, const Renderer &r, float top) {
@@ -184,16 +283,96 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         return vec2(cx + cx * q.x / q.w, 405 - 405 * q.y / q.w);
     };
 
+    // Mark sharp side transfers at the actual next wing. As it leaves
+    // the field of view, fold the marker into a chevron on that edge.
+    int next = g.last + 1;
+    if (next < int(g.fleet.size()) && g.mantle < 0 && g.ride < 0 && !g.dead &&
+        abs(g.fleet[next].base.x - g.fleet[g.last].base.x) > 10.f) {
+        const auto &d = g.fleet[next];
+        vec3 before = g.fleet[g.last].base;
+        vec3 point = d.pose.world(
+            {d.compact() ? 0.f : copysignf(3.1f, before.x - d.base.x), 1.6f, d.compact() ? 0.f : 2.5f});
+        vec2 screen = project(point);
+        bool edge = screen.x < 32 || screen.x > width - 32;
+        float dir = glm::dot(point - g.p, mat3(Y(g.yaw)) * vec3(1, 0, 0)) > 0 ? 1.f : -1.f;
+        vec2 at = edge ? vec2(dir > 0 ? width - 32 : 32, 403) : screen;
+        if ((edge || (at.y > 185 && at.y < 670)) && point.z < g.p.z - 2 && glm::distance(point, g.p) > 6) {
+            vec2 along = edge ? vec2(dir, 0) : vec2(0, 1);
+            vec2 across(-along.y, along.x);
+            for (float b : {9.f, 4.f})
+                for (int j : {0, 1})
+                    for (float s : {-1.f, 1.f}) {
+                        vec2 tip = at + along * (5.f - 12.f * j);
+                        line(tip + across * (s * 12.f) - along * 9.f, tip - across * (s * 1.1f), b,
+                             b > 4 ? ink
+                             : j   ? paper
+                                   : mark);
+                    }
+        }
+    }
+    if (g.currentFX) {
+        const char *names[] = {"", "WING WAKE", "ROTOR LIFT", "JET EXHAUST", "DRAFT"};
+        ribbon(cx, 313, names[g.current], true);
+    }
+    if (g.heat > .04f) {
+        rect(cx - 54, 335, 108, 7, ink);
+        rect(cx - 52, 337, 104 * g.heat, 3, g.heat > .73f ? mark : paper);
+    }
+    if (g.weather == Weather::Storm) {
+        float a = g.gust() * cosf(g.yaw);
+        vec2 tip(cx + 4 * a, 130);
+        line({cx, 130}, tip, 4, ink);
+        if (abs(a) > 1) {
+            vec2 flank = tip - vec2(copysignf(8, a), 0);
+            line(flank + vec2(0, 5), tip, 3, mark);
+            line(flank - vec2(0, 5), tip, 3, mark);
+        }
+    }
+    if (g.shellLeft > 0) {
+        vec2 q = project(g.impact);
+        int tenths = int(ceilf(g.shellLeft * 10));
+        ribbon(q.x < 0 ? cx : q.x, clamp(q.y - 40, 171.f, 593.f),
+               "AA  " + std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " S", true);
+    }
     if (r.partner && !room.peerDown) {
         auto q = project(r.partner->p + vec3(0, 2.4f, 0));
         float distance = glm::distance(g.p, r.partner->p);
         if (distance > 2 && q.y > 156 && q.y < 730 && q.x >= 40 && q.x <= width - 40) {
-            ribbon(q.x, q.y - 20, (room.coop ? "ALLY " : "RIVAL ") +
-                   std::to_string(int(distance + .5f)) + " M", true);
+            ribbon(q.x, q.y - 20,
+                   (g.convoy.active ? "GHOST "
+                    : room.coop     ? "ALLY "
+                                    : "RIVAL ") +
+                       std::to_string(int(distance + .5f)) + " M",
+                   true);
             quad(q + vec2(-7,-5), q + vec2(7,-5), q + vec2(1,2), q + vec2(-1,2), t.accent);
         }
     }
 
+    if (g.pilotSeat() && g.peerLive)
+        ribbon(cx, 600,
+               g.team.pilot >= 0
+                   ? "PILOT  /  STEER + LOOK UP OR DOWN"
+                   : "HOLD " + (pad.enabled ? std::string("USE") : key(Settings::Board)) + " TO PILOT",
+               true);
+    if (g.team.pull > 0)
+        ribbon(cx, 560, jump + "  RELEASE LINE", true);
+    if (g.aimingAlly(24) && r.partner && !g.team.busy()) {
+        auto &other = r.partner->run;
+        for (bool gun : {true, false}) {
+            if (gun ? !g.giftGun() || other.owns(g.giftGun()) || other.second : !c.scrap)
+                continue;
+            Hit b = passHit(gun);
+            rect(b.x, b.y, b.w, b.h, ink, .96f);
+            center(b.x + b.w * .5f, b.y + 31,
+                   gun           ? pad.enabled ? "THROW GUN" : "[G] THROW GUN"
+                   : pad.enabled ? "TOSS SCRAP"
+                                 : "[B] TOSS SCRAP",
+                   15, mark);
+        }
+    }
+    if (g.linked && g.peerLive && g.team.capable && g.peerFloor < 0 && glm::distance(g.p, g.peerPos) < 4.8f &&
+        g.canClimb() && !g.team.busy())
+        ribbon(cx, 365, grip + "  CATCH ALLY", true);
     if (g.weapon || c.stage>=3)
         vitals(g, t);
     const float topRow = (g.weapon || c.stage>=3) ? 132.f : 83.f;
@@ -208,9 +387,10 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         quad(p, p + vec2(step - 1, -7), p + vec2(step - 1, 7), p, j < c.lives ? mark : t.shadow);
     }
     text(lifeX + 41, topRow + 19, c.rewindLimit ? "REWIND " + std::to_string(c.lives) + "/" + std::to_string(c.rewindLimit) : "REWIND OFF", 14, paper);
-    std::string destination = c.sector() == 6 ? "EXIT 30"
-                                              : "BEACON " + std::string(c.sector() == 1 ? "0" : "") +
-                                                    std::to_string(c.sector() * interval);
+    std::string destination = g.convoy.active   ? "NO STOP"
+                              : c.sector() == 6 ? "EXIT 30"
+                                                : "BEACON " + std::string(c.sector() == 1 ? "0" : "") +
+                                                      std::to_string(c.sector() * interval);
     text(lifeX + 140, topRow + 19, destination, 14, c.beacon() ? mark : paper);
     text(lifeX + 10, topRow + 55, "Yb", 27, mark, true);
     const std::string slowHint = canEcho
@@ -262,77 +442,98 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     const bool sideDone = c.completed & Run::Power;
     const auto number = "#" + std::to_string(deck + 1);
     const float y = ((g.weapon || c.stage>=3) && g.floor >= 0 && g.fleet[g.floor].weak()) ? 120.f : 84.f;
-    float w = contracts ? 446.f : 287.f;
-    rect(30, y, w, contracts ? 168 : 122, ink, .95f);
-    text(43, y + 21, "CONTRACTS  " + std::to_string(__builtin_popcount(unsigned(c.completed))) + "/3", 15,
-         paper);
-    auto hint = pad.enabled ? std::string(contracts ? "JOBS  -" : "JOBS  +")
-                            : key(Settings::Contracts) + " " + (contracts ? "LESS" : "MORE");
-    float hintSize = min(14.f, (w - 162.f) / (.6f * hint.size()));
-    text(30 + w - 12 - hint.size() * .6f * hintSize, y + 21, hint, hintSize, mark);
-    rect(43, y + 30, w - 26, 1, paper, .38f);
-    auto job = [&](int row, Run::Job id, std::string title, std::string progress, bool failed = false) {
-        float top = y + 54 + row * 28;
-        bool paid = c.completed & id;
-        if (paid) {
-            line({42, top - 5}, {47, top - 1}, 3, mark);
-            line({46, top - 1}, {55, top - 13}, 3, mark);
-        } else if (failed) {
-            line({43, top - 11}, {53, top - 1}, 2, paper);
-            line({43, top - 1}, {53, top - 11}, 2, paper);
-        } else {
-            vec2 p(48, top - 6);
-            quad(p + vec2(0, -5), p + vec2(5, 0), p + vec2(0, 5), p + vec2(-5, 0), mark);
+    const float w = contracts && !g.convoy.active ? 446.f : 287.f;
+    if (g.convoy.active) {
+        const auto &cv = g.convoy;
+        rect(30, y, 287, 68, ink, .95f);
+        text(43, y + 25, "BEST   " + std::to_string(cv.personal) + " M", 17, paper);
+        text(43, y + 51,
+             !cv.ranked     ? "LOCAL ONLY"
+             : cv.world < 0 ? "WORLD  --"
+                            : "WORLD  " + std::to_string(cv.world) + " M",
+             17, mark);
+        if (cv.supplyFX > 0)
+            ribbon(cx, 539, std::string("RESUPPLY   /   ") + (cv.gift ? gunName(cv.gift) : "ARMOUR"), true);
+        for (const auto &d : g.fleet) {
+            if (!d.supply || d.wreck >= 0 || d.pose.p.z > g.p.z + 5 || g.p.z - d.pose.p.z > 123)
+                continue;
+            vec2 q = project(d.pose.world({0, 5, 0}));
+            if (q.x > 50 && q.x < width - 50 && q.y > 166 && q.y < 678)
+                ribbon(q.x, q.y, "+ SUPPLY", true);
         }
-        text(63, top, title, 16, paid ? mark : paper);
-        text(303 - progress.size() * 9.6f, top, progress, 16, failed ? paper : mark);
+    } else {
+        rect(30, y, w, contracts ? 168 : 122, ink, .95f);
+        text(43, y + 21, "CONTRACTS  " + std::to_string(__builtin_popcount(unsigned(c.completed))) + "/3", 15,
+             paper);
+        auto hint = pad.enabled ? std::string(contracts ? "JOBS  -" : "JOBS  +")
+                                : key(Settings::Contracts) + " " + (contracts ? "LESS" : "MORE");
+        float hintSize = min(14.f, (w - 162.f) / (.6f * hint.size()));
+        text(30 + w - 12 - hint.size() * .6f * hintSize, y + 21, hint, hintSize, mark);
+        rect(43, y + 30, w - 26, 1, paper, .38f);
+        auto job = [&](int row, Run::Job id, std::string title, std::string progress, bool failed = false) {
+            float top = y + 54 + row * 28;
+            bool paid = c.completed & id;
+            contractIcon(*this, c, id, {52, top - 6}, t);
+            float start = 303 - progress.size() * 9.6f;
+            float status = start - 13;
+            if (paid) {
+                line({status - 6, top - 5}, {status, top - 1}, 3, mark);
+                line({status - 1.5f, top - 1}, {status + 7, top - 13}, 3, mark);
+            } else if (failed) {
+                line({status - 5, top - 11}, {status + 5, top - 1}, 3, paper);
+                line({status - 5, top - 1}, {status + 5, top - 11}, 3, paper);
+            }
+            float room = start - 71 - (paid || failed ? 23 : 5);
+            text(71, top, title, min(16.f, room / (.6f * title.size())), paid ? mark : paper);
+            text(start, top, progress, 16, failed ? paper : mark);
+            if (contracts) {
+                std::string pay = paid ? "PAID" : failed ? "-" : "+" + c.money(c.bounty(id));
+                text(30 + w - 13 - pay.size() * 9.f, top, pay, 15, paid ? mark : paper);
+            }
+        };
+        float left = g.goal() * 1.5f - g.elapsed;
+        job(0, Run::Express, "Board cargo in", left < 0 ? "EXPIRED" : timeText(left), left < 0);
+        job(1, Run::Mission, c.mission(),
+            std::to_string(min(c.objective(), c.progress(g.perfects))) + "/" + std::to_string(c.objective()));
+        int progress = c.sideProgress(g.climbed, g.grabs, g.springs, g.dashes, g.reserves);
+        std::string side = c.sideName();
+        if (panel)
+            side += std::string(wing ? " wing " : " plane ") + number;
+        bool missed = rewire && lost && !sideDone;
+        job(2, Run::Power, side,
+            missed ? "LOST" : std::to_string(progress) + "/" + std::to_string(c.sideTarget()), missed);
         if (contracts) {
-            std::string pay = paid ? "PAID" : failed ? "-" : "+" + c.money(c.bounty(id));
-            text(30 + w - 13 - pay.size() * 9.f, top, pay, 15, paid ? mark : paper);
+            rect(43, y + 122, w - 26, 1, paper, .38f);
+            std::string help;
+            switch (c.sideJob()) {
+            case Run::Rewire:
+                help = lost ? "The aircraft was destroyed."
+                            : std::string(wing ? "Right wingtip" : "Right side near nose") + "   " + grip +
+                                  " hang   " + key(Settings::Board) + " repair";
+                break;
+            case Run::ClimbCargo:
+                help = "Climb the cargo hanging under helicopters.";
+                break;
+            case Run::LaunchDeck:
+                help = "Jump from a spring deck or air taxi.";
+                break;
+            case Run::CatchLedge:
+                help = "Hold " + grip + " to catch an edge in midair.";
+                break;
+            case Run::BurstRun:
+                help = "Use " + key(Settings::Dash) + " to burst. Land to recharge.";
+                break;
+            case Run::Reserve:
+                help = g.extra ? "Use the spare burst, then refill the flow bar."
+                               : "Chain fast landings to fill the flow bar.";
+                break;
+            }
+            if (!g.canClimb() && (rewire || c.sideJob() == Run::CatchLedge || c.sideJob() == Run::ClimbCargo))
+                help = "Stow a gun to free a hand.";
+            if (sideDone)
+                help = rewire ? "Power restored." : "Contract paid.";
+            text(43, y + 150, help, min(15.f, 695.f / help.size()), paper);
         }
-    };
-    float left = g.goal() * 1.5f - g.elapsed;
-    job(0, Run::Express, "Board cargo in", left < 0 ? "EXPIRED" : timeText(left), left < 0);
-    job(1, Run::Mission, c.mission(),
-        std::to_string(min(c.objective(), c.progress(g.perfects))) + "/" + std::to_string(c.objective()));
-    int progress = c.sideProgress(g.climbed, g.grabs, g.springs, g.dashes, g.reserves);
-    std::string side = c.sideName();
-    if (panel)
-        side += std::string(wing ? " wing " : " plane ") + number;
-    bool missed = rewire && lost && !sideDone;
-    job(2, Run::Power, side,
-        missed ? "LOST" : std::to_string(progress) + "/" + std::to_string(c.sideTarget()), missed);
-    if (contracts) {
-        rect(43, y + 122, w - 26, 1, paper, .38f);
-        std::string help;
-        switch (c.sideJob()) {
-        case Run::Rewire:
-            help = lost ? "The aircraft was destroyed."
-                        : std::string(wing ? "Right wingtip" : "Right side near nose") + "   " + grip +
-                              " hang   " + key(Settings::Board) + " repair";
-            break;
-        case Run::ClimbCargo:
-            help = "Climb the cargo hanging under helicopters.";
-            break;
-        case Run::LaunchDeck:
-            help = "Jump from a spring deck or air taxi.";
-            break;
-        case Run::CatchLedge:
-            help = "Hold " + grip + " to catch an edge in midair.";
-            break;
-        case Run::BurstRun:
-            help = "Use " + key(Settings::Dash) + " to burst. Land to recharge.";
-            break;
-        case Run::Reserve:
-            help = g.extra ? "Use the spare burst, then refill the flow bar."
-                           : "Chain fast landings to fill the flow bar.";
-            break;
-        }
-        if (!g.canClimb() && (rewire || c.sideJob() == Run::CatchLedge || c.sideJob() == Run::ClimbCargo))
-            help = "Stow a gun to free a hand.";
-        if (sideDone)
-            help = rewire ? "Power restored." : "Contract paid.";
-        text(43, y + 150, help, min(15.f, 695.f / help.size()), paper);
     }
     vec2 styleEdge{};
     if (settings.style && g.style.chain && !g.dead)

@@ -11,13 +11,22 @@ inline std::string pose(const Game &g) {
     auto p = g.floor < 0 ? g.p - wind * g.time : g.fleet[g.floor].pose.local(g.p);
     std::ostringstream wire;
     auto mm = [](float x) { return int(std::round(clamp(x, -50000.f, 50000.f) * 1000)); };
-    wire << g.floor << ',' << g.last << ',' << mm(p.x) << ',' << mm(p.y) << ',' << mm(p.z)
-         << ',' << mm(std::remainder(g.yaw, 6.2831853f)) << ',' << mm(g.pitch) << ',' << mm(g.speed)
-         << ',' << mm(g.gait) << ',' << mm(g.wingPose) << ',' << mm(g.slidePose)
-         << ',' << g.run.gun << ',' << g.run.second << ',' << g.run.handsOut << ',' << mm(g.elapsed)
-         << ',' << mm(g.shotFX) << ',';
+    wire << g.floor << ',' << g.last << ',' << mm(p.x) << ',' << mm(p.y) << ',' << mm(p.z) << ','
+         << mm(std::remainder(g.yaw, 6.2831853f)) << ',' << mm(g.pitch) << ',' << mm(g.speed) << ','
+         << mm(g.gait) << ',' << mm(g.wingPose) << ',' << (g.linked && !g.slidePose ? -1 : mm(g.slidePose))
+         << ',' << g.run.gun << ',' << g.run.second << ',' << g.run.handsOut << ',' << mm(g.elapsed) << ','
+         << mm(g.shotFX) << ',';
     if (g.linked) {
         for (auto v : g.inflicted) wire << "0123456789ABCDEFGHIJKLMNOPQRSTUVW"[min(32, int(v))];
+        // Old clients clamp the negative resting slide to zero. Send
+        // extended controls only after seeing the other pilot opt in.
+        const auto &a = g.team;
+        if (a.capable) {
+            int pilot = a.pilot == g.floor && !g.dead ? a.pilot : -1;
+            vec3 helm = pilot < 0 ? vec3(0) : g.fleet[pilot].helm;
+            wire << ':' << a.sent << ':' << a.kind << ':' << a.item << ':' << a.received << ':' << pilot
+                 << ':' << mm(helm.x) << ':' << mm(helm.y) << ':' << mm(helm.z);
+        }
     } else wire << '-';
     return wire.str();
 }
@@ -40,7 +49,26 @@ struct Wingman {
             a[12] < 0 || a[12] > Flak || a[13] < 0 || a[13] > 3) return false;
         auto at = vec3(a[2], a[3], a[4]) / 1000.f;
         if (glm::length(at) > (a[0] < 0 ? 5000.f : 90.f)) return false;
+        int sent = 0, kind = 0, item = 0, ack = 0, pilot = -1;
+        vec3 command{};
+        bool extended = false;
         if (local.linked) {
+            if (auto pos = damage.find(':'); pos != std::string::npos) {
+                std::string packed = damage.substr(pos + 1);
+                damage.resize(pos);
+                std::replace(packed.begin(), packed.end(), ':', ' ');
+                std::istringstream extra(packed);
+                int x, y, z;
+                if (!(extra >> sent >> kind >> item >> ack >> pilot >> x >> y >> z) || !extra.eof() ||
+                    sent < 0 || sent > 10000000 || ack < 0 || ack > local.team.sent || kind < 0 ||
+                    kind > Game::Team::Gun || item < 0 || item > Flak ||
+                    (kind == Game::Team::Gun && item <= Riveter) || pilot < -1 ||
+                    (pilot >= 0 && (pilot != a[0] || !local.fleet[pilot].finned())) || x < -11000 ||
+                    x > 11000 || y < -3000 || y > 4000 || z < -4000 || z > 4000)
+                    return false;
+                command = vec3(x, y, z) * .001f;
+                extended = true;
+            }
             if (damage.size() != local.allyHits.size() ||
                 damage.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVW") != std::string::npos) return false;
             for (size_t j=0; j<damage.size(); ++j) {
@@ -68,6 +96,34 @@ struct Wingman {
         if (!seen) g.yaw = yaw;
         blend(local, 0);
         seen = true;
+        if (local.linked) {
+            auto &state = local.team;
+            state.capable |= extended || a[10] == -1;
+            state.remote = pilot;
+            state.command = command;
+            state.ack = max(state.ack, ack);
+            // The relay can repeat snapshots during a retry. Consume each
+            // committed throw/catch only once and echo its sequence.
+            if (sent > state.received) {
+                local.receiveGift();
+                state.received = sent;
+                float dist = glm::distance(g.p, local.p);
+                if (kind == Game::Team::Gun || kind == Game::Team::Scrap) {
+                    state.incoming = kind;
+                    state.gift = item;
+                    state.receiveFX = .45f;
+                } else if (!local.dead && !local.won && local.ride < 0 && local.mantle < 0 &&
+                           ((kind == Game::Team::Hook && dist <= 55) ||
+                            (kind == Game::Team::Hand && local.floor < 0 && dist < 11))) {
+                    if (local.floor >= 0)
+                        local.floor = -1;
+                    state.incoming = kind;
+                    state.pull = state.receiveFX = kind == Game::Team::Hand ? .61f : 1.26f;
+                    local.velocity.y = max(4.f, local.velocity.y);
+                    local.dashLeft = local.slideTime = 0;
+                }
+            }
+        }
         return true;
     }
     void blend(const Game &local, float dt) {
@@ -130,9 +186,12 @@ struct Match {
         g.rules = {};
         g.stage(entry, 1);
         g.linked = v.coop;
+        g.racing = !v.coop;
+        g.team.guest = v.seat == 1;
     }
     bool stop(Game &g, RoomView &v, const Frame &f) {
         if (f.winner < 0) return false;
+        g.receiveGift();
         bool mine = f.winner == v.seat;
         // Don't award a gold time to someone still on the starting deck.
         float seconds = mine ? g.elapsed : max(g.elapsed, 2 * g.goal());

@@ -28,7 +28,7 @@ constexpr Score routes[] = {
     {">....<<<<", "^^^vvvvvv", 1, 1},
     {"<<>>>>><<", "..^^^vvvv", 3, 3},
     {">>>>>>>>.", "...vvv^^^", 0, 2},
-    {">.<.>.<.>", "^^^vvv^^^", 1, 1},
+    {">.<.>.<.>", "^^^^^^^^^", 1, 3},
     {"<<...>...", "^^^^.vvvv", 3, 3},
     {"<>>>>..<<", "vvvvv^^^^", 1, 2},
     {"..<<<>>>.", "^^.vv.^^.", 3, 4},
@@ -100,6 +100,33 @@ inline void arrange(Game &g, int stage) {
         if (i + 1 == count) {
             dx *= .55f;
             dy = min(dy, -.4f);
+        }
+        // Late flights break out of the spine. Switch across the convoy
+        // in pairs, with shorter fore-aft gaps on the hard lateral cuts.
+        // Leave the raised rails, fork approaches and bay entrance clear.
+        if (stage >= 12 && i >= 3 && i + 1 < count && !fork && !merge && !d.climb) {
+            int phase = (i + stage) % 6;
+            bool cut = phase < 2 || (stage >= 19 && phase >= 4);
+            if (cut) {
+                float width = stage >= 24 ? 15.4f : stage >= 19 ? 13.f : 10.4f;
+                float bend = (stage % 3 == 0 ? (i & 1) : phase < 2) ? 1.f : -1.f;
+                dx = bend * (width + noise * 1.8f);
+                gap = max(9.4f, gap * .64f);
+                dy = min(dy, -1.32f);
+                d.side *= .56f;
+            }
+        }
+        // The fourth aircraft banks away from the raised sling. Players
+        // can take the near wingtip, or commit a burst for a centre landing.
+        // On longer stages, the far turn sends them back across the route.
+        if (stage >= 18 && stage % 4 != 1 && i + 1 < count && (i == 4 || i == 12) && !d.climb) {
+            d.style = 3;
+            float side = (stage & 2) ? 1.f : -1.f;
+            dx = (i == 4 ? side : -side) * (16.6f + g.difficulty * .9f + noise);
+            dy = -3.3f;
+            gap = 9.35f;
+            d.side *= .42f;
+            d.heave *= .67f;
         }
         x += sign * dx;
         y += dy + noise * .46f;

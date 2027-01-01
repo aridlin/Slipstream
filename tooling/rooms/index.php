@@ -173,9 +173,31 @@ function play(array &$r, int $seat, array $p, int $now): void {
     }
 }
 
+// Anonymous distance records share the room worker's private, atomic
+// storage. Only one maximum per course and route is retained. Accept
+// yesterday's board for flights that cross midnight UTC.
+function distanceBoard(string $root, array $p): string {
+    if (count($p) !== 5) reject(400);
+    foreach (array_slice($p, 1) as $value)
+        if (!preg_match('/\A(?:0|[1-9][0-9]{0,9})\z/', $value)) reject(400);
+    [, $day, $route, $metres, $ms] = array_map('intval', $p);
+    $today = intdiv(time(), 86400);
+    if (!in_array($day, [0, $today, $today - 1], true) || $route > 8 ||
+        $metres > 99999999 || $ms > 2147483647 || ($ms === 0) !== ($metres === 0) ||
+        10 * max(0, $metres - 6) > $ms) reject(400);
+    return change($root . '/distance.php', function (array &$records) use ($day, $today, $route, $metres): string {
+        foreach ($records as $date => $_)
+            if ($date !== 0 && $date < $today - 1) unset($records[$date]);
+        $best = $records[$day][$route] ?? 0;
+        if ($metres > $best) $records[$day][$route] = $best = $metres;
+        return 'D1 ' . $best;
+    });
+}
+
 function relay(string $root, string $body): string {
     if (strlen($body) > LIMIT) reject(413);
     $p = explode(' ', rtrim($body, "\r\n"));
+    if ($p[0] === 'D1') return distanceBoard($root, $p);
     $op = $p[1] ?? '';
     if ($p[0] !== 'S1' || count($p) !== (['C' => 3, 'J' => 3, 'P' => 10, 'L' => 4][$op] ?? 0))
         reject(400);

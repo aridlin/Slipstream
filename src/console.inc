@@ -7,6 +7,10 @@ void sandbox() {
     if (hud.console.practice)
         return;
     hud.console.practice = true;
+    if (game.convoy.active) {
+        game.convoy.ranked = false;
+        distanceRun.finished = true;
+    }
     telemetry.leave();
     realBook = log;
     realScores = scores;

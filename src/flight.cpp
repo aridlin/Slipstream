@@ -1,15 +1,19 @@
 #include "flight.hpp"
 #include "formation.hpp"
+#include "threats.hpp"
+#include "airflow.inc"
 #include "vehicles.hpp"
 #include <random>
 
 // All aircraft follow differentiable world-space paths. Heading and pitch
 // follow the tangent. The acceleration determines the sign of the bank.
 Pose Craft::at(float t) const {
-    const float a = freq * t + phase, b = .72f * freq * t + phase * .57f, c = .60f * freq * t + phase * 1.41f;
+    float clock = t + orbit;
+    const float a = freq * clock + phase, b = .72f * freq * clock + phase * .57f,
+                c = .60f * freq * clock + phase * 1.41f;
     float s = sinf(a), q = cosf(a), rise = sinf(b), sur = sinf(c);
     Pose m;
-    m.p = base + wind * t + vec3(side * s, heave * rise, surge * sur);
+    m.p = base + helm + wind * t + vec3(side * s, heave * rise, surge * sur);
     m.v = wind + vec3(side * freq * q, .72f * freq * heave * cosf(b), .60f * freq * surge * cosf(c));
     m.yaw = atan2f(-m.v.x, -m.v.z);
     float climb = atan2f(m.v.y, -m.v.z);
@@ -29,8 +33,8 @@ Pose Craft::at(float t) const {
 mat4 Craft::chopper(float t) const {
     // Let the sling swing below the hook. Pivot the cabin and its rotor mast
     // about the belly attachment, independently of the cargo's slower roll.
-    float a = t * freq + phase;
-    float swing = .105f * sinf(a - .8f) + .034f * sinf(2.4f * t + phase);
+    float a = (t + orbit) * freq + phase;
+    float swing = .105f * sinf(a - .8f) + .034f * sinf(2.4f * (t + orbit) + phase);
     vec3 hook = pose.world({0, 7.84f, 0});
     return T(hook) * Y(pose.yaw + .026f * sinf(a)) * X(-.115f + .045f * cosf(.72f * a)) *
            Z(swing + pose.roll) * T({0, 2.16f, 0});
@@ -915,6 +919,12 @@ void Game::moveRunner(Input i) {
             rideBuffer = 0;
         }
     }
+    currentFX = max(0.f, currentFX - timestep);
+    washLock = max(0.f, washLock - timestep);
+    if (!currentFX)
+        current = Still;
+    heat = max(0.f, heat - timestep * .38f);
+    draft = max(0.f, draft - timestep * 1.4f);
     const Hold shown = floor < 0 ? nextHold() : Hold{};
     poseTick(shown.ready);
     rocketCarry = floor < 0 ? max(0.f,rocketCarry-timestep) : 0.f;
@@ -926,6 +936,14 @@ void Game::moveRunner(Input i) {
     constexpr float dt = timestep;
     vec3 from = p;
     time += dt;
+    if (linked)
+        crewMotion();
+    if (racing)
+        raceDraft();
+    // Between two network samples the other pilot still travels with the
+    // formation. Otherwise a 30 Hz frame can lose two metres of rope.
+    if (peerLive)
+        peerPos += wind * dt;
     for (Craft &d : fleet)
         d.update(time);
     for (auto &d : fleet)
@@ -1116,7 +1134,7 @@ void Game::moveRunner(Input i) {
         } else
             slideTime = 0;
     } else if (!dashLeft) {
-        float goal = 15.5f + min(chain, 5) * .51f;
+        float goal = 15.5f + min(chain, 5) * .51f + 6.f * draft;
         float acc = grounded ? 77.f : (len > .01f ? 32.f : 6.f);
         vec3 h = {velocity.x, 0, velocity.z}, target = intent * goal;
         vec3 change = target - h;
@@ -1149,6 +1167,21 @@ void Game::moveRunner(Input i) {
     if (!grounded) {
         velocity.y -= dt * (diving ? 77.f : gliding ? 8.2f : 23.f);
         velocity.y = max(velocity.y, diving ? -29.f : gliding ? (run.has(Sails) ? -3.815f : -5.45f) : -25.f);
+        airflow();
+        if (team.pull > 0 && peerLive) {
+            // Keep the lift on the exposed side of the lip until boots
+            // clear the wing. Re-enter through the ordinary body sweep.
+            vec3 delta = peerPos - p;
+            float radius = glm::length(vec2(delta.x, delta.z));
+            vec3 v(delta.x, 0, delta.z);
+            if (radius > .01f)
+                v *= min(42.f, radius * 10.f) / radius;
+            if (delta.y > -.32f && radius < 5 && peerFloor >= 0)
+                v *= .24f;
+            velocity = v + vec3(0, clamp((delta.y + .72f) * 11, -9.f, 32.f), 0);
+            carry = {};
+            fallGrace = 0;
+        }
         p += dt * (wind + vec3(carry.x, 0, carry.z));
     }
     p += dt * velocity;

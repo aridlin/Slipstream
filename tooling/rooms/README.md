@@ -33,6 +33,21 @@ S1 L code token
 - Revival counters are per recipient. Send the count your client has applied to prevent a delayed death or stale pose from undoing a revive. Costs are cumulative per payer. Deduct each increase exactly once. Counters and costs reset each round.
 - Clients simulate movement, collisions, scrap acquisition and completion. The relay arbitrates the reports and does not independently replay a pilot's flight.
 
+### Co-op poses
+
+A resting slide value of −1 advertises support for crew actions. Older clients clamp this to zero. Once a peer advertises support, the damage word can end in `:sent:action:item:ack:pilot:x:y:z`. The counters acknowledge each hand catch, harpoon pull or throw once per round. Pilot is the occupied jet index or −1. XYZ gives the displacement in millimetres. Race uses the existing pose for drafting.
+
+## Distance records
+
+```text
+D1 day board metres milliseconds
+  D1 best
+```
+
+All inputs are unsigned decimal integers. Use day 0 for Endless, or the UTC day since 1970 for Daily. The server accepts today and yesterday to let flights finish across midnight. Sport, Rush and Redline occupy boards 0–2 on Standard, 3–5 on Assist and 6–8 on Expert.
+
+Send zero metres and milliseconds to read a record. A positive report can raise the maximum. The guarded distance file keeps one high value per board, without names or ghost data. Values are client-reported with basic range and speed checks. The relay does not replay inputs.
+
 ## Local verification
 
 Run `python3 -B tooling/rooms/test_rooms.py` from the repository root with `TMPDIR` set to a writable test directory. It starts two PHP workers on loopback with temporary, synthetic room state. The suite advances the local fixture clock for repeated rounds, and checks a real three-second countdown separately.

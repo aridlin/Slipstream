@@ -134,7 +134,13 @@ void Renderer::init() {
  uniform bool softSky;
  in vec3 w,n,style;out vec4 color;
  uniform vec3 inks[4];
+ uniform float daylight;
+ uniform bool ghostPass;
  void main(){
+   if(ghostPass){
+       if(mod(floor(gl_FragCoord.x/2.)+floor(gl_FragCoord.y/2.),2.)<1.) discard;
+       color=vec4(.47,.95,.94,1.);return;
+   }
    vec3 N=normalize(n),V=normalize(camera-w);
    if(dot(N,V)<0.)N=-N;
    float glint=surfaceDetail(N,V,style,length(camera-w));
@@ -147,6 +153,26 @@ void Renderer::init() {
    }
    t-=(1.-smoothstep(.035,.14,abs(dot(V,N))))*min(style.z*3.,1.16);
    vec2 px=floor(vec2(gl_FragCoord.x,-gl_FragCoord.y)/pixel);
+   if(style.y< -4.5){
+     // Smoke and dust progressively obscure the airfield in the distance.
+     float r=distance(camera,w);
+     float grain=fract(52.982*fract(dot(px,vec2(.06711056,.00583715))));
+     if(grain<smoothstep(211.,380.,r)) discard;
+     float dust=smoothstep(38.,320.,r);
+     vec3 stone=vec3(.135,.102,.107)+vec3(.37,.269,.211)*t;
+     color=vec4(mix(stone,vec3(.825,.535,.381),dust*.92),1.); return;
+   }
+   if(style.y< -3.5){
+     // Dither the searchlight volume without hiding the next deck.
+     if(mod(px.x+px.y*3.,9.)>1.) discard;
+     color=vec4(.76,.72,.81,1.); return;
+   }
+   if(style.y< -2.5){
+     color=vec4(vec3(.16,.18,.19)+vec3(.59,.62,.59)*t*.333,1.);return;
+   }
+   if(style.y< -1.5){
+     color=vec4(t<1. ? vec3(.24,1.,.74) : t<2.5 ? vec3(1.,.21,.1) : vec3(1.),1.);return;
+   }
    if(style.y<0.){
      float g=softSky?.89:((mod(px.x+px.y,4.)<1.)?.58:.99);
      color=vec4(vec3(g),1.);return;
@@ -154,7 +180,7 @@ void Renderer::init() {
    t=clamp(mix(t,2.25,smoothstep(98.,296.,distance(camera,w))),0.,3.);
    float d=floor(fract(t)*8.+.5);
    float f=texelFetch(plate,ivec2(vec2(d,style.y)*8.+mod(px,8.)),0).r;
-   color=vec4(inks[clamp(int(floor(t)+step(.5,f)),0,3)]/255.,1.);
+   color=vec4(inks[clamp(int(floor(t)+step(.5,f)),0,3)]/255.*daylight,1.);
  }
  )")
                       .c_str());
@@ -411,7 +437,9 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
         fov += 10 * sinf(3.14159265f * rewindPhase);
     vp = glm::perspective(glm::radians(fov), ratio, .055f, 610.f) * glm::transpose(camera) * T(-eye);
     const bool roomScene = room >= 0 || ending >= 11.4f;
-    const float travel = menu ? t * 11 : -eye.z;
+    sky.climate = menu || roomScene || opening >= 0 || g.shop ? 0 : int(g.weather);
+    sky.flash = sky.climate ? g.lightning() * (sky.smooth() ? .24f : 1.f) : 0;
+    const float travel = menu ? t * 11 : g.originZ() - eye.z;
     if (!roomScene)
         sky.prepare(vp, eye, travel, w, h);
     glViewport(0, 0, w, h);
@@ -434,6 +462,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     glUniform3fv(glGetUniformLocation(prog, "feet"), 1, glm::value_ptr(feet));
     glUniform1f(glGetUniformLocation(prog, "pixel"), h >= 970 ? 2 : 1);
     glUniform1i(glGetUniformLocation(prog, "softSky"), sky.smooth());
+    glUniform1f(glGetUniformLocation(prog,"daylight"),
+                sky.climate == 2 ? .72f : sky.climate == 1 ? .79f + sky.flash * .38f : 1.f);
     bindMaterials();
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, plate);
@@ -704,6 +734,7 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
                     ribbon(center + n*(radius*.84f), center + n*radius, width*.7f, 3);
             }
         }
+#include "weather.inc"
         // Passing traffic makes the forward velocity readable at low relative speed.
         for (int i = 0; i < 4; i++) {
             float s = i % 2 ? 1.f : -1.f;
@@ -747,7 +778,9 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             following = true;
             avatar = Avatar::Sova;
             form = 0;
+            glUniform1i(glGetUniformLocation(prog,"ghostPass"),g.convoy.active);
             drawSuit(*this, *partner);
+            glUniform1i(glGetUniformLocation(prog,"ghostPass"),0);
             form = transform;
             avatar = pilot;
             following = third;

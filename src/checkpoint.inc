@@ -102,7 +102,7 @@ bool writeCheckpoint(const Run &run, bko::Bank funds) {
     return commitCheckpoint(state);
 }
 void saveCheckpoint() {
-    if (hud.room.active()) return;
+    if (hud.room.active() || game.convoy.active) return;
     if (!checkpointFile.empty() && !writeCheckpoint(game.run, account)) {
         hud.saveFailed = true;
         std::cerr << "Could not save this run\n";

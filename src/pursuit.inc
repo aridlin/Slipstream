@@ -29,7 +29,7 @@ void Game::hitRunner(const Enemy &attacker) {
 // Keep travelling in the convoy's frame. A missed pass turns back into
 // pursuit instead of expiring at the old impact point.
 void Game::missileApproach(Enemy &e) {
-    constexpr float closing = 11.2f;
+    const float closing = aggressive() ? 15.6f : 11.2f;
     e.pos += wind * timestep;
     vec3 delta = p + vec3(0, .84f, 0) - e.pos;
     float distance = glm::length(delta);
@@ -92,7 +92,14 @@ void Game::gunshipTick(Enemy &e) {
         return;
     }
     // A repeatable spread pattern, so a replay and rewind have identical impacts.
-    e.aim = glm::mix(e.aim, centre, .032f);
+    // Redline gunners rake a predicted lane. Once the tracers appear
+    // they can no longer track a dodge, even if the runner reverses.
+    if (aggressive()) {
+        if (phase - attackStep() <= 1.62f)
+            e.entry = lead(1.f);
+        e.aim += e.entry * attackStep();
+    } else
+        e.aim = glm::mix(e.aim, centre, .032f);
     int round = int((phase - 1.62f) * 15.f);
     if (int(floorf((phase - 1.62f - attackStep()) * 15.f)) == round)
         return;

@@ -11,7 +11,7 @@ void Game::specialistTick(Enemy &e) {
     vec3 prev = e.pos;
     const float lock = e.kind == Harrier ? 1.62f : 1.4f;
     if (t < lock) {
-        e.aim = p + vec3(0, e.kind == Scythe ? 1.38f : 1.05f, 0);
+        e.aim = p + vec3(0, e.kind == Scythe ? (e.secondPass ? .62f : 1.38f) : 1.05f, 0);
         // Keep the body on screen as it drops into the attack lane.
         vec3 slot = e.aim + (e.kind == Harrier  ? vec3(s * 7, 8, -27)
                              : e.kind == Scythe ? vec3(s * 3, .1f, -18)
@@ -24,6 +24,8 @@ void Game::specialistTick(Enemy &e) {
         return;
     }
     const float u = t - lock;
+    if (aggressive() && e.kind == Harrier && !e.locked)
+        e.aim += lead(.92f);
     e.locked = true;
     if (e.kind == Harrier) {
         // A brief flash fixes the sightline. Stay on that line and the
@@ -70,6 +72,18 @@ void Game::specialistTick(Enemy &e) {
     } else {
         // Raster across the captured deck height. Swept test against
         // Sova's stance, including crouch clearance and jump height.
+        // Low second pass on an opposite side. Show its approach all
+        // the way through the turn and leave a jump window at the lock.
+        if (aggressive() && u > 1.22f && !e.secondPass) {
+            e.secondPass = true;
+            e.locked = false;
+            e.pistol = 0;
+            e.side = -s;
+            e.start = e.pos;
+            e.age = 0;
+            e.duration = 2.48f;
+            return;
+        }
         e.pos += step * vec3(-s * 3.5f, 0, 20);
         e.yaw = 3.141593f - s * .173f;
         e.bank = 0;
