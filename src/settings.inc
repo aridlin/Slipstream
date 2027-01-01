@@ -318,7 +318,7 @@ static void verifyControlProfiles() {
     };
     S fresh;
     require(fresh.limit() == 0 && fresh.playerId.empty());
-#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && !defined(SLIPSTREAM_PLAYTEST)
     require(fresh.sharing);
 #endif
     require(fresh.match(SDLK_e) == S::Board && fresh.match(SDLK_q) == S::Pulse &&
@@ -392,6 +392,10 @@ void verifySettings() {
     const auto previousPath = themePath;
     themePath = "work/new-options-" + std::to_string(savefile::processId()) + ".txt";
     loadTheme();
+#ifdef SLIPSTREAM_PLAYTEST
+    require(!s.sharing && s.playerId.empty() && s.limit() == 0 && !telemetry.enabled());
+    saveTheme();
+#else
     require(s.sharing && Telemetry::validId(s.playerId) && s.limit() == 0 && !telemetry.enabled());
     const auto firstId = s.playerId;
     s = {};
@@ -401,6 +405,7 @@ void verifySettings() {
     saveTheme();
     loadTheme();
     require(s.sharing && s.playerId.empty());
+#endif
     const auto originalLog = logPath;
     logPath = themePath + ".beacon";
     require(savefile::write(logPath, "0 0 0\n", false) && savefile::remove(themePath));
@@ -554,6 +559,9 @@ void verifySettings() {
     press(300, 188);
     require(s.rules == FlightRules{});
     keydown(SDLK_TAB);
+#ifdef SLIPSTREAM_PLAYTEST
+    require(s.view == Settings::Display && !s.sharing && !telemetry.enabled());
+#else
     require(s.view == Settings::Data && !s.sharing && s.playerId.empty());
     press(590, 448);
     require(!s.sharing && s.playerId.empty());
@@ -574,6 +582,7 @@ void verifySettings() {
     press(490, 193);
     loadTheme();
     require(!s.sharing && s.playerId.empty() && !telemetry.enabled());
+#endif
     press(220, 111);
     press(160, 700);
     press(579, 700);

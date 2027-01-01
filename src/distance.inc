@@ -175,6 +175,9 @@ void startDistance(bool daily) {
     telemetry.leave();
     int day = daily ? Distance::utcDay() : 0;
     game.endless(day, game.difficulty, hud.settings.rules);
+#ifdef SLIPSTREAM_PLAYTEST
+    game.convoy.ranked = false;
+#endif
     distanceRun.start(game,
                       logPath.empty() ? "" : savefile::utf8(savefile::path(logPath).parent_path()) + "/",
                       testing || hud.console.practice);

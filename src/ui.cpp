@@ -252,6 +252,11 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
     float cx = width / 2, edge = width * .046f;
     const auto legible = legibleAccent(r.theme()), reversed = accentText(r.theme());
     const bool touch = pad.enabled;
+#ifdef SLIPSTREAM_PLAYTEST
+    constexpr const char *roomLabel = "PRACTICE";
+#else
+    constexpr const char *roomLabel = "MULTIPLAYER";
+#endif
     // Leave the pause controls and modal interactions available while filming.
     if (cleanFlight && !stunt.active() && mode == Mode::Running && r.opening < 0 && r.ending < 0 &&
         !room.active() && !settings.open && !wires.open && !console.open && command.empty() && resetProgress <= 0)
@@ -516,7 +521,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
         const float third = (span - 24) / 3;
         tab(Endless, edge, base + 117, third, 65, "ENDLESS", 24);
         tab(Daily, edge + third + 12, base + 117, third, 65, "DAILY", 24);
-        tab(OpenMultiplayer, edge + 2 * (third + 12), base + 117, third, 65, "MULTIPLAYER", 21);
+        tab(OpenMultiplayer, edge + 2 * (third + 12), base + 117, third, 65, roomLabel, 21);
         if (hasSave) {
             primary(edge, base + 194, half, ContinueRun, "CONTINUE");
             tab(Play, edge + half + 12, base + 194, half, 73, "NEW RUN", 25);
@@ -650,7 +655,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             }
         } else
             text(multi.x + 12, mid + 6, "[P]", 17, color);
-        text(multi.x + 52, mid + 10, "MULTIPLAYER", 30, color, true);
+        text(multi.x + 52, mid + 10, roomLabel, 30, color, true);
         if (hasSave) {
             primary(edge, 600, bw, ContinueRun, "CONTINUE");
             float left = edge + bw + 14;

@@ -9,7 +9,7 @@
 #include "telemetry.hpp"
 #include "flight.hpp"
 #include "savefile.hpp"
-#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || defined(SLIPSTREAM_PLAYTEST)
 // The Android and web ports run offline. There is no outbox or upload thread.
 struct Telemetry::State {};
 Telemetry::Telemetry() = default;

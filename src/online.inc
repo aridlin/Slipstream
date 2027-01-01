@@ -30,7 +30,13 @@ void roomAction(int id) {
     using R = RoomView;
     auto &v = hud.room;
     if (id == OpenMultiplayer && mode == Mode::Menu && !v.active()) {
+#ifdef SLIPSTREAM_PLAYTEST
+        terminalToggle();
+        hud.console.edit = "flight ";
+        hud.console.status = "CHOOSE 1-30   /   5   10   15   20   25   30";
+#else
         v.state = R::Lobby;
+#endif
         hud.hot = None;
         return;
     }

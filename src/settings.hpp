@@ -19,7 +19,7 @@ struct Settings {
         Audio,
         Difficulty,
         Data,
-#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || defined(SLIPSTREAM_PLAYTEST)
         Views = Data
 #else
         Views
@@ -63,7 +63,7 @@ struct Settings {
     int capture = -1, conflict = -1;
     bool reserved = false, resetting = false;
     bool fullscreen = false, muted = false, musicOff = false;
-#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || defined(SLIPSTREAM_PLAYTEST)
     bool sharing = false;
 #else
     bool sharing = true;

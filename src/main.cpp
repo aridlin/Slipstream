@@ -20,7 +20,7 @@
 #include <sstream>
 #include <stdexcept>
 
-#if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(_WIN32) || defined(__linux__))
+#if !defined(SLIPSTREAM_PLAYTEST) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && (defined(_WIN32) || defined(__linux__))
 #include "update.hpp"
 #define SLIPSTREAM_DESKTOP_UPDATER
 #endif
@@ -122,7 +122,11 @@ struct App {
     };
     FlightGraphics *shared = nullptr;
     const char *profileName(bool story) const {
+#ifdef SLIPSTREAM_PLAYTEST
+        return preview ? "Slipstream-07-test-preview" : story ? "Slipstream-07-test-story" : "Slipstream-07-test";
+#else
         return preview ? "Slipstream-preview" : story ? "Slipstream-story" : "Slipstream";
+#endif
     }
     void init(uint32_t seed, int diff, bool check, bool story = false, SDL_Window *host = nullptr) {
         testing = check;
@@ -230,6 +234,10 @@ struct App {
             hud.init();
         }
 
+#ifdef SLIPSTREAM_PLAYTEST
+        if (!host)
+            SDL_SetWindowTitle(window, "Slipstream 0.7 playtest");
+#endif
         hud.fromRookfall = storyMenu;
         hud.offerIntro = !preview && !inheritedDisplay && !storyMenu;
         if (!sound.open()) {
@@ -1889,7 +1897,12 @@ extern "C" int slipstream_main(int argc, char **argv) {
 #else
 int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
 #endif
-#ifdef SLIPSTREAM_DESKTOP_UPDATER
+#ifdef SLIPSTREAM_PLAYTEST
+    if (!host && argc == 2 && std::string(argv[1]) == "--version") {
+        std::cout << "Slipstream 0.7 playtest (offline)\n";
+        return 0;
+    }
+#elif defined(SLIPSTREAM_DESKTOP_UPDATER)
     std::filesystem::path notices;
     if (!host) {
         if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {

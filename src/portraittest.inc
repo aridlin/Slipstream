@@ -51,9 +51,20 @@ void verifyPortrait() {
     hud.settings.selectPreset(FlightRules::Standard);
     applyRules();
     keydown(SDLK_F9);
+#ifdef SLIPSTREAM_PLAYTEST
+    require(std::string(profileName(false)) == "Slipstream-07-test" && !telemetry.enabled(),
+            "Playtest profile is not isolated");
+    keydown(SDLK_p);
+    require(hud.console.open && !hud.room.active(), "Practice did not open");
+    frame("work/playtest-practice.png");
+    keydown(SDLK_2);
+    keydown(SDLK_5);
+    keydown(SDLK_RETURN);
+#else
     hud.console.edit = "flight 25";
     hud.console.open = true;
     executeCommand();
+#endif
     world.chase = false;
     game.started = true;
     for (int i = 0; i < 228; ++i)

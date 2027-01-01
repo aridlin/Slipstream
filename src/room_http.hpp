@@ -322,7 +322,12 @@ class FlightHTTP {
     void post(const std::string &body) {
         if (pending) return;
         pending = true;
+#ifdef SLIPSTREAM_PLAYTEST
+        (void)body;
+        invalid = true;
+#else
         invalid = body.size() > 8192;
+#endif
         if (!invalid) start(body);
     }
     bool poll(int &status, std::string &response) {

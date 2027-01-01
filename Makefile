@@ -80,6 +80,17 @@ work/section_room: tests/section_room.cpp work/obj/flight.o work/obj/combat.o wo
 work/rooms: tests/rooms.cpp $(filter-out work/obj/main.o,$(OBJECTS))
 	@test -n "$(TEST_ROOM_URL)"
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) '-DSLIPSTREAM_ROOM_URL="$(TEST_ROOM_URL)"' $^ $(LDLIBS) -o $@
+# Standalone offline builds keep test saves and unfinished runs out of release profiles.
+PLAYTEST_OBJECTS = $(patsubst src/%.cpp,work/playtest/%.o,$(wildcard src/*.cpp))
+-include $(PLAYTEST_OBJECTS:.o=.d)
+work/playtest/%.o: src/%.cpp work/banks/samples.inc $(wildcard assets/*.bin assets/*.png assets/*.xz assets/*.motion assets/*.ttf)
+	@mkdir -p work/playtest
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST -MMD -MP -c $< -o $@
+outputs/Slipstream-playtest: $(PLAYTEST_OBJECTS)
+	@mkdir -p outputs
+	$(CXX) $^ $(LDLIBS) -o $@.new
+	mv -f $@.new $@
+
 .PHONY: test-cargo
 # Generate the regular medium convoy, then take the falling shortcut on Flight 10.
 # Run separately from 'test' as both use the same stage tape filenames.

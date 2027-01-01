@@ -96,7 +96,11 @@ void verifyATM() {
     // Reproduce the fifth flight and the exact wallet from the KMF report.
     // Use real button hits and reload from disk after each boundary.
     preview = true;
+#ifdef SLIPSTREAM_PLAYTEST
+    require(std::string(profileName(true)) == "Slipstream-07-test-preview", "Missing playtest preview profile");
+#else
     require(std::string(profileName(true)) == "Slipstream-preview", "Missing preview profile");
+#endif
     preview = false;
     require(std::string(profileName(true)) != profileName(false), "Merged campaign profiles");
     Run fifth;
