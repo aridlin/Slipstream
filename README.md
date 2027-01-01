@@ -46,7 +46,7 @@ Scrap regenerates every four seconds, even on the starting deck. Three scrap aut
 
 ## First crossing
 
-Press **G** on the title screen to try the missile ride. Jump, catch the missile with **E** and jump from it onto the next aircraft. Esc skips the lesson. In a fresh campaign the first three transfers introduce the instruments gradually. Hold the Contracts control to see the full display.
+Press **G** on the title screen to try the missile ride. Jump, catch the missile with **E** and jump from it onto the next aircraft. Esc skips the lesson. In a fresh campaign the first three transfers introduce the instruments gradually. Press the Contracts control to toggle the full display.
 
 For a specific encounter, open the console with the backtick key and enter `flight 10`, replacing 10 with the flight you want. Use Standard for the full fights.
 
