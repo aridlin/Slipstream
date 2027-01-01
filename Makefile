@@ -22,7 +22,7 @@ work/obj/flight.o: src/panel.inc src/climbing.inc src/airflow.inc
 work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katana.inc
 work/obj/threats.o: src/heavymodels.inc
 work/obj/terminal.o: src/rookpanel.inc
-work/obj/main.o: src/distance.inc src/journeytest.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
+work/obj/main.o: src/distance.inc src/journeytest.inc src/portraittest.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
 work/obj/threats.o: src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
@@ -95,6 +95,7 @@ test: outputs/Slipstream work/collision work/dialogue work/check work/pilot work
 	outputs/Slipstream --verify black-sun
 	outputs/Slipstream --verify crossing
 	outputs/Slipstream --verify journey
+	outputs/Slipstream --verify portrait
 
 PREFIX ?= /usr/local
 .PHONY: install

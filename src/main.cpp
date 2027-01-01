@@ -73,6 +73,7 @@ struct App {
         restartRun();
         return true;
     }
+    bool portraitCheck = false;
     SDL_Window *window = nullptr;
     SDL_GLContext gl = nullptr;
     Game game;
@@ -127,7 +128,7 @@ struct App {
         storyMenu = story;
 #endif
 #ifdef __ANDROID__
-        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown");
         full = true;
         constexpr auto windowMode = SDL_WINDOW_FULLSCREEN_DESKTOP;
 #else
@@ -177,16 +178,25 @@ struct App {
                 SDL_GetDisplayUsableBounds(0, &bounds);
             int w = check ? 1440 : min({1600, int(bounds.w * .86f), int(bounds.h * 1.52f)});
             window =
-                SDL_CreateWindow("Slipstream", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, w * 9 / 16,
+                SDL_CreateWindow("Slipstream", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, portraitCheck ? 1440 : w * 9 / 16,
                                  SDL_WINDOW_OPENGL | windowMode | SDL_WINDOW_ALLOW_HIGHDPI |
                                      (check ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN));
             if (!window)
                 throw std::runtime_error(SDL_GetError());
             iconFor(window);
-#ifndef __EMSCRIPTEN__
-            SDL_SetWindowMinimumSize(window, 880, 540);
+#ifndef __ANDROID__
+            hud.canResize = true;
+#ifdef __EMSCRIPTEN__
+            hud.portraitLock = EM_ASM_INT({return Module['canvas'].classList.contains('portrait');});
+#else
+            SDL_SetWindowMinimumSize(window, 288, 400);
+#endif
 #endif
             gl = SDL_GL_CreateContext(window);
+            // The offscreen SDL driver keeps the initial pbuffer even after
+            // SDL_SetWindowSize. Allocate enough for both test orientations.
+            if (portraitCheck)
+                SDL_SetWindowSize(window, w, w * 9 / 16);
             if (!gl)
                 throw std::runtime_error(SDL_GetError());
         }
@@ -294,6 +304,7 @@ struct App {
 #include "touch.inc"
 #include "crossingtest.inc"
 #include "journeytest.inc"
+#include "portraittest.inc"
     void interact() {
         if (game.mantle == game.boxCraft && game.atBox && !game.pulling &&
             !(game.run.completed & Run::Power)) {
@@ -539,6 +550,9 @@ struct App {
         case OpenSettings:
             openSettings();
             break;
+        case Portrait:
+            togglePortrait();
+            break;
         case Full:
 #ifdef __ANDROID__
             break;
@@ -696,6 +710,44 @@ struct App {
             throw std::runtime_error("Opening skip leaked a jump");
         std::cout << "Departure, clean handoff and skip input passed\n";
     }
+    SDL_Rect previousWindow{};
+    bool wasFull = false, wasMaximized = false;
+    void togglePortrait() {
+        if (!hud.canResize || inheritedDisplay)
+            return;
+#ifdef __EMSCRIPTEN__
+        hud.portraitLock = EM_ASM_INT({return Module['canvas'].classList.toggle('portrait');});
+#elif !defined(__ANDROID__)
+        if (!hud.portraitLock) {
+            wasFull = full;
+            wasMaximized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
+        }
+        if (full && SDL_SetWindowFullscreen(window, 0) != 0)
+            return;
+        full = hud.settings.fullscreen = false;
+        SDL_RestoreWindow(window);
+        SDL_Rect target = previousWindow;
+        if (!hud.portraitLock) {
+            SDL_GetWindowPosition(window, &previousWindow.x, &previousWindow.y);
+            SDL_GetWindowSize(window, &previousWindow.w, &previousWindow.h);
+            SDL_Rect screen{0, 0, 1440, 1344};
+            if (!testing)
+                SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(window), &screen);
+            const int unit = std::clamp(std::min((screen.h - 64) / 16, (screen.w - 24) / 9), 32, 120);
+            target = {screen.x + (screen.w - unit * 9) / 2, screen.y + (screen.h - unit * 16) / 2,
+                      unit * 9, unit * 16};
+        }
+        SDL_SetWindowSize(window, target.w, target.h);
+        SDL_SetWindowPosition(window, target.x, target.y);
+        hud.portraitLock = !hud.portraitLock;
+        if (!hud.portraitLock) {
+            if (wasMaximized)
+                SDL_MaximizeWindow(window);
+            if (wasFull && SDL_SetWindowFullscreen(window, SDL_WINDOW_FULLSCREEN_DESKTOP) == 0)
+                full = hud.settings.fullscreen = true;
+        }
+#endif
+    }
     void keydown(SDL_Keycode k) {
         if (world.ending >= 0) {
             if (k == SDLK_SPACE || k == SDLK_ESCAPE || k == SDLK_RETURN) {
@@ -753,6 +805,10 @@ struct App {
         }
         if (k == SDLK_m) {
             act(Mute);
+            return;
+        }
+        if (k == SDLK_F9 && hud.settings.match(k) < 0) {
+            act(Portrait);
             return;
         }
         if (k == SDLK_F11 || (k == SDLK_f && mode == Mode::Menu)) {
@@ -858,8 +914,8 @@ struct App {
                     int w, h;
                     SDL_GetWindowSize(window, &w, &h);
                     if (h > 0) {
-                        float scale = 810.f / h;
-                        hud.wires.pointer(game, vec2(e.button.x, e.button.y) * scale, w * scale,
+                        auto canvas = hud.layout(w, h, mode);
+                        hud.wires.pointer(game, canvas.at(float(e.button.x) / w, float(e.button.y) / h), canvas.width,
                                           e.type == SDL_MOUSEBUTTONDOWN);
                         if (!hud.wires.open) {
                             notes |= Purchase;
@@ -1745,7 +1801,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         App a;
         uint32_t seed = a.seeds();
         int diff = 1;
-        bool story = false, reveal = false, menu = false;
+        bool story = false, reveal = false, menu = false, portrait = false;
         std::string record;
         for (int i = 1; i < argc; i++) {
             std::string arg = argv[i];
@@ -1757,6 +1813,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
                 story = true;
             else if (arg == "--black-sun")
                 reveal = story = true;
+            else if (arg == "--portrait")
+                portrait = true;
             else if (arg == "--preview")
                 a.preview = true;
             else if (arg == "--seed" && i + 1 < argc)
@@ -1766,7 +1824,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             else if (arg == "--verify" && i + 1 < argc)
                 record = argv[++i];
             else {
-                std::cout << "Slipstream [--seed hex] [--difficulty 0|1|2] [--verify input-file]\n";
+                std::cout << "Slipstream [--portrait] [--seed hex] [--difficulty 0|1|2] [--verify input-file]\n";
                 return 0;
             }
         }
@@ -1776,7 +1834,10 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         int originalW = 0, originalH = 0;
         if (host)
             SDL_GetWindowSize(host, &originalW, &originalH);
+        a.portraitCheck = record == "portrait";
         a.init(seed, diff, !record.empty(), story, host);
+        if (portrait)
+            a.togglePortrait();
         // The unlocked Rookfall title shortcut uses the same profile as the ending.
         if ((story && (!menu || reveal)) || record == "story") {
             a.act(a.hud.hasSave ? ContinueRun : Play);
@@ -1784,7 +1845,9 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         }
         if (reveal)
             a.blackSun();
-        if (record == "journey")
+        if (record == "portrait")
+            a.verifyPortrait();
+        else if (record == "journey")
             a.verifyJourney();
         else if (record == "crossing")
             a.verifyCrossing();

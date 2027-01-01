@@ -280,7 +280,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         auto q = r.vp * glm::vec4(at, 1);
         if (q.w < .04f)
             return vec2(-999);
-        return vec2(cx + cx * q.x / q.w, 405 - 405 * q.y / q.w);
+        return vec2(cx + cx * q.x / q.w, 405 - (405 + extra) * q.y / q.w);
     };
 
     // Mark sharp side transfers at the actual next wing. As it leaves
@@ -373,6 +373,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
     if (g.linked && g.peerLive && g.team.capable && g.peerFloor < 0 && glm::distance(g.p, g.peerPos) < 4.8f &&
         g.canClimb() && !g.team.busy())
         ribbon(cx, 365, grip + "  CATCH ALLY", true);
+    const auto topStart = rows.size();
     if (g.weapon || c.stage>=3)
         vitals(g, t);
     const float topRow = (g.weapon || c.stage>=3) ? 132.f : 83.f;
@@ -458,13 +459,13 @@ void HUD::flightHUD(Game &g, Renderer &r) {
                             : "WORLD  " + std::to_string(cv.world) + " M",
              17, mark);
         if (cv.supplyFX > 0)
-            ribbon(cx, 539, std::string("RESUPPLY   /   ") + (cv.gift ? gunName(cv.gift) : "ARMOUR"), true);
+            ribbon(cx, 539 + extra, std::string("RESUPPLY   /   ") + (cv.gift ? gunName(cv.gift) : "ARMOUR"), true);
         for (const auto &d : g.fleet) {
             if (!d.supply || d.wreck >= 0 || d.pose.p.z > g.p.z + 5 || g.p.z - d.pose.p.z > 123)
                 continue;
             vec2 q = project(d.pose.world({0, 5, 0}));
-            if (q.x > 50 && q.x < width - 50 && q.y > 166 && q.y < 678)
-                ribbon(q.x, q.y, "+ SUPPLY", true);
+            if (q.x > 50 && q.x < width - 50 && q.y > 166 - extra && q.y < 678 + extra)
+                ribbon(q.x, q.y + extra, "+ SUPPLY", true);
         }
     } else {
         rect(30, y, w, contracts ? 168 : 122, ink, .95f);
@@ -557,6 +558,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
         } else
             rect(x - 3, 46, 6, 14, mark);
     }
+    dock(topStart, -extra);
     // The two vanes meet at the audible catch, then lift toward the
     // reticle. The jump window is readable even when effects are muted.
     if (g.pitch < -1.02f && g.floor >= 0 && g.summon > 0 && !g.hitCue.remaining) {
@@ -577,7 +579,7 @@ void HUD::flightHUD(Game &g, Renderer &r) {
             }
         }
     }
-    const float row = !c.peaceful && (g.weapon || c.stage >= 3) ? 706 : 756;
+    const float row = extra + (!c.peaceful && (g.weapon || c.stage >= 3) ? 706 : 756);
     const float launcherX = width - 342;
     rect(launcherX, row - 20, 312, 40, ink);
     launcher(*this, {launcherX + 11, row + 6}, c.loaded || g.summon > 0, t);
@@ -745,7 +747,7 @@ void HUD::rewindHUD(Game &g, Renderer &r) {
         for (int i = 0; i < 78; i++) {
             float a = 2.399963f * i;
             vec2 dir{cosf(a), sinf(a)}, normal{-dir.y, dir.x};
-            float extent = min(cx / max(.001f, abs(dir.x)), 405 / max(.001f, abs(dir.y)));
+            float extent = min(cx / max(.001f, abs(dir.x)), (405 + extra) / max(.001f, abs(dir.y)));
             float age = fmodf(i * .731f + ease(u) * 1.6f, 1.f);
             vec2 p = vec2(cx, 405) + dir * extent * (1.09f - .51f * age);
             vec2 v = dir * (62 + 95.f * age) * wave;
@@ -754,8 +756,8 @@ void HUD::rewindHUD(Game &g, Renderer &r) {
         }
     }
     float blade = 22 + 38 * wave;
-    quad({0, 0}, {width, 0}, {width, blade * .52f}, {0, blade}, t.ink);
-    quad({0, 810}, {width, 810}, {width, 810 - blade}, {0, 810 - blade * .52f}, t.ink);
+    quad({0, -extra}, {width, -extra}, {width, blade * .52f - extra}, {0, blade - extra}, t.ink);
+    quad({0, 810 + extra}, {width, 810 + extra}, {width, 810 + extra - blade}, {0, 810 + extra - blade * .52f}, t.ink);
     quad({cx - 234, 593}, {cx + 252, 593}, {cx + 228, 694}, {cx - 258, 694}, t.ink);
     for (int i = 0; i < 2; i++) {
         vec2 origin(cx - 202 + i * 28, 630);

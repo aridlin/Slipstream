@@ -299,7 +299,11 @@ void ATM::event(const SDL_Event &e, SDL_Window *window, Game &g, const Transacti
         int w, h;
         SDL_GetWindowSize(window, &w, &h);
         if (h > 0)
-            pointer(810.f * w / h, 810.f * e.button.x / h, 810.f * e.button.y / h, g, commit);
+        {
+            Canvas canvas(w, h);
+            auto at = canvas.at(float(e.button.x) / w, float(e.button.y) / h);
+            pointer(canvas.width, at.x, at.y, g, commit);
+        }
     }
 }
 

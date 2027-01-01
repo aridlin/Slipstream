@@ -427,6 +427,15 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     }
     if (rewindPhase >= 0 && !sky.smooth())
         fov += 10 * sinf(3.14159265f * rewindPhase);
+    // Open the vertical view gradually on a narrow sensor. Keep the centre
+    // ray, angular input and all world projections on the same camera.
+    if (g.shop && !menu && g.run.stage != stages && ratio < 4.f / 3) {
+        // Match the hold's 661-unit focal length to the fitted shop UI.
+        fov = glm::degrees(2 * atanf(tanf(.5f * glm::radians(fov)) * (4.f / 3) / ratio));
+    } else if (ratio < 1.2f && !menu) {
+        const float span = powf(1.2f / max(.4f, ratio), .68f);
+        fov = min(121.f, glm::degrees(2 * atanf(tanf(.5f * glm::radians(fov)) * span)));
+    }
     vp = glm::perspective(glm::radians(fov), ratio, .055f, 610.f) * glm::transpose(camera) * T(-eye);
     const bool roomScene = room >= 0 || ending >= 11.4f;
     sky.climate = menu || roomScene || opening >= 0 || g.shop ? 0 : int(g.weather);
@@ -470,7 +479,9 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     worldSpace = true;
     if (menu) {
         float scale = clamp(ratio / 1.76f, .82f, 1.67f);
-        mat4 m = T({6.94f * scale, .08f + sinf(t * .79f) * .3f, -29.f - .7f * cosf(.39f * t)}) *
+        const bool tall = ratio < 1.f;
+        mat4 m = T({tall ? .25f : 6.94f * scale, (tall ? 2.8f : .08f) + sinf(t * .79f) * .3f,
+                    (tall ? -36.f : -29.f) - .7f * cosf(.39f * t)}) *
                  Y(2.51f + .055f * sinf(t * .3f)) * X(-.225f + .025f * cosf(t * .8f)) *
                  Z(.425f + .075f * sinf(t * .49f));
         float clear = avatar == Avatar::Sonic ? ease(form) : 0.f;
