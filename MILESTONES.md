@@ -199,3 +199,9 @@ These are private, local checks. Real cross-machine tests, a physical controller
 The stricter [demo asset check](tooling/demo_assets.md) caught the pending icon in both private 3b1a0fd archives and the generated web data source. It passed the separate procedural ink renderer objects for Linux and WebAssembly. Both archives still pass the private preview check. Keep these builds private. A clean dedicated demo, full distribution checks and source approvals are still pending.
 
 The proposed four-flight route pairs Sport flights 1 and 5 with Rush flights 10 and 15 on seed 1. Independent input tests on ed08678 completed all four on Assist and Standard with four hearts, an empty bank, no rig and a prescribed primary. Twelve normal runs and six intentional echo forks reached extraction. Twelve falls recovered automatically. This covers individual flights only. Test transitions and the complete route with new players after integration.
+
+### 0.95.1 · Continuous flight music
+
+The published 0.95.0 build faded the rhythm during glides and short waits on a wing. Long jumps also queued a piano measure on landing. The score no longer receives the airborne flag or suppresses the band while idle. Threats resolve on the beat when danger clears. Speed, style, combat, pause, rewind and volume controls retain their responses.
+
+Run `make work/score_dynamics work/score_flight`, then `work/score_dynamics` and `work/score_flight`. The old arrangement failed a paired audio comparison. The fix passed a 24-second sample comparison across hops, glides, a threat and a pause in movement, plus five minutes of event stress. Peaceful Endless seed 20819 reproduced the same 2.74-second glide and 11-transfer input tape before and after the change. These checks use the game mixer and disposable local state.

@@ -462,7 +462,7 @@ struct Sound::Mixer {
             const bool lock = !incoming.restoring && (incoming.artillery ||
                 std::any_of(incoming.slots.begin(), incoming.slots.end(),
                             [](const auto &s) { return s.active; }));
-            scoreFlight = {g.style.score(), g.floor < 0 && g.mantle < 0 && g.ride < 0,
+            scoreFlight = {g.style.score(),
                            !g.rules.peaceful && (lock || g.inCabin() || g.spinning ||
                                (g.rocket.active && g.rocket.target >= 0))};
         }

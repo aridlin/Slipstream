@@ -220,7 +220,6 @@ void Music::control(float speed, int chain, float progress, int flags, int state
         // A brief lock between two sixteenths still counts.
         arrangement.alert |= context.danger && !flight.danger;
         flight = context;
-        idle = speed < 2 && !flight.style;
     }
 }
 
@@ -243,19 +242,9 @@ void Music::conduct(int n) {
     // can't produce a stray rush of bass notes.
     if (!(n % 2)) p.grouped = p.combat > (p.grouped ? .24f : .52f);
 
-    // Keep a short jump in tempo. Let a sustained glide or an extended
-    // rest uncover the wind, except when an attack is still under way.
-    p.air = flight.airborne ? std::min(p.air + 1, 24) : 0;
-    p.still = idle && !flight.airborne && !p.pressure && !p.resolve && !p.release ? std::min(p.still + 1, 32) : 0;
-    if (p.air >= 15) p.resolve = true;
-    const float space = p.pressure ? 0.f :
-        std::max(clip((p.air - 4) / 8.f), clip((p.still - 9) / 14.f));
-    p.space += (space - p.space) * (space > p.space ? .42f : .37f);
-
-    // First grounded beat after danger, or after a long flight. Leave
-    // the touchdown clear, then let the piano answer for one measure.
+    // Resolve combat on the next beat, independently of landing.
     if (p.release) --p.release;
-    if (p.resolve && !p.pressure && !p.air && n % 4 == 0) {
+    if (p.resolve && !p.pressure && n % 4 == 0) {
         p.resolve = false;
         p.release = 16;
     }
@@ -268,7 +257,6 @@ void Music::action(int bar, int n, int chord) {
     conduct(n);
     const float combat = arrangement.combat, relief = arrangement.relief;
     const float style = arrangement.style * (1 - combat) * (1 - relief);
-    const float open = 1 - arrangement.space;
     const float e = dynamics;
     const int row = bar % 16;
     const int variation = (int((seed >> 7) & 3) + (bar / 16)) % 4;
@@ -276,7 +264,7 @@ void Music::action(int bar, int n, int chord) {
     const bool peak = e > .69f && combat < .45f && relief < .45f;
     const bool stopTime = (row == 7 || row == 15) && n >= 6 && n < 12;
     const bool answering = (bar / 16) % 2;
-    const float drive = (.62f + .31f * e) * open * (1 - .8f * relief) *
+    const float drive = (.62f + .31f * e) * (1 - .8f * relief) *
                         (1 - .23f * combat - .25f * style);
     // In combat, trade the four-on-the-floor for a lower, uneven pulse.
     // Avoid adding a musical attack to the actual lock or round.
@@ -338,24 +326,23 @@ void Music::action(int bar, int n, int chord) {
         int melody = theme[answering && row % 8 < 6 ? row ^ 8 : row][i];
         if (melody < 0 || (i == 1 && row % 4 == 3))
             continue;
-        const float stabs = open * (1 - .78f * combat - .8f * style) * (1 - relief);
+        const float stabs = (1 - .78f * combat - .8f * style) * (1 - relief);
         const float len = (i == 0 && row % 2 == 0) ? .238f : .138f;
         play(Short, melody - 12, .211f * stabs, len, -.37f);
         if (peak || i % 2 == 0) {
             play(Trumpet, melody - 12, .162f * stabs, len, .22f);
             play(Horn, melody - 24, .158f * stabs, len + .039f, -.2f);
         }
-        const float lead = style * (.16f + .84f * open);
-        play(reply ? Bow : Piano, melody, (reply ? .254f : .242f) * lead,
+        play(reply ? Bow : Piano, melody, (reply ? .254f : .242f) * style,
              i == 0 ? .54f : .37f, reply ? -.34f : .24f);
         if (i % 2 == 0) {
-            play(reply ? Piano : Bow, melody - 12, .135f * lead, .56f, reply ? .36f : -.42f, .015f);
-            play(Piano, melody, .243f * relief * open, .72f, .13f);
+            play(reply ? Piano : Bow, melody - 12, .135f * style, .56f, reply ? .36f : -.42f, .015f);
+            play(Piano, melody, .243f * relief, .72f, .13f);
         }
     }
     if (n == 0 || (n == 8 && (relief > .35f || row == 14))) {
         const float swell = (.077f + .073f * style + .098f * relief) *
-                            (1 - .58f * combat) * (.24f + .76f * open);
+                            (1 - .58f * combat);
         play(Bow, h.upper, swell, 1.17f, -.6f);
         play(Bow, h.middle, swell, 1.18f, .53f, .017f);
     }
@@ -365,7 +352,7 @@ void Music::action(int bar, int n, int chord) {
     }
     // No repeated cymbal on every kill. Leave at least two beats between
     // answers, and keep the first one clear of the actual contact.
-    if (!arrangement.accent && !arrangement.pressure && !arrangement.release && open > .5f) {
+    if (!arrangement.accent && !arrangement.pressure && !arrangement.release) {
         if (events & (Perfect | Boost | Spring | Kill)) {
             play(Short, h.upper + 12, .13f, .31f, -.35f, .064f);
             play(Piano, h.top, .16f, .53f, .33f, .084f);

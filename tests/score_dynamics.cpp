@@ -21,13 +21,12 @@ struct Meter {
 using Passage = std::array<Meter, 18>;
 Passage passage(int hz) {
     // Change on whole seconds so both control clocks sample the same events.
-    // 0..2 straight, 2..6 sustained style, 6..9 glide, 9..12 attacked,
-    // 12..15 feet back on deck, then three seconds without any movement.
+    // 0..2 straight, 2..6 sustained style, 6..9 style decay, 9..12 attacked,
+    // 12..15 threat clear, then three seconds without any movement.
     Music music;
     Passage result;
     for (int sec = 0; sec < int(result.size()); ++sec) {
-        const ScoreFlight f{sec >= 2 && sec < 9 ? 910 : 0, sec >= 6 && sec < 12,
-                            sec >= 9 && sec < 12};
+        const ScoreFlight f{sec >= 2 && sec < 9 ? 910 : 0, sec >= 9 && sec < 12};
         for (int b = 0; b < hz; ++b) {
             music.control(sec >= 15 ? 0 : 19, 0, .35f, 0, 1, false, 813, f);
             for (int i = b * rate / hz; i < (b + 1) * rate / hz; ++i) {
@@ -48,13 +47,12 @@ void pacing() {
                std::sqrt(slow[n].width / rate), slow[n].peak);
         assert(slow[n].peak < .81f);
     }
-    // A long leap exposes the wind. An actual threat restores the pulse
-    // even before touchdown. Relief leaves space, then recovers.
+    // Both movement and rest keep the band playing. Combat still resolves.
     assert(slow[5].rms() > .045);
-    assert(slow[8].rms() < slow[5].rms() * .28);
-    assert(slow[10].rms() > slow[8].rms() * 3);
+    assert(slow[8].rms() > slow[5].rms() * .65);
+    assert(slow[10].rms() > .045);
     assert(slow[13].rms() < slow[14].rms() * .8);
-    assert(slow[17].rms() < slow[1].rms() * .22);
+    assert(slow[17].rms() > slow[1].rms() * .45);
     assert(slow[5].width > slow[1].width);
 }
 
@@ -65,7 +63,7 @@ void stress() {
         const int phase = tick / 144 % 30;
         const int state = phase == 15 ? 2 : phase == 27 ? 5 : 1;
         const bool quiet = phase == 22;
-        const ScoreFlight f{tick % 4260, tick % 429 < 279, tick % 715 < 228};
+        const ScoreFlight f{tick % 4260, tick % 715 < 228};
         // Drive every event on every tick, including transitions into
         // silence, pause and retry with a new seed.
         music.control(32, 21, .981f, Perfect | Touch | Kill | Catch | Burst, state,
@@ -85,6 +83,34 @@ void stress() {
 } // namespace
 
 struct AudioTest {
+    static void jumpContinuity() {
+        // Compare equal inputs to the score across repeated one-second jumps,
+        // a long glide, a threat clearing mid-jump, and a stationary interval.
+        Sound deck, jumps;
+        deck.mixer = new Sound::Mixer;
+        jumps.mixer = new Sound::Mixer;
+        deck.mixer->enabled = jumps.mixer->enabled = true;
+        Game g;
+        g.endless(20819, 0, FlightRules::preset(FlightRules::Peaceful));
+        for (int tick = 0; tick < 24 * 60; ++tick) {
+            const bool flying = tick < 600 ? tick % 60 < 48 : tick % 240 < 207;
+            const int flags = tick == 750 ? NearMiss : 0;
+            const float speed = tick < 1080 ? 18.f : 0.f;
+            g.floor = 0;
+            deck.enemies(g);
+            g.floor = flying ? -1 : 0;
+            jumps.enemies(g);
+            for (auto *s : {&deck, &jumps})
+                s->score(speed, 3, .46f, flags, 1, false, g.seed);
+            for (int i = 0; i < rate / 60; ++i) {
+                float dl = 0, dr = 0, jl = 0, jr = 0;
+                deck.mixer->music.mix(dl, dr);
+                jumps.mixer->music.mix(jl, jr);
+                assert(dl == jl && dr == jr);
+            }
+        }
+    }
+
     static void startup() {
         for (bool masterOff : {true, false}) {
             Sound s;
@@ -118,7 +144,7 @@ struct AudioTest {
         g.style.remaining = Game::Style::window;
         g.floor = -1;
         s.enemies(g);
-        assert(m.scoreFlight.style == 915 && m.scoreFlight.airborne && !m.scoreFlight.danger);
+        assert(m.scoreFlight.style == 915 && !m.scoreFlight.danger);
         m.incoming.slots[0].active = true;
         s.enemies(g);
         assert(m.scoreFlight.danger);
@@ -151,6 +177,7 @@ struct AudioTest {
 };
 
 int main() {
+    AudioTest::jumpContinuity();
     pacing();
     AudioTest::startup();
     AudioTest::controls();

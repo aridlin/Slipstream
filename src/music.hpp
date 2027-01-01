@@ -6,7 +6,7 @@
 // One mix call adds one stereo frame at 48 kHz, independent of video timing.
 struct ScoreFlight {
     int style = 0;
-    bool airborne = false, danger = false;
+    bool danger = false;
 };
 
 class Music {
@@ -43,10 +43,9 @@ class Music {
     void play(int part, int note, float gain, float seconds, float pan, float delay = 0);
     void perform();
     ScoreFlight flight;
-    bool idle = false;
     struct Arrangement {
-        float style = 0, combat = 0, space = 0, relief = 0;
-        int air = 0, still = 0, pressure = 0, accent = 0, release = 0;
+        float style = 0, combat = 0, relief = 0;
+        int pressure = 0, accent = 0, release = 0;
         bool resolve = false, grouped = false, alert = false;
     } arrangement;
     void conduct(int n);

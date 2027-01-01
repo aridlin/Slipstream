@@ -20,7 +20,7 @@ All other manifest fields must still match the official template. This
 lets two Rookfall releases share the flight engine without changing
 their Android version codes.
 
-Standalone Slipstream 0.95.0 (17) has its own icon, saves and settings. It
+Standalone Slipstream 0.95.1 (18) has its own icon, saves and settings. It
 checks GitHub Releases for a signed manifest when launched. Gameplay remains
 available offline. A player can download an offered update or defer it.
 Before opening Android’s installer, the client verifies the APK size,
