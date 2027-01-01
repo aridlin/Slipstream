@@ -5,9 +5,11 @@ void Game::cabinTick(Enemy &e, Input i) {
     e.age += attackStep();
     e.muzzle = max(0.f, e.muzzle - dt);
     e.hit = max(0.f, e.hit - dt);
-    if (!e.pilot)
+    if (!e.pilot) {
         crashTick(e);
-    else {
+        if (!e.boarded)
+            return;
+    } else {
         e.pos += dt * (wind + vec3(-e.side * 1.8f, .52f * sinf(e.age * 2), -8));
         e.bank = std::lerp(e.bank, .045f * sinf(2 * e.age), .035f);
         e.pitch *= .968f;
@@ -16,8 +18,6 @@ void Game::cabinTick(Enemy &e, Input i) {
     grabPoint = e.pos + rot * vec3(-e.side * 1.57f, .68f, .61f);
     float pull = ease(rideTime / .44f);
     vec3 floorPoint = e.pos + rot * vec3(0, -1.19f, .82f);
-    p = glm::mix(mountPoint + wind * rideTime, floorPoint, pull);
-    p.y += .29f * sinf(pull * 3.141593f);
     roll = e.bank;
     speed = 8;
     if (rideTime < .44f) {
@@ -27,7 +27,7 @@ void Game::cabinTick(Enemy &e, Input i) {
     clinging = rideTime < .32f;
     if ((i.jump || i.dash) && rideTime > .18f) {
         // Kick out of the side hatch. Preserve the helicopter's forward lead.
-        p = e.pos + rot * vec3(-2.32f * e.side, -.63f, .3f);
+        p = rideContact(e.pos + rot * vec3(-2.32f * e.side, -.63f, .3f));
         velocity = vec3(-e.side * 7.5f - 15.f * sinf(yaw), 12.f, -8.f - 15.f * cosf(yaw));
         ride = -1;
         e.boarded = clinging = false;
@@ -39,6 +39,13 @@ void Game::cabinTick(Enemy &e, Input i) {
         flags |= Leap | Boost;
         return;
     }
+    // Keep the gunship and its occupant together when another hull
+    // interrupts the pull-up, a low pass or the descent after a pilot hit.
+    vec3 goal = glm::mix(mountPoint + wind * rideTime, floorPoint, pull);
+    goal.y += .29f * sinf(pull * 3.141593f);
+    p = rideContact(goal);
+    e.pos += p - goal;
+    grabPoint += p - goal;
     if (rideTime < .44f)
         return;
     if (i.board && !e.stolen) {

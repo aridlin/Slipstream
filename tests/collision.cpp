@@ -280,6 +280,35 @@ void mountedApproach() {
                 assert(g.floor == 0 || g.won);
             }
 }
+
+void gunshipContact() {
+    // Board a gunship passing close to a cargo load. The side hatch
+    // points towards the load, so even an early exit must stop short.
+    for (float side : {-1.f, 1.f})
+        for (int leave : {36, 76, 135}) {
+            auto g = approach(-1, {side * 5.2f, -1.6f, 4.f});
+            auto &d = g.fleet.front();
+            auto &e = g.foes.front();
+            e.kind = Gunship;
+            e.hp = 16;
+            e.side = side;
+            e.pos = d.pose.world({side * 4.f, -.2f, 4.f});
+            g.clinging = true;
+            g.rideOn(0);
+            for (int j = 0; j <= leave; ++j) {
+                Input input;
+                input.jump = j == leave;
+                g.step(input);
+                checkOutside(g);
+                assert(!g.dead && (g.inCabin() == (j < leave)));
+                if (j >= 64 && j < leave) {
+                    mat3 rot(Y(e.yaw) * X(e.pitch) * Z(e.bank));
+                    assert(glm::distance(g.p, e.pos + rot * vec3(0, -1.19f, .82f)) < .002f);
+                }
+            }
+            assert((g.flags & Leap) && !e.boarded);
+        }
+}
 } // namespace
 
 int main() {
@@ -291,5 +320,6 @@ int main() {
     cargoDoor();
     rocketContacts();
     mountedApproach();
+    gunshipContact();
     puts("Moving hull collision checks passed");
 }

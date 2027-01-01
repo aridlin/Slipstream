@@ -504,7 +504,11 @@ vec3 Game::rideContact(vec3 goal) const {
     // initial pull from a long-range grab onto the moving chassis.
     vec3 drift = p + wind * timestep;
     float step = .52f;
-    if (rideTime < .14f) {
+    if (inCabin()) {
+        // The cabin moves incrementally with the runner. Its side hatch
+        // can be more than two metres from the floor on a bailout.
+        step = glm::distance(goal, drift);
+    } else if (rideTime < .14f) {
         vec3 seat = foes[ride].entry - (clinging ? tether : vec3(0, -.4f, 0));
         step += min(1.08f, glm::distance(seat, mountPoint) * .08f);
     }
