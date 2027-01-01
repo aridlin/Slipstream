@@ -52,3 +52,11 @@ The Linux build passed make test, test-cargo, test-endless and test-rooms under 
 Thirty stereo campaign mixes at 48 kHz measured −15.6 to −14.0 LUFS, with a highest true peak of −2.0 dBTP, a maximum sample of 0.78378 and no clipped samples. Minimum mono/stereo RMS ratio was 0.9857. The game announced 126 locks and sounded 45 of 142 close passes. Eighteen 0.6.1/0.7 listening pairs are within 0.01 LU at the reported precision. The hijack clearly separates rotor, contact, cockpit, trigger and bailout. Sustained rotary fire still masks small details. Check long-session fatigue on headphones and speakers.
 
 No save reset or public deployment. Physical phones, Windows runtime, weak devices, internet play, human onboarding, rights and Steam access remain open. Chrome reports SDL's deprecated ScriptProcessorNode. Next work is 0.8, starting with Sova's second radio voice and a replay of the discarded runner after a rewind.
+
+## 0.7.1 · Flight depth
+
+0.7.0 shipped as c5baef7. Keep this patch independent of the 0.8 branch. The lens operates on camera-relative coordinates. The city, character and aircraft passes write the same depth from interpolated reciprocal W. Shop icons retain orthographic depth. Airframe stencils share the skin, and intersecting counter, weapon and muzzle parts have separate geometry.
+
+Reproduce with SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy SLIPSTREAM_DISABLE_UPDATES=1 outputs/Slipstream --verify depth in a build tree with a work directory. On Linux and an RTX 4060 Ti, the original 24-bit projection let a backing 2 mm behind a tilted plate show through on 488,016 of 746,496 samples at 120 m. The revised renderer had zero failures at 4, 30, 120 and 240 m. Translating an identical jet and camera by more than four kilometres changed 22,834 red-channel samples across 15 comparisons in the original build and zero with camera-relative projection.
+
+Two alternating runs of 240 offscreen frames per view at 1440 × 810 took 1.40–2.04 ms per frame on the original renderer and 1.43–2.09 ms with the revised projection, before the mesh edits. This is a desktop renderer comparison. It cannot predict phone performance or rule out all subpixel shimmer in the ink patterns. Keep the 0.7.0 release available for rollback.

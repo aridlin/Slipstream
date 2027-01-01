@@ -66,7 +66,8 @@ export function rig(source) {
     }
     const edge=(x,profile)=>skinEdge(x,ht(x),profile);
     function knuckle(x,a){
-      const r=(edge(x,upper)[1]-axisY(x))*.98;
+      // Keep a 16mm reveal below the new flush wing paint.
+      const r=edge(x,upper)[1]-axisY(x)-.016;
       return [s*x,axisY(x)+r*cos(a),axisZ(x)+r*sin(a)];
     }
     for(const [a,b] of [[lo,8],[8,hi]]){
