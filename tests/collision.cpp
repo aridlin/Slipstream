@@ -83,11 +83,80 @@ void finClearance() {
             }
         }
 }
+
+void checkOutside(const Game &g) {
+    const auto &d = g.fleet.front();
+    vec3 q = d.pose.local(g.p);
+    auto c = profile(d.hull(), q.x, q.z);
+    for (int k = 0; k < c.n; ++k)
+        assert(q.y >= c.parts[k].hi - .004f || q.y + 1.79f <= c.parts[k].lo + .004f);
+}
+
+void traverseCorner() {
+    for (float side : {-1.f, 1.f}) {
+        auto g = approach(-1, {0, -1.45f, 4.f});
+        g.velocity = {-side * 10, -2, -10};
+        g.yaw = side * .7854f;
+        g.speed = 14;
+        Input grip;
+        grip.grab = true;
+        grip.x = side;
+        // The hands can keep sliding diagonally across a flat roof
+        // long after the hanging body would have gone through the load.
+        for (int tick = 0; tick < 60; ++tick) {
+            g.tick(grip);
+            assert(g.mantle == 0 && !g.pulling);
+            checkOutside(g);
+        }
+        auto drop = g;
+        auto foot = drop.fleet.front().pose.local(drop.p);
+        drop.tick({});
+        assert(drop.mantle < 0 && drop.floor < 0);
+        assert(glm::distance(foot, drop.fleet.front().pose.local(drop.p)) < .01f);
+        checkOutside(drop);
+
+        grip.fire = true;
+        for (int tick = 0; tick < 60 && g.floor < 0; ++tick) {
+            g.tick(grip);
+            checkOutside(g);
+        }
+        assert(g.floor == 0 && g.mantle < 0);
+    }
+}
+
+void traverseTail() {
+    // Neither hand may carry a legal catch sideways into the fin.
+    for (float side : {-1.f, 1.f}) {
+        float x = side * .8f;
+        vec3 lip{x, roof(0, x, 11.94f), 11.94f};
+        vec3 haul{x, roof(0, x, 11.24f), 11.24f};
+        vec3 hook = lip + vec3(0, -1.54f, .43f);
+        auto g = approach(0, hook);
+        g.attach(0, hook, haul, lip);
+        Input grip;
+        grip.grab = true;
+        grip.x = -side;
+        for (int tick = 0; tick < 50; ++tick) {
+            g.tick(grip);
+            assert(g.mantle == 0 && side * g.haul.x >= .39f);
+            checkOutside(g);
+        }
+        assert(side * g.haul.x < .72f);
+        grip.fire = true;
+        for (int tick = 0; tick < 60 && g.floor < 0; ++tick) {
+            g.tick(grip);
+            checkOutside(g);
+        }
+        assert(g.floor == 0 && g.mantle < 0);
+    }
+}
 } // namespace
 
 int main() {
     wingReach();
     deckPrecision();
     finClearance();
+    traverseCorner();
+    traverseTail();
     puts("Moving hull collision checks passed");
 }

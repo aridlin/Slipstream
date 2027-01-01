@@ -51,13 +51,13 @@ Game::Hold Game::findHold(int id, vec3 b, vec3 f, bool anticipate) const {
             if (under)
                 break;
             vec3 inside = e + dir * clamp(.38f + speed * .032f, .53f, 1.14f);
-            if (d.finned() && abs(inside.x) < .46f && inside.z > 7.2f)
-                break;
             float upper = footSurface(hull, inside);
             if (upper < top - .48f || upper > top + .81f)
                 continue;
             e.y = top;
             inside.y = upper;
+            if (!clearVault(d, e, inside))
+                break;
             return {id, 0, e, inside, true};
         }
         return {};
@@ -127,7 +127,8 @@ void Game::climbTick(Input i) {
     float u = 1 - shiftTime / handTime;
     hook = glm::mix(anchor, to, ease(u));
     hook.z += .072f * sinf(u * 3.141593f);
-    p = d.pose.world(hook);
+    hook = gripMotion(d.hull(), d.old.local(p), hook);
+    p = worldContact(d.pose, d.hull(), hook);
     speed *= .985f;
     inertia *= .988f;
     if (shiftTime || !stepQueue)

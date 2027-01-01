@@ -295,6 +295,35 @@ vec3 worldContact(const Pose &pose, int hull, vec3 foot, bool grounded = false) 
     return out;
 }
 
+// A grip moves the hands independently of the boots. Stop at the hull
+// while the hands settle, and allow the vertical part of a pull-up to
+// continue even when the boots aren't high enough to move forward yet.
+vec3 gripMotion(int hull, vec3 from, vec3 to) {
+    Strike hit;
+    if (!sweepBody(hull, from, to, hit))
+        return to;
+    vec3 clear = hit.clear;
+    if (to.y > clear.y) {
+        vec3 up{clear.x, to.y, clear.z};
+        if (!sweepBody(hull, clear, up, hit))
+            return up;
+    }
+    return clear;
+}
+
+bool clearVault(const Craft &d, vec3 edge, vec3 top) {
+    Slab part;
+    if (intersects(d.hull(), top, part))
+        return false;
+    if (!d.finned())
+        return true;
+    // Both endpoints can be clear when a diagonal vault cuts across the fin.
+    for (int j = 0; j <= 4; ++j)
+        if (touchesFin(glm::mix(edge, top, j * .25f)))
+            return false;
+    return true;
+}
+
 bool insideHold(vec3 q) {
     return q.z <= 1.5f && q.z >= bulkhead + bodyRadius && abs(q.x) <= doorway - bodyRadius && q.y >= -.025f &&
            q.y + bodyHeight <= clearance + .01f;
@@ -419,8 +448,13 @@ void Game::land(int id, float y) {
 #include "climbing.inc"
 void Game::detach() {
     resetClimb();
-    auto &m = fleet[mantle].pose;
-    carry = m.v - wind;
+    auto &d = fleet[mantle];
+    auto &m = d.pose;
+    // This tick already advanced the fleet. Release at the current grip,
+    // inheriting the motion of the actual contact point including bank.
+    vec3 from = p;
+    p = worldContact(m, d.hull(), d.old.local(from));
+    carry = (p - from) / timestep - wind;
     vec3 outward = lip - haul;
     outward.y = 0;
     velocity = m.rot * glm::normalize(outward) * 1.75f;
@@ -463,12 +497,15 @@ void Game::edgeTick(Input i) {
         if (abs(i.x) > .05f && !atBox) {
             vec3 change = side * (i.x * 2.7f * timestep);
             vec3 edge = lip + change, top = haul + change;
-            float y = roof(d.hull(), edge.x, edge.z), z = roof(d.hull(), top.x, top.z);
-            if (abs(y - lip.y) < .12f && abs(z - haul.y) < .13f) {
-                anchor += change + vec3(0, y - lip.y, 0);
-                lip = {edge.x, y, edge.z};
-                haul = {top.x, z, top.z};
-                hook += change;
+            edge.y = footSurface(d.hull(), edge);
+            top.y = footSurface(d.hull(), top);
+            vec3 rest = edge - forward * .43f - vec3(0, 1.54f, 0);
+            Slab part;
+            if (abs(edge.y - lip.y) < .12f && abs(top.y - haul.y) < .13f &&
+                clearVault(d, edge, top) && !intersects(d.hull(), rest, part)) {
+                anchor += edge - lip;
+                lip = edge;
+                haul = top;
                 if (panelInReach(*this)) {
                     holdPanel(*this);
                     forward = {-1, 0, 0};
@@ -484,7 +521,8 @@ void Game::edgeTick(Input i) {
             hook.y = std::lerp(anchor.y, to.y, ease((t - .45f) / .55f));
         } else
             hook = glm::mix(anchor, to, ease(gripAge / .21f));
-        p = m.world(hook);
+        hook = gripMotion(d.hull(), d.old.local(p), hook);
+        p = worldContact(m, d.hull(), hook);
         speed *= .985f;
         inertia *= .988f;
         // A second hand pulls up. Space vaults, with an early press keeping
@@ -603,7 +641,9 @@ void Game::contacts(vec3 from, Input input) {
         if (grabHands(input) && !on && !fin) {
             Hold h = findHold(i, b, f);
             if (h.ready) {
-                attach(i, b, h.top, h.edge);
+                vec3 contact = gripMotion(heli, a, b);
+                p = worldContact(m, heli, contact);
+                attach(i, contact, h.top, h.edge);
                 hands = grabHands(input);
                 if (h.rung) {
                     rung = h.rung;
@@ -878,7 +918,8 @@ void Game::moveRunner(Input i) {
         edgeTick(i);
         if (mantle < 0 || !pulling)
             return;
-        auto &m = fleet[mantle].pose;
+        auto &d = fleet[mantle];
+        auto &m = d.pose;
         grip += dt;
         if (i.jump)
             buffer = .34f;
@@ -890,9 +931,16 @@ void Game::moveRunner(Input i) {
         float delay = .53f * ease((haul.y - hook.y) / .72f);
         vec3 path = glm::mix(hook, haul, ease((u - delay) / (1 - delay)));
         path.y = std::lerp(hook.y, haul.y, lift) + .055f * sinf(u * 3.141593f);
-        p = m.world(path);
+        path = gripMotion(d.hull(), d.old.local(from), path);
+        p = worldContact(m, d.hull(), path, u >= 1);
         speed = std::lerp(speed, glm::length(inertia), .19f);
         if (u >= 1) {
+            // Never report a landing on the wrong side of an obstruction.
+            if (glm::distance(path, haul) > .005f) {
+                p = from;
+                detach();
+                return;
+            }
             int id = mantle;
             vec3 wish = vec3(cosf(yaw), 0, -sinf(yaw)) * i.x + vec3(-sinf(yaw), 0, -cosf(yaw)) * i.f;
             velocity = inertia;
