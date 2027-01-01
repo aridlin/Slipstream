@@ -2,7 +2,6 @@
 // the moving cabin frame, then the runner can turn and aim independently.
 void Game::cabinTick(Enemy &e, Input i) {
     constexpr float dt = timestep;
-    elapsed += dt;
     e.age += attackStep();
     e.muzzle = max(0.f, e.muzzle - dt);
     e.hit = max(0.f, e.hit - dt);

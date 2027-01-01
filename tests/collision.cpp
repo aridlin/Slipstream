@@ -82,6 +82,14 @@ void finClearance() {
                 assert((g.flags & Bump) && !g.dashLeft && side * q.x >= .39f);
             }
         }
+    // A direct drop onto the narrow crown must slide off it. Previously
+    // gravity kept accumulating while the runner stayed fixed in midair.
+    auto drop = approach(0, {.04f, 4.12f, 12.6f});
+    drop.velocity.y = -10;
+    for (int j = 0; j < 20; ++j)
+        drop.tick({});
+    vec3 q = drop.fleet.front().pose.local(drop.p);
+    assert(q.x > .39f && q.y < 3.f && drop.floor < 0);
 }
 
 void checkOutside(const Game &g) {
@@ -238,6 +246,40 @@ void rocketContacts() {
         assert(abs(glm::distance(start, g.blastPoint) - .07f) < .002f);
     }
 }
+
+void mountedApproach() {
+    for (int kind : {Kite, Dart})
+        for (bool hanging : {true, false})
+            for (int style : {0, 3, 5}) {
+                auto g = approach(style, {});
+                auto &d = g.fleet.front();
+                g.started = true;
+                g.clinging = hanging;
+                g.tether = {0, 2.06f, -.74f};
+                // Dive in below the edge of the flying wing, or come in
+                // high enough to hit the fin or the carrier's lintel.
+                g.p = d.pose.world({0, style == 3 ? -2.5f : 2.1f, 14.f});
+                auto &e = g.foes.front();
+                e.hp = 5;
+                e.kind = kind;
+                e.pos = g.p + (hanging ? g.tether : vec3(0, -.4f, 0));
+                g.rideOn(0);
+                Input hold;
+                hold.grab = hanging;
+                for (int j = 0; j < 340 && g.ride >= 0; ++j) {
+                    float before = g.elapsed;
+                    auto prev = d.pose.local(g.p);
+                    g.step(hold);
+                    assert(abs((g.elapsed - before) - timestep) < .00001f);
+                    checkOutside(g);
+                    assert(glm::distance(prev, d.pose.local(g.p)) < .65f);
+                }
+                assert(!g.dead && g.ride < 0);
+                for (int j = 0; j < 120 && g.floor < 0 && !g.won; ++j)
+                    g.step({});
+                assert(g.floor == 0 || g.won);
+            }
+}
 } // namespace
 
 int main() {
@@ -248,5 +290,6 @@ int main() {
     traverseTail();
     cargoDoor();
     rocketContacts();
+    mountedApproach();
     puts("Moving hull collision checks passed");
 }

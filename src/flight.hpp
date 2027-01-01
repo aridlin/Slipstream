@@ -234,6 +234,7 @@ struct Game {
         return scaled / 100;
     }
     void rideOn(int index);
+    vec3 rideContact(vec3 goal) const;
     void rideTick(Input i);
     static constexpr float panelLatchPoint = .55f;
     float panelProgress = 0, moduleFX = 0, panelPose = 0;

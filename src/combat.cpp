@@ -576,15 +576,14 @@ void Game::rideTick(Input i) {
         cabinTick(e, i);
         return;
     }
-    if (e.kind == Dart) {
-        if (started && !clinging)
-            elapsed += timestep;
+    if (e.kind == Dart)
         extractModule(i);
-    }
     float u = sat(rideTime / rideLength);
     auto &deck = fleet[rideGoal];
     float h = e.kind == Kite ? .39f : .34f;
-    vec3 end = deck.pose.world({0, clinging ? 2.85f : 1.02f, deck.compact() ? .72f : 3.72f});
+    // Approach a conventional tail to one side of the fin.
+    float lane = deck.finned() ? e.side * .95f : 0.f;
+    vec3 end = deck.pose.world({lane, clinging ? 2.85f : 1.02f, deck.compact() ? .72f : 3.72f});
     vec3 start = e.entry + wind * rideTime;
     e.pos = glm::mix(start, end, u) + vec3(0, 3.8f * sinf(u * 3.141593f), 0);
     e.yaw = atan2f(start.x - end.x, start.z - end.z);
@@ -592,8 +591,6 @@ void Game::rideTick(Input i) {
     e.bank = e.side * .4f * sinf(6.28318f * u);
     vec3 destination = e.pos + vec3(0, h, 0);
     if (clinging) {
-        if (started)
-            elapsed += timestep;
         // The wrist stays pinned under the chassis while the legs swing
         // out in a bank. The approach blends from the actual jump point.
         float swing = sinf(rideTime * 10.f) * (1.f - u);
@@ -603,7 +600,11 @@ void Game::rideTick(Input i) {
         if ((leftSnag ? i.grab : i.fire) && e.kind == Hornet)
             tearing = true;
     }
-    p = glm::mix(mountPoint + wind * rideTime, destination, ease(rideTime / .135f));
+    auto goal = glm::mix(mountPoint + wind * rideTime, destination, ease(rideTime / .135f));
+    p = rideContact(goal);
+    e.pos += p - goal;
+    if (clinging)
+        grabPoint += p - goal;
     speed = glm::distance(end, start) / rideLength;
     roll = e.bank * .23f;
     // A deliberate jump takes priority over an FPV rip on the same tick.
@@ -699,16 +700,15 @@ void Game::combat(Input i) {
     const bool wasRiding = ride >= 0;
     scavenge(i);
     const bool occupied = clinging || inCabin() || (onMissile() && i.board);
-    if (ride >= 0) {
+    // A catch made by scavenge already moved with the fleet this step.
+    // Start the ride on the next tick, just like boarding from above.
+    if (wasRiding && ride >= 0) {
         fade(dashFX);
         fade(padFX);
         fade(perfectFX);
         fade(landingFX);
         fade(takeoffFX);
-        // A jump used to reach a grab cannot also spend it on that tick.
-        Input rider = i;
-        rider.jump = wasRiding && i.jump;
-        rideTick(rider);
+        rideTick(i);
     }
     Input gear = i;
     if (occupied)

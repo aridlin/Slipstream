@@ -22,8 +22,11 @@ Game intercept(bool underslung = false, int stage = 5) {
     i.board = !underslung;
     g.step(i);
     i.jump = false;
-    for (int j = 0; j < 100 && g.ride < 0; ++j)
+    for (int j = 0; j < 100 && g.ride < 0; ++j) {
+        float clock = g.elapsed;
         g.step(i);
+        assert(abs(g.elapsed - clock - timestep) < .00001f);
+    }
     assert(g.ride == 0 && g.clinging == underslung && !g.dead);
     assert(!g.run.airburst && !g.moduleFX && !g.panelOpen());
     return g;

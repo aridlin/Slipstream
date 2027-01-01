@@ -497,6 +497,58 @@ void Game::detach() {
     grip = hang = buffer = releaseGrace = repairGrace = 0;
 }
 
+// A ride follows a scripted arc. Keep the rider on the clear side of a
+// fin, deck or lintel even if the player jumps off halfway through it.
+vec3 Game::rideContact(vec3 goal) const {
+    // Bound the catch-up step after a blocked arc. Leave room for the
+    // initial pull from a long-range grab onto the moving chassis.
+    vec3 drift = p + wind * timestep;
+    float step = .52f;
+    if (rideTime < .14f) {
+        vec3 seat = foes[ride].entry - (clinging ? tether : vec3(0, -.4f, 0));
+        step += min(1.08f, glm::distance(seat, mountPoint) * .08f);
+    }
+    if (glm::distance(goal, drift) > step)
+        goal = drift + glm::normalize(goal - drift) * step;
+    for (const auto &d : fleet) {
+        if (d.wreck >= 0)
+            continue;
+        auto b = d.pose.local(goal);
+        if (!nearHull(d, b, step + .25f))
+            continue;
+        auto a = d.old.local(p);
+        int hull = d.hull();
+        Strike hit;
+        if (!sweepBody(hull, a, b, hit))
+            continue;
+        vec3 safe = hit.clear;
+        // Slide along the underside of an overhang. Its height can vary
+        // across the step, particularly at the cargo bay roof.
+        if (safe.y + bodyHeight <= hit.solid.lo + .01f) {
+            vec3 slide{b.x, hit.solid.lo - bodyHeight - .005f, b.z};
+            auto c = profile(hull, b.x, b.z);
+            for (int k = 0; k < c.n; ++k)
+                if (c.parts[k].lo > safe.y)
+                    slide.y = min(slide.y, c.parts[k].lo - bodyHeight - .005f);
+            if (abs(slide.y - safe.y) < .15f && !sweepBody(hull, safe, slide, hit))
+                safe = slide;
+        } else if (safe.y >= hit.solid.hi - .006f) {
+            // A fin is not a landing pad. Move across its top until
+            // the rest of the descent is clear.
+            vec3 slide{b.x, hit.solid.hi + .003f, b.z};
+            if (!sweepBody(hull, safe, slide, hit))
+                safe = slide;
+        } else {
+            // Rise beside the deck before trying to cross the edge.
+            vec3 slide{safe.x, b.y, safe.z};
+            if (!sweepBody(hull, safe, slide, hit))
+                safe = slide;
+        }
+        goal = worldContact(d.pose, hull, safe);
+    }
+    return goal;
+}
+
 void Game::edgeTick(Input i) {
     auto &d = fleet[mantle];
     auto &m = d.pose;
@@ -767,7 +819,11 @@ void Game::contacts(vec3 from, Input input) {
                 support({safe.x, top, safe.z});
                 return;
             }
-            if (safe.y + bodyHeight <= hit.solid.lo + .006f) {
+            if (fin && safe.y >= hit.solid.hi - .006f) {
+                // First clear the narrow crown sideways. A diagonal move
+                // down and out would immediately strike the same fin.
+                safe.x = fix.x;
+            } else if (safe.y + bodyHeight <= hit.solid.lo + .006f) {
                 velocity.y = min(velocity.y, -.35f);
                 safe.y = min(safe.y, hit.solid.lo - bodyHeight - .003f);
             } else {
@@ -923,12 +979,12 @@ void Game::moveRunner(Input i) {
         slideLatch = false;
     if (ride >= 0 || mantle >= 0)
         fallGrace = recoveryFX = 0;
-    if (ride >= 0)
-        return;
     if (i.jump || i.dash || abs(i.x) + abs(i.f) > .05f)
         started = true;
     if (started)
         elapsed += dt;
+    if (ride >= 0)
+        return;
     auto fade = [&](float &a) { a = max(0.f, a - dt); };
     fade(buffer);
     fade(hang);
