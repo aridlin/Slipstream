@@ -1,18 +1,18 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.7.1**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.95.0**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
 ![A jump between a running jet and a flying wing](docs/flight.png)
 
-## Private 0.95 preview
+## Flight School and campaign saves
 
-Press **L** at the title to switch between three campaigns. An existing save in this profile stays in Slot 1. Each campaign keeps its own bank, upgrades, suits, times and beacon. Starting over in an occupied slot needs a separate confirmation. The preview uses its own profile, separate from the public installation.
+Press **L** at the title to switch between three campaigns. An existing save in this profile stays in Slot 1. Each campaign keeps its own bank, upgrades, suits, times and beacon. Starting over in an occupied slot needs a separate confirmation. Press **Enter** to cancel a replacement or **Y** to confirm. Back up the profile before downgrading. Older builds see only Slot 1. In a browser, use one tab per campaign.
 
 Choose **Flight School** at the title or press **K**. All seven lessons are open, from the first deck jump through the missile ride. Retry instantly with **R**. Each result shows what earned the medal or why a move failed. Personal bests and optional hints stay separate from the campaign.
 
-Press **I** on the title screen to inspect your flight suit. Clear flights 5, 15 and 30 to earn Courier, Static and Afterimage. Up and down turn the pilot. Tab spreads the wings. Press Enter to equip the design. Both pilots see each other's choices on the Linux preview's LAN relay.
+Press **I** on the title screen to inspect your flight suit. Clear flights 5, 15 and 30 to earn Courier, Static and Afterimage. Up and down turn the pilot. Tab spreads the wings. Press Enter to equip the design. Both pilots see each other's choices when playing together on matching builds.
 
 An SDL game controller can navigate the title, fly, board, rescue a partner and operate the replay camera. Open **View** at the title or in solo pause for remapping and stick options. The preview guide includes [the controller layout and flight drills](tooling/preview.md).
 
@@ -22,7 +22,7 @@ The occasional radio exchange follows your actions. Jump off the previous flight
 
 Choose **Multiplayer** on the title screen or press **P**. Host a Race or Co-op room and give the other pilot the six-digit code. They choose **Join with code**. Both players get the same Rush course and standard handling. Multiplayer starts with fresh gear and leaves solo saves and bank balances alone. Linux needs libcurl.so.4 to play online.
 
-**Sprint** in the 0.9 multiplayer test build is a three-heat race over flights 1, 3 and 5. Press **S** in the lobby to host. Fresh kits and a short countdown replace the shop. The first finish received by the room wins each point. Both players choose Next Heat to continue or Rematch at the end. A rematch repeats the seed with scores reset. This requires the updated room service.
+**Sprint** is a three-heat race over flights 1, 3 and 5. Press **S** in the lobby to host. Fresh kits and a short countdown replace the shop. The first finish received by the room wins each point. Both players choose Next Heat to continue or Rematch at the end. A rematch repeats the seed with scores reset. This requires the updated room service.
 
 **Race** awards one point per stage to the first pilot across the finish. The most points after 30 stages wins. Both pilots get their own shop choices. If both go down, replay the stage with the original gear and score.
 
@@ -38,7 +38,7 @@ In Co-op, both pilots need version 0.6.0 or later for these moves.
 - Aim at your ally within 24 m. Press **B** to toss one scrap or **G** to throw a special gun. The receiver needs a free slot for a gun they don’t already own. The Riveter stays with its pilot.
 - Stand on the forward fuselage of a full-size finned jet and hold **E** (Use). Steer with WASD and look up or down for altitude. The other pilot can keep moving and firing from the wing. Release Use to let the jet settle back into formation.
 
-### Gunship crew · 0.9 preview
+### Gunship crew
 
 For an offline lesson, use the console commands `pilot` or `gunner`. On desktop you can also start with `--drill pilot` or `--drill gunner`. Hold **R** to retry. The other seat is scripted for practice.
 
@@ -48,7 +48,7 @@ The second pilot can use **E** to catch the cable from up to 21 m away with a cl
 
 For a rescue without the ship, the falling pilot can reach up with a free hand. Have the other pilot hold grip from the deck. Reaching together extends the catch to 7.6 m. A longer rescue still needs a harpoon.
 
-The private Linux preview starts offline. For optional LAN play, follow the two launch commands in [the preview guide](tooling/preview.md). Both pilots should use the same preview. There is no public relay fallback in this build.
+For co-op and Sprint, update both clients to the same version before opening a room.
 
 ## Endless and Daily
 
@@ -69,15 +69,15 @@ Click the sliders beside **Endless** or press **U** on the title screen. Press *
 
 Custom flights stay off the global boards. A completed combat run can leave a local best ghost for the same course and rules. Changing the camera keeps that ghost. There is one custom ghost slot, separate from regular Endless and Daily. Retry keeps the same course. Quick launch with **E** or **D** still uses your usual settings.
 
-### Ghost Race · 0.9 playtest
+### Ghost Race
 
 Press **V** at the title screen. Pick a flight, a four-digit seed, a route, a difficulty, a weapon and a rig. Type the seed, tap the number for a keypad, or press **N** for a new one. Press **Enter** to fly. You can aim before moving. Each attempt lasts up to three minutes of flight time, with no rewinds. The clock measures simulation time, so Time Slip slows both pilots and the clock. These runs are unranked and leave your campaign alone.
 
 - **C** copies a challenge before takeoff or your run after a finish. Inside setup, **V** imports a friend's code. On the web, copy the selected text or paste into the flight code field and choose Import. Check the course, time and peak style, then race their ghost or press **W** to watch the full run.
 - Press **R** to retry, **G** to race your own finish or **B** to return to setup. **L** in setup loads your last local finish.
-- In the Linux playtest **S** writes a file to the configured Clips folder. Drop a `.slip` file on the title screen or launch with `--ghost path/to/flight.slip`. Use matching builds. The game checks the inputs by flying the course again. No account or leaderboard is involved.
+- On Linux **S** writes a file to the configured Clips folder. Drop a `.slip` file on the title screen or launch with `--ghost path/to/flight.slip`. Use matching builds. The game checks the inputs by flying the course again. No account or leaderboard is involved.
 
-### Flight replay · Linux playtest
+### Flight replay
 
 Pause a solo flight and press **F8** or choose **Replay**. You can also review a missed landing from the loss screen. The viewer keeps up to 30 seconds of flight simulation in memory, including abandoned paths across rewinds. Events that replace the world can shorten the history. **Esc** returns to the paused game. A new flight clears the recording.
 
@@ -85,8 +85,8 @@ Pause a solo flight and press **F8** or choose **Replay**. You can also review a
 - **Tab** cycles normal, half, quarter and eighth speed. **H** hides the controls. Click or tap to show them.
 - **1** selects first person, **2** chase, **3** orbit and **4** free camera. Drag to turn, scroll to zoom, use WASD and Q/E to move and hold Shift for faster travel.
 - For a moving camera, pause near the start, choose orbit, frame the pilot and press **K**. Move along the timeline, reframe and press **K** again. Play from the start to see the move. Press **K** on an existing key to remove it. A rewind cuts between views.
-- In the local Linux preview, press **X** or **Save MP4** to render the full buffer from the selected camera at the chosen speed. Set your window size first. **F9** on the title screen gives you a vertical frame. The export excludes the interface. Playback and MP4 export use the game's effects mix, including the master level and mute switch, with music and dialogue omitted.
-- The Linux exporter requires FFmpeg with libx264 and AAC on PATH. Set `SLIPSTREAM_CLIP_DIR` to an existing absolute folder on a secondary drive before launching. The local preview launcher sets this for you. Allow 1 GiB for a normal clip and 6 GiB for a full eighth-speed clip. Resizing during a save cancels it. **Esc** cancels a save and keeps the viewer open.
+- On Linux, press **X** or **Save MP4** to render the full buffer from the selected camera at the chosen speed. Set your window size first. **F9** on the title screen gives you a vertical frame. The export excludes the interface. Playback and MP4 export use the game's effects mix, including the master level and mute switch, with music and dialogue omitted.
+- The Linux exporter requires FFmpeg with libx264 and AAC on PATH. Set `SLIPSTREAM_CLIP_DIR` to an existing absolute folder on a secondary drive before launching. Allow 1 GiB for a normal clip and 6 GiB for a full eighth-speed clip. Resizing during a save cancels it. **Esc** cancels a save and keeps the viewer open.
 
 ### Vertical recording
 
@@ -242,7 +242,7 @@ Open **Settings** from the main menu or pause screen, or press **F1**. The defau
 
 **Settings → Display → Style meter** ranks each chain from D through SSS to SLIPSTREAM. Mix tricks and takedowns at speed or in midair for up to **3×** points. A movement trick scores once per aircraft. The segmented bar fills toward the next rank. After 1.35 seconds without a trick, your score starts to fall. An impact or a 3.8-second gap ends the chain. Rewinding restores the earlier chain. Style has no effect on pay or damage.
 
-The private 0.95 preview disables telemetry. In the regular desktop release, **Settings → Data** starts with stage summaries and cross-run linking enabled for new profiles. Each profile gets a random identifier. You can turn off linking separately or disable all sharing. Saved choices stay in effect. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
+In the desktop release, **Settings → Data** starts with stage summaries and cross-run linking enabled for new profiles. Each profile gets a random identifier. You can turn off linking separately or disable all sharing. Saved choices stay in effect. The collector receives gameplay counts, timing and outcome. The game sends no names or hardware identifiers. Turning sharing off clears the local queue. See the [collector guide](tooling/telemetry/README.md).
 
 Choose **Theme** on the main menu or pause screen, or press **T** at any time to cycle through Orange, Blue, Mint, Violet and Mono. The change applies immediately to the aircraft, suit, weapons, shop and interface. The sky stays grayscale. The game remembers your choice between launches.
 
