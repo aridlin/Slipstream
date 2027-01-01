@@ -662,7 +662,7 @@ void Game::attach(int id, vec3 a, vec3 b, vec3 edge) {
     gliding = diving = false;
     hang = 0;
 }
-void Game::contacts(vec3 from, Input input) {
+void Game::contacts(vec3 from, Input input, const Hold *shown) {
     // Sweep the feet, shoulders and reach ahead in deck space.
     int oldFloor = floor;
     const float margin = grabHands(input) ? rules.reach(holdRadius()) : bodyRadius;
@@ -676,7 +676,8 @@ void Game::contacts(vec3 from, Input input) {
             continue;
         auto &m = d.pose;
         vec3 b = m.local(p);
-        if (!nearHull(d, b, margin))
+        bool visible = shown && shown->craft == i && shown->ready;
+        if (!visible && !nearHull(d, b, margin))
             continue;
         vec3 a = d.old.local(from);
         vec3 f = glm::transpose(m.rot) * dir;
@@ -747,8 +748,13 @@ void Game::contacts(vec3 from, Input input) {
         }
         if (grabHands(input) && !on && !fin) {
             Hold h = findHold(i, b, f);
+            // The input was sampled at a, before gravity and the fleet
+            // advanced. Honour that exact grip for this step only.
+            bool atStart = !h.ready && visible && velocity.y < 3.6f;
+            if (atStart)
+                h = *shown;
             if (h.ready) {
-                vec3 contact = gripMotion(heli, a, b);
+                vec3 contact = atStart ? a : gripMotion(heli, a, b);
                 p = worldContact(m, heli, contact);
                 attach(i, contact, h.top, h.edge);
                 hands = grabHands(input);
@@ -856,7 +862,7 @@ void Game::contacts(vec3 from, Input input) {
 
 // Follow the centre of mass at the physics rate, independent of render FPS.
 // Only the view and rig consume these values. They never steer a jump.
-void Game::poseTick() {
+void Game::poseTick(bool holdReady) {
     if (flags & Touch)
         weightSpeed += clamp(slam, .15f, 1.f) * 25.f;
     if (flags & Catch)
@@ -874,8 +880,7 @@ void Game::poseTick() {
     airborne = moveTo(airborne, floor < 0 ? 1.f : 0.f, timestep * 8.6f);
     rush = std::lerp(rush, ease(dashFX / .33f), .18f);
     tuck = std::lerp(tuck, (floor < 0 && mantle < 0) ? sat(velocity.y / 9.f) : 0.f, .097f);
-    readyHand =
-        moveTo(readyHand, (floor < 0 && !fleet.empty() && nextHold().ready) ? 1.f : 0.f, 12.f * timestep);
+    readyHand = moveTo(readyHand, holdReady ? 1.f : 0.f, 12.f * timestep);
 }
 // Reel in convoy space. The regular movement sweep still resolves the entire
 // step against hulls, so a line through an aircraft cannot move us through it.
@@ -966,7 +971,8 @@ void Game::moveRunner(Input i) {
             rocketCarry = max(rocketCarry, .78f);
         }
     }
-    poseTick();
+    const Hold shown = floor < 0 ? nextHold() : Hold{};
+    poseTick(shown.ready);
     rocketCarry = floor < 0 ? max(0.f,rocketCarry-timestep) : 0.f;
     if (run.rotary && i.board && (run.scrap || run.belt))
         i.hold = false;
@@ -1211,7 +1217,7 @@ void Game::moveRunner(Input i) {
     p += dt * velocity;
     if (grounded)
         velocity.y = 0;
-    contacts(from, i);
+    contacts(from, i, &shown);
     if (floor < 0 || (flags & Bump))
         slideTime = 0;
     speed = glm::length(vec2(velocity.x, velocity.z));

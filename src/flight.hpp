@@ -311,7 +311,7 @@ struct Game {
     void approach(Enemy &e);
     void arrivalTick(Enemy &e);
     void flybyTick(Enemy &e);
-    void poseTick();
+    void poseTick(bool holdReady);
     void wreckCraft(int id);
     float pulseRange() const { return run.kit == Run::BroadPulse ? 32.f : 16.f; }
     float yb = 1.f;
@@ -370,7 +370,7 @@ struct Game {
     void moveRunner(Input i);
     float localDeckY() const;
     void checkFall();
-    void contacts(vec3 from, Input i = {});
+    void contacts(vec3 from, Input i = {}, const Hold *shown = nullptr);
     void attach(int id, vec3 a, vec3 b, vec3 edge);
     void land(int id, float y);
     vec3 target(int id, float ahead = 0) const;

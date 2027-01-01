@@ -100,6 +100,26 @@ void checkOutside(const Game &g) {
         assert(q.y >= c.parts[k].hi - .004f || q.y + 1.79f <= c.parts[k].lo + .004f);
 }
 
+void lastReach() {
+    auto g = approach(-1, {0, -2.47f, 4.2f});
+    g.velocity = {0, -9, 0};
+    auto marker = g.nextHold();
+    assert(marker.ready);
+    auto late = g;
+    Input grip;
+    grip.grab = true;
+    g.tick(grip);
+    assert(g.mantle == 0 && (g.flags & Catch));
+    assert(glm::distance(marker.edge, g.lip) < .001f);
+    checkOutside(g);
+    // This is a response to the visible marker, not extra reach on a
+    // subsequent tick when the runner is already out of range.
+    late.tick({});
+    assert(!late.nextHold().ready);
+    late.tick(grip);
+    assert(late.mantle < 0 && !(late.flags & Catch));
+}
+
 void slopingVault() {
     // A long diagonal catch at the pointed end of a wing. The landing
     // spot is a few centimetres below the edge, enough to snag the toes.
@@ -368,6 +388,7 @@ int main() {
     wingReach();
     deckPrecision();
     finClearance();
+    lastReach();
     slopingVault();
     traverseCorner();
     traverseTail();
