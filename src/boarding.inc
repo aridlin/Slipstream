@@ -166,6 +166,7 @@ void Game::rotaryTick(Input i) {
     }
     flags |= Volley;
     shotFX = .071f;
+    echoRange = 87.f;
     tracer = eye + dir * range;
     if (target && (target->kind != Cathedral || !bossShielded())) {
         hitFX = target->hit = .082f;

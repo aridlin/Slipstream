@@ -24,8 +24,12 @@ void Game::specialistTick(Enemy &e) {
         return;
     }
     const float u = t - lock;
-    if (aggressive() && e.kind == Harrier && !e.locked)
-        e.aim += lead(.92f);
+    if (e.kind == Harrier && !e.locked) {
+        if (echoTarget())
+            e.aim = echo.p + vec3(0,1.05f,0);
+        else if (aggressive())
+            e.aim += lead(.92f);
+    }
     e.locked = true;
     if (e.kind == Harrier) {
         // A brief flash fixes the sightline. Stay on that line and the

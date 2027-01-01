@@ -201,6 +201,27 @@ struct Debris {
 };
 enum class Weather { Clear, Storm, Night, Valley, Front, Sunrise, Blackout };
 struct Game {
+    // Only the discarded runner can be copied into an echo. Inventory,
+    // input, projectiles, scores and the current echo never enter its tape.
+    struct Echo {
+        static constexpr float height = 1.65f, radius = 1.55f;
+        bool active = false, fired = false, stepped = false;
+        int floor = -1;
+        vec3 p{}, velocity{}, aim{0,0,-1}, end{};
+        float yaw = 0, pitch = 0, wingPose = 0, gait = 0, speed = 0;
+        float age = 0, remaining = 0, flash = 0, stepFX = 0;
+    } echo;
+    bool echoUsed = false;
+    float echoRange = 0;
+    bool echoAllowed() const {
+        return !rules.peaceful && !convoy.active && !linked && !racing && !shop && !won;
+    }
+    bool echoTarget() const {
+        if (!echo.active || echo.age < .12f) return false;
+        float gap = glm::distance(p, echo.p);
+        return gap > 3.f && gap < 34.f;
+    }
+    void echoTick(vec3 from, Input i);
     Weather weather = Weather::Clear;
     struct Convoy {
         bool active = false;

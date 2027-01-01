@@ -288,6 +288,7 @@ struct App {
         if (!changed)
             return;
         rewind.reset();
+        game.echo = {};
         game.syncHands();
         game.scrapTicks = 0;
         if (game.rules.peaceful) {
@@ -317,6 +318,7 @@ struct App {
 #include "journeytest.inc"
 #include "portraittest.inc"
 #include "firstreadtest.inc"
+#include "echotest.inc"
 #include "stunttest.inc"
 #include "refuelflight.inc"
     void interact() {
@@ -1069,6 +1071,7 @@ struct App {
         }
         if (!hud.room.active() && (!game.convoy.active || game.rules.peaceful))
             rewind.record(game);
+        rewind.play(game);
         game.step(input);
         if (game.convoy.active)
             distanceRun.tick(game, testing || hud.console.practice);
@@ -1270,6 +1273,9 @@ struct App {
         if (watch) world.chase = true;
         world.render(watch ? online.peer.model : game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov);
         world.chase = chase;
+        hud.echoReturn = rewind.active && !rewind.take.empty();
+        hud.echoBranch = hud.echoReturn && rewind.intentional;
+        hud.echoPrimed = !hud.stunt.active() && !hud.room.active() && rewind.canFork(game);
         hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted,
                  hud.stunt.active() ? 0.f : scores[key()]);
         sound.speak(hud.speech);
@@ -1960,7 +1966,7 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         int originalW = 0, originalH = 0;
         if (host)
             SDL_GetWindowSize(host, &originalW, &originalH);
-        a.portraitCheck = record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
+        a.portraitCheck = record == "echo" || record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
         a.init(seed, diff, !record.empty(), story, host);
         if (portrait)
             a.togglePortrait();
@@ -2032,6 +2038,8 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             a.verifySupplies();
         else if (record == "damage")
             a.verifyDamage();
+        else if (record == "echo")
+            a.verifyEcho();
         else if (record == "rewind")
             a.verifyRewind();
         else if (record == "atm")

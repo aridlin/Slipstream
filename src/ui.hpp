@@ -72,6 +72,7 @@ struct HUD {
     void vitals(const Game &, const Theme &);
     void gripHUD(Game &g, Renderer &r);
     bool contracts = false, cleanFlight = false;
+    bool echoBranch = false, echoReturn = false, echoPrimed = false;
     float resetProgress = 0;
     void resetMeter(Renderer &r);
     struct Glyph {

@@ -121,7 +121,16 @@ void runKey(SDL_Keycode k) {
         interact();
         break;
     case Settings::Contracts:
-        if (!game.convoy.active) hud.contracts = !hud.contracts;
+        if (!hud.room.active() && !hud.stunt.active() &&
+            (hud.settings.held(Settings::TimeSlip) || hud.pad.down(Settings::TimeSlip)) &&
+            rewind.fork(game)) {
+            notes = 0;
+            acc = 0;
+            input = {};
+            hud.contracts = false;
+            hud.pad.clear();
+        } else if (!game.convoy.active)
+            hud.contracts = !hud.contracts;
         break;
     case Settings::Swap:
     case Settings::RightGun:

@@ -201,6 +201,7 @@ struct Hit {
 #include "airbattle_audio.inc"
 #include "blackout_audio.inc"
 #include "incoming_audio.inc"
+#include "echo_audio.inc"
 
 // The hit on the player needs to survive simultaneous detonations and
 // gunfire. Reserve these four voices instead of competing for effect slots.
@@ -272,6 +273,7 @@ struct Sound::Mixer {
     HullAudio hull{};
     BattleAudio battleSky{};
     Incoming incoming;
+    EchoAudio echo;
     void fire(const Game &game) {
         // Called once per physics tick with Fire set. A fresh shot starts
         // at .16 exactly. Older flashes are already decaying by this point.
@@ -333,6 +335,7 @@ struct Sound::Mixer {
     float duck = 0;
     void track(const Game &g) {
         incoming.clock(g);
+        echo.clock(g);
         ordnance.track(g);
         hull.track(g);
         battleSky.track(g);
@@ -444,6 +447,7 @@ struct Sound::Mixer {
             hull = {};
             battleSky = {};
             incoming = {};
+            echo = {};
             damage = {};
             burst = targetBurst = duck = 0;
             for (auto &t : threats)
@@ -455,6 +459,7 @@ struct Sound::Mixer {
             finishOutput(start, frames);
             return;
         }
+        const bool radio = voice.pos < voice.sound.length || voice.request.load(std::memory_order_relaxed) > 0;
         for (int i = 0; i < frames; ++i) {
             // Time constants in output samples keep changes smooth at any frame rate.
             master += (goal - master) / 400.f;
@@ -501,6 +506,7 @@ struct Sound::Mixer {
 
             hull.mix(left, right);
             battleSky.mix(left, right);
+            echo.mix(left, right, incoming.cover, radio);
             incoming.shelter(left, right);
             for (auto &h : hits)
                 h.mix(left, right);
@@ -620,6 +626,7 @@ void Sound::quietRoom() {
         mixer->hull = {};
         mixer->battleSky = {};
         mixer->incoming = {};
+        mixer->echo = {};
         mixer->inGame = true;
         mixer->windGoal = mixer->rotorGoal = mixer->jetGoal = 0;
         mixer->airflow = {};
@@ -661,7 +668,10 @@ void Sound::score(float speed, int chain, float progress, int flags, int state, 
 void Sound::battle(const Game &game) {
     const int flags = game.flags;
     if (mixer && !muted)
-        mixer->edit([&] { mixer->incoming.step(game); });
+        mixer->edit([&] {
+            mixer->incoming.step(game);
+            mixer->echo.step(game);
+        });
     if (mixer && !muted && game.weather == Weather::Blackout && !game.dead && !game.won &&
         (game.relayStrike() || (flags & Boost)))
         mixer->edit([&] { relaySounds(*mixer, game); });

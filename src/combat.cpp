@@ -282,12 +282,15 @@ float hullContact(const Craft &d, const Pose &start, vec3 from, vec3 to, float p
     return 2;
 }
 
-bool clearReach(const Game &g, vec3 point) {
-    vec3 hand = g.p + vec3(0, 1.41f, 0);
+bool clearSegment(const Game &g, vec3 hand, vec3 point) {
     for (const auto &d : g.fleet)
         if (d.wreck < 0 && hullContact(d, d.pose, hand, point, 0) < 1.f)
             return false;
     return true;
+}
+
+bool clearReach(const Game &g, vec3 point) {
+    return clearSegment(g, g.p + vec3(0, 1.41f, 0), point);
 }
 
 // Test the deck, wing, rail and fuselage in the banking hull's local frame.
@@ -946,11 +949,13 @@ void Game::combat(Input i) {
         }
         float left = e.remaining(), u = sat(e.age / e.duration);
         if (!e.locked) {
-            e.aim = p + vec3(0, .82f, 0);
+            const bool decoy = e.kind == Hornet && echoTarget();
+            e.aim = (decoy ? echo.p : p) + vec3(0, .82f, 0);
             if (left < .72f) {
                 e.locked = true;
-                e.deck = floor >= 0 ? floor : mantle;
-                e.aim += aggressive() ? lead(left * .86f) : vec3(velocity.x, 0, velocity.z) * .18f;
+                e.deck = decoy ? -1 : floor >= 0 ? floor : mantle;
+                if (!decoy)
+                    e.aim += aggressive() ? lead(left * .86f) : vec3(velocity.x, 0, velocity.z) * .18f;
             }
         }
         // Curving approach, then a short committed pass. A late move lets
@@ -1033,7 +1038,11 @@ void Game::rescue() {
     speed = hang = dashLeft = buffer = roll = 0;
     flags |= Saved;
 }
+#include "echo.inc"
+
 void Game::step(Input i) {
+    echoRange = 0;
+    const vec3 echoFrom = p;
     // Sample the position the player actually saw before advancing physics.
     // Allow a short reaction window at flight speed. Do not extend the window
     // from itself or carry it through landing, boarding or stowing a hand.
@@ -1054,6 +1063,7 @@ void Game::step(Input i) {
     if (breach.holdJump)
         i.hold=false;
     moveRunner(i);
+    echoTick(echoFrom, i);
     rescueFX = max(0.f, rescueFX - timestep);
     if (!won && !dead)
         combat(i);

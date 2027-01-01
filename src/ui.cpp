@@ -1230,6 +1230,13 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                                                     : dive + " DIVE";
                 if (hold.ready)
                     call.clear(); // The glove already shows the exact catch.
+                else if (g.echo.active && g.echo.stepFX > 0)
+                    call = "ECHO JUMP   /   BURST READY";
+                else if (g.echo.active && !g.echo.stepped && airborne && g.velocity.y <= 2 &&
+                         glm::distance(g.p, g.echo.p) < 5.5f)
+                    call = "HOLD " + jump + " TO SPRING OFF YOUR ECHO";
+                else if (g.echo.active && g.echo.age < 1.4f && glm::distance(g.p, g.echo.p) > 3.f)
+                    call = "SOVA II   /   I'll draw their fire.";
                 else if (firstGap && g.floor == 0) {
                     badgeScale = portrait ? 1.8f : 1.32f;
                     call = g.speed < 4 ? (touch ? "STICK UP TO RUN" : key(Settings::Forward) + "  RUN")
@@ -1271,10 +1278,10 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 else if (canBurst && !g.dashes && (airborne || g.last > 0))
                     call = dash + " IN MIDAIR TO CROSS LONG GAPS";
             }
-            if (!call.empty() && g.started && r.rewindPhase < 0 && resetProgress <= 0 && command.empty() &&
+            if (!call.empty() && (g.started || g.echo.active) && r.rewindPhase < 0 && resetProgress <= 0 && command.empty() &&
                 !wires.open)
                 badge(cx, 657, call, accent);
-            if (!g.started) {
+            if (!g.started && !g.echo.active) {
                 float w = min(748.f, touch ? max(width - 744.f * TouchPad::scale(width), 225.f) : width - 68);
                 float top = r.following ? 648.f : 591.f;
                 if (firstGap)
@@ -1376,6 +1383,9 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                     else if (c.stage == 6)
                         lesson = "ECHO BURST   /   AFTER A BURST, HOLD " + slow + " AND TAP " + dash +
                                  " AGAIN   /   25% Yb";
+                    else if (!online && c.lives && (c.stage == 7 || c.stage == 11))
+                        lesson = touch ? "HOLD YB + TAP JOBS   /   CREATE AN ECHO   /   50% Yb"
+                                       : slow + " + " + key(Settings::Contracts) + "   /   REPLAY YOUR LAST JUMP   /   50% Yb";
                     else if (c.leg() == 2)
                         lesson = "HOLD " + slow + " IN AIR TO SLOW TIME   /   " +
                                  timeText(g.timeSlipDuration()) + " PER FULL BAR";

@@ -93,6 +93,7 @@ void quad(std::vector<Vertex> &v, vec3 a, vec3 b, vec3 c, vec3 d, float tone, fl
 }
 } // namespace
 #include "refuel_render.inc"
+#include "echo_visual.inc"
 void Renderer::init() {
     sky.init();
     district.init();
@@ -139,6 +140,7 @@ void Renderer::init() {
  uniform vec3 inks[4];
  uniform float daylight;
  uniform bool ghostPass;
+ uniform float echoInk;
  uniform float sheared;
  void main(){
    if(sheared!=0. && localP.z<6. && sheared*localP.x>3.1+.19*sin(11.*localP.z)+.1*cos(17.*localP.y)) discard;
@@ -147,6 +149,23 @@ void Renderer::init() {
        color=vec4(.47,.95,.94,1.);return;
    }
    vec3 N=normalize(n),V=normalize(camera-w);
+   if(echoInk>0.){
+       // Stationary screen-printed gaps, no flicker or extra palette colour.
+       vec2 p=floor(gl_FragCoord.xy/pixel);
+       float stipple=(mod(p.x*7.+p.y*11.,17.)+.5)/17.;
+       if(stipple>=echoInk*smoothstep(.86,1.81,length(camera-w))) discard;
+       if(style.y < -4.5){
+           int tint=abs(style.z)>.57 ? 0 : clamp(int(style.x+.5),0,3);
+           color=vec4(inks[tint]/255.,1.);return;
+       }
+       float rim=abs(dot(N,V));
+       float cut=mod(p.x+2.*p.y,13.);
+       if(cut<2. && rim>.37) discard;
+       float light=dot(N,vec3(-.57,.82,.29))*sign(dot(N,V));
+       int wash=light<-.1 ? 1 : (light>.69 && style.x>1. ? 3 : 2);
+       int tint=rim<.38 ? 0 : (cut<4. ? 3 : wash);
+       color=vec4(inks[tint]/255.,1.);return;
+   }
    if(dot(N,V)<0.)N=-N;
    float glint=surfaceDetail(N,V,style,length(camera-w));
    float t=style.x+style.z*(dot(N,normalize(vec3(-.57,.82,.29)))*1.38-.48);
@@ -816,6 +835,8 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             drawFalcon(*this, t, fov);
     }
     if (!menu && !g.shop) {
+        if (g.echo.active && g.echoAllowed() && rewindPhase < 0 && !partner)
+            drawEcho(*this, g);
         if (partner && glm::distance(eye, partner->p + vec3(0, 1, 0)) > 1.2f &&
             glm::distance(g.p, partner->p) > .84f) {
             const bool third = following;

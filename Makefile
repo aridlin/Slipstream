@@ -14,23 +14,23 @@ work/obj/%.o: src/%.cpp $(wildcard src/*.hpp) src/stunt.inc src/salvage.inc src/
 work/banks/samples.inc: tooling/pack.py $(wildcard assets/*.bin assets/band/*.pcm assets/audio/*.pcm assets/audio/*.txt assets/band/*.txt)
 	python3 -B tooling/pack.py work/banks
 work/obj/packed.o work/obj/music.o work/obj/sound.o work/obj/render.o work/obj/threats.o work/obj/carrier.o: work/banks/samples.inc
-work/obj/render.o: src/refuel_render.inc src/fracture_render.inc src/itemgeometry.hpp src/weather.inc assets/press.png assets/rig.bin assets/airframes.bin
+work/obj/render.o: src/echo_visual.inc src/refuel_render.inc src/fracture_render.inc src/itemgeometry.hpp src/weather.inc assets/press.png assets/rig.bin assets/airframes.bin
 work/obj/room.o: assets/aurelia.xz assets/rookfall.png
 work/obj/runner.o: assets/runner.bin
-work/obj/combat.o: src/raids.inc src/pursuit.inc src/boarding.inc src/crew.inc src/convoy.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc src/cathedral.inc
+work/obj/combat.o: src/echo.inc src/raids.inc src/pursuit.inc src/boarding.inc src/crew.inc src/convoy.inc src/missile.inc src/salvage.inc src/primary.inc src/heavy.inc src/cathedral.inc
 work/obj/flight.o: src/airbattle.inc src/refuel.inc src/fracture.inc src/crossing.inc src/panel.inc src/climbing.inc src/airflow.inc
 work/obj/suit.o: src/wingsuit.inc src/newguns.inc src/doublebarrel.inc src/katana.inc
 work/obj/threats.o: src/heavymodels.inc src/coredeck.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/boss work/obj/main.o: src/siegetest.inc
-work/obj/main.o: src/firstreadtest.inc
+work/obj/main.o: src/firstreadtest.inc src/echotest.inc
 work/obj/main.o: src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
 work/obj/threats.o: src/airbattle_render.inc src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
 work/obj/flight.o: src/blackout.inc
 work/obj/render.o: src/blackout_render.inc
-work/obj/sound.o: src/blackout_audio.inc src/incoming_audio.inc
+work/obj/sound.o: src/blackout_audio.inc src/incoming_audio.inc src/echo_audio.inc
 work/obj/music.o: $(wildcard assets/band/*.pcm)
 work/obj/sound.o: $(wildcard assets/audio/*.pcm)
 work/obj/ui.o: src/room_ui.inc assets/mono.ttf assets/display.ttf
@@ -53,10 +53,10 @@ work/dialogue: tests/dialogue.cpp src/dialogue.hpp src/dialogue_mix.hpp src/dial
 work/obj/sound.o: src/airbattle_audio.inc src/steps_audio.inc src/air_audio.inc src/weapon_audio.inc src/stress_audio.inc
 work/sortie work/audition: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o work/obj/music.o work/obj/packed.o work/obj/sound.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
-work/engine work/airbattle work/crossing work/fracture: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+work/echo work/engine work/airbattle work/crossing work/fracture: work/%: tests/%.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
 MIX_DEPS = work/obj/sound.o work/obj/music.o work/obj/packed.o work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
-work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
+work/echo_audio work/airbattle_audio work/incoming_audio work/air_audio work/hull_audio work/movement_audio: work/%: tests/%.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
 work/sfx: tests/audio.cpp $(MIX_DEPS)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(filter-out work/obj/sound.o,$^) $(LDLIBS) -o $@
@@ -101,10 +101,12 @@ test-cargo: outputs/Slipstream work/campaign
 	outputs/Slipstream --verify cargo --difficulty 1 --portrait
 
 .PHONY: test
-test: outputs/Slipstream work/engine work/airbattle work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
+test: outputs/Slipstream work/echo work/engine work/airbattle work/echo_audio work/airbattle_audio work/incoming_audio work/crossing work/refuel work/stunt work/fracture work/air_audio work/hull_audio work/movement_audio work/collision work/dialogue work/check work/pilot work/score work/sfx work/campaign work/combat work/recovery work/panel work/boss work/jobcheck work/telemetry work/traversal work/supplies work/journey work/blackout
 	work/crossing
 	work/airbattle
 	work/airbattle_audio
+	work/echo
+	work/echo_audio
 	work/incoming_audio
 	work/fracture
 	work/engine
@@ -136,6 +138,7 @@ test: outputs/Slipstream work/engine work/airbattle work/airbattle_audio work/in
 	outputs/Slipstream --verify campaign
 	outputs/Slipstream --verify runner
 	outputs/Slipstream --verify checkpoint
+	outputs/Slipstream --verify echo
 	outputs/Slipstream --verify rewind
 	outputs/Slipstream --verify damage
 	outputs/Slipstream --verify supplies

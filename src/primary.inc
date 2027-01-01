@@ -18,6 +18,7 @@ void Game::primaryFire(int model, bool secondary, bool right) {
     constexpr float range[] = {0, 102, 25, 102, 46, 54, 46};
     if (model < Riveter || model > Flak)
         return;
+    echoRange = max(echoRange, range[model]);
     flags |= Fire;
     started = true;
     (secondary ? altShotFX : shotFX) = .16f;

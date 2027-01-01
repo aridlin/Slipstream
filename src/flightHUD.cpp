@@ -404,7 +404,11 @@ void HUD::flightHUD(Game &g, Renderer &r, bool onboarding) {
                                                           std::to_string(c.sector() * interval);
         text(lifeX + 140, topRow + 19, destination, 14, c.beacon() ? mark : paper);
         text(lifeX + 10, topRow + 55, "Yb", 27, mark, true);
-        const std::string slowHint = canEcho
+        const std::string slowHint = g.echo.active
+                                         ? g.echo.stepped ? "ECHO JUMP USED" : "ECHO   /   HOLD " + key(Settings::Jump)
+                                     : echoPrimed && (!airborne || g.slowed)
+                                         ? (pad.enabled ? "YB + JOBS" : slow + " + " + key(Settings::Contracts)) + "  ECHO  50%"
+                                     : canEcho
                                          ? (g.slowed ? "" : slow + " + ") + key(Settings::Dash) + " ECHO BURST"
                                      : g.slowed  ? "TIME SLOWED"
                                      : g.yb <= 0 ? "LAND TO RECHARGE"
@@ -799,7 +803,16 @@ void HUD::rewindHUD(Game &g, Renderer &r) {
         vec2 origin(cx - 202 + i * 28, 630);
         quad(origin, origin + vec2(25, -18), origin + vec2(25, 18), origin, mark);
     }
-    text(cx - 132, 646, "REWIND", 47, t.paper, true, -.04f);
+    text(cx - 132, 646, echoBranch ? "ECHO" : "REWIND", 47, t.paper, true, -.04f);
+    if (echoReturn) {
+        const std::string message = echoBranch ? "SOVA II   /   This time, take the other wing."
+                                     : g.run.stage < 5 ? "SOVA II   /   Follow my jump. Hold on the way down."
+                                                       : "SOVA II   /   That's my fall. You can jump off me.";
+        const float size = min(16.f, (width - 72.f) / (.63f * message.size()));
+        const float half = min(width * .5f - 10.f, 276.f);
+        rect(cx - half, 702, half * 2, 33, t.ink);
+        center(cx, 725, message, size, t.paper);
+    }
     text(cx + 44, 632, "-" + timeText(ease(u) * r.rewindSeconds), 21, mark);
     text(cx + 44, 654, g.rules.peaceful ? "UNLIMITED" : std::to_string(g.run.lives) + "/" + std::to_string(g.run.rewindLimit) + " CHARGES", 14, t.paper);
     for (int k = 0; k <= 60; k++) {
