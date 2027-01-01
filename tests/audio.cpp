@@ -70,8 +70,9 @@ struct AudioTest {
         g.shotFX = .16f;
         m.fire(g);
         assert(m.actions[0].count == 5 && m.actions[1].count == 8);
-        std::vector<float> both(2 * rate);
-        m.render(both.data(), rate);
+        const int frames = int(max(g.primaryDuration(RailLance), g.primaryDuration(Shotgun)) * rate) + 32;
+        std::vector<float> both(2 * frames);
+        m.render(both.data(), frames);
         float peak = 0;
         for (float v : both)
             peak = max(peak, abs(v));
@@ -83,7 +84,7 @@ struct AudioTest {
         assert(!m.actions[0].count && m.actions[1].count == 8);
         assert(m.actions[1].cuts[0].sample.pan > 0);
         m.effectLevel = m.effectTarget = 0;
-        m.render(both.data(), rate);
+        m.render(both.data(), frames);
         for (float v : both)
             assert(v == 0);
         assert(!m.head);

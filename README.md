@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.5.1**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.5.2**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -43,12 +43,12 @@ Three clean fast transfers store an extra burst. Cross the middle of a flying wi
 
 ### Floormart
 
-Pat’s gun counter at Floormart opens after flights 3, 7, 11, 15, 19, 23 and 27. A final pickup counter opens after 29. Your first order reserves a slot and charges your wallet. Pat puts the gun in your left hand on the next visit. That leaves the other gun stowed on the right. You can sell either gun when both slots are full and order again on that same visit. You keep one gun for the next flight. Lev sells support gear and an immediate rail lance if you have a free slot.
+Pat’s gun counter at Floormart opens after flights 3, 7, 11, 15, 19, 23 and 27. A final pickup counter opens after 29. Your first order reserves a slot and charges your wallet. Pat puts the gun in your left hand on the next visit. That leaves the other gun stowed on the right. You can sell either gun when both slots are full and order again on that same visit. You keep one gun for the next flight. Lev sells support gear and an immediate rail lance if you have a free slot. From flight 5, Lev can also offer seven levels each of EMP range, scrap reach, Time Slip duration, jump buffering and post-hit protection. Each rank lasts for the rest of the run.
 
-- Only Floormart sells the shotgun. Order it after flight 3 for pickup after flight 7. Both barrels fire together. Aim down and behind you to carry a jump farther.
-- Hold the harpoon trigger to reel toward a moving target. Release early to carry the pull into a jump or glide without spending a burst. Stay attached to brake near the target. A lethal hit salvages the wreck. Tap with Board to queue an automatic approach.
-- The arc caster stuns chains of up to three enemies. Flak makes a short-lived interception cloud.
-- The rail lance punches through lined-up targets. The stock riveter has sustained fire and light recoil.
+- Only Floormart sells the shotgun. Order it after flight 3 for pickup after flight 7. Both barrels fire together and reload in 1.8 seconds. Aim down and behind you to carry a jump farther.
+- Hold the harpoon trigger to pull an enemy toward you. Release to cut the line. A lethal hit salvages the wreck. Tap with Board in midair to catch an incoming drone or missile.
+- The arc caster stuns chains of up to three enemies. Flak bursts at the depth of the target closest to your crosshair. The cloud lasts 0.35 seconds, damages and briefly staggers aircraft, and intercepts missiles. Center hits deal double splash damage.
+- The rail lance deals 8 base damage on a center hit and 6 on a graze. The shot continues through targets. The stock riveter has sustained fire and light recoil.
 
 Use **1** for your left holster and **2** for your right. Each mouse button controls the hand on that side. With only the right gun drawn, hold left-click to hang and right-click to fire. With only the left gun drawn, hold right-click to hang and left-click to fire. With both guns out, the buttons fire independently. The RPG and scavenged minigun remain separate abilities.
 
@@ -89,7 +89,7 @@ The first two flights are clear. From flight 3, listen for a quadcopter climbing
 
 When you take a hit, the crescent around your crosshair points towards the attacker. A broken heart shows how much health you lost. Two thumps mean two hearts. A metallic crack and a split shield mean a plate took the hit and your health is intact.
 
-- Armoured Kites take eight rivets. Gunships take sixteen and fire repeated bursts after a short tracking period. Changing direction during a burst or sliding under the gunner’s aim helps. An EMP interrupts heavy targets.
+- Armoured Kites take eight rivets. Gunships take sixteen and fire repeated bursts after a short tracking period. Changing direction during a burst or sliding under the gunner’s aim helps. EMP destroys loose missiles and light drones in every direction. Heavy aircraft take 4 damage and stall for 1.5 seconds. The pulse recharges in 5 seconds.
 
 - Drones can break a light frame under you. Flying wings, tiltrotors, air taxis and helicopter cargo are vulnerable.
 - A missile keeps turning back after a miss. It costs two hearts and can destroy any occupied crossing platform. The extraction aircraft stays intact. If the deck breaks, there’s a short window to jump clear.
@@ -141,7 +141,7 @@ Choose **Theme** on the main menu or pause screen, or press **T** at any time to
 | Right mouse | Right hand. Fire its gun or grip when free |
 | 1, 2 in flight | Draw or stow the left and right guns |
 | V | Switch between first person and chase camera in any suit |
-| Q | EMP within 16 metres |
+| Q | EMP within 22 metres |
 | F | Launch RPG, press again with the airburst module |
 | Tab | Expand or fold contract details |
 | E | Use the repair panel, board a ride, extract the airburst module or operate the minigun |

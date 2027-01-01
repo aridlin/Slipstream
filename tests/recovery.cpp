@@ -261,10 +261,8 @@ void lastTickRescue() {
     Input fire;
     fire.fire = true;
     hook.step(fire);
-    assert(!hook.dead && hook.harpoonFX > Game::harpoonTail);
-    for (int i = 0; i < 65; ++i)
-        hook.step(fire);
-    assert(!hook.dead && !hook.fallGrace);
+    // A harpoon is no longer a fall rescue, even on a lethal hit.
+    assert(hook.dead && hook.harpoonTarget < 0 && hook.run.scrap == 1);
 
     // A buffered board wins on the last tick. Without it, a direct hit
     // still breaches the suit and may not consume a fall rescue.
@@ -338,7 +336,27 @@ void weapons() {
     shotgun.step(shoot);
     assert(shotgun.floor < 0 && shotgun.velocity.y > 9.f && shotgun.shotgunFX > 0);
     assert(shotgun.charged && shotgun.run.loaded && !(shotgun.flags & Detonation));
-    assert(shotgun.cool == .62f && shotgun.primaryDuration(Shotgun) == shotgun.cool);
+    assert(shotgun.cool == 1.8f && shotgun.primaryDuration(Shotgun) == shotgun.cool);
+    // Even the fastest reload with the slowest descent loses altitude.
+    for (bool upgraded : {false, true}) {
+        auto flight = armed(Shotgun);
+        flight.floor = -1;
+        flight.p += vec3(50, 40, 0);
+        if (upgraded) flight.run.upgrades |= (1 << Overclock) | (1 << Sails);
+        flight.pitch = -1.47f;
+        Input repeat = shoot;
+        repeat.hold = true;
+        float lastHeight = flight.p.y;
+        int shots = 0;
+        for (int n = 0; n < 1100 && shots < 4; ++n) {
+            flight.step(repeat);
+            if (!(flight.flags & Fire)) continue;
+            if (shots) assert(flight.p.y < lastHeight);
+            lastHeight = flight.p.y;
+            ++shots;
+        }
+        assert(shots == 4 && !flight.dead && flight.floor < 0);
+    }
     // Firing with just the right hand must still use that hand's timer.
     auto right = armed(Riveter, Shotgun);
     right.run.upgrades |= 1 << Overclock;
@@ -346,13 +364,13 @@ void weapons() {
     assert(right.toggleHand(2) && !right.weapon);
     assert(right.toggleHand(2) && right.rightOnly());
     right.step(shoot);
-    assert(right.altCool == .62f / 1.4f && right.altCool == right.primaryDuration(Shotgun) && !right.cool);
+    assert(right.altCool == 1.8f / 1.4f && right.altCool == right.primaryDuration(Shotgun) && !right.cool);
     right.run.handsOut = 3;
     right.syncHands();
     Input both;
     both.fire = both.altFire = true;
     right.step(both);
-    assert(right.cool == right.primaryDuration(Riveter) && right.altCool < .62f / 1.4f && !right.altShotFX);
+    assert(right.cool == right.primaryDuration(Riveter) && right.altCool < 1.8f / 1.4f && !right.altShotFX);
     auto spread = armed(Shotgun);
     auto &close = place(spread, Kite, 6);
     auto &far = place(spread, Kite, 17);
@@ -384,23 +402,48 @@ void weapons() {
     auto line = armed(Harpoon);
     auto &target = place(line, Gunship, 34);
     line.step(shoot);
-    assert(target.hp == 12 && line.harpoonFX && line.floor < 0 && line.velocity.z < -14);
+    assert(target.hp == 12 && line.harpoonFX && line.floor == 0 && line.harpoonTarget == 0);
     auto loot = armed(Harpoon);
     loot.run.loaded = false;
     place(loot, Hornet, 41);
     loot.step(shoot);
     assert(loot.run.kills == 1 && loot.run.scrap == 1 && loot.parts[0].age >= 3);
-    assert(loot.lootFX && !loot.run.cash && loot.floor < 0 && loot.velocity.z < -14);
+    assert(loot.lootFX && !loot.run.cash && loot.floor == 0 && loot.harpoonTarget < 0);
+
+    auto rail = armed(RailLance);
+    auto &single = place(rail, Kite, 74);
+    rail.step(shoot);
+    assert(!single.hp && rail.run.kills == 1);
+    auto pierce = armed(RailLance);
+    auto &direct = place(pierce, Gunship, 25);
+    auto &graze = place(pierce, Kite, 49, 2);
+    pierce.step(shoot);
+    assert(direct.hp == 8 && graze.hp == 2);
 
     auto cloud = armed(Flak);
     cloud.step(shoot); // Deliberately miss and leave a cloud on the approach.
-    assert(cloud.flakFX > .25f && !(cloud.flags & Kill));
+    assert(cloud.flakFX == Game::flakLifetime && !(cloud.flags & Kill));
     auto &dart = place(cloud, Dart, 22, 4.8f);
     auto &armor = place(cloud, Gunship, 22);
     cloud.step({});
-    assert(!dart.hp && armor.hp == 15 && cloud.run.kills == 1);
+    assert(!dart.hp && armor.hp == 12 && cloud.run.kills == 1);
     cloud.step({});
-    assert(armor.hp == 15);
+    assert(armor.hp == 12);
+    for (int n = 0; n < 39; ++n) cloud.step({});
+    auto &late = place(cloud, Dart, 22, 6);
+    assert(&late == &dart);
+    cloud.step({});
+    assert(!late.hp && cloud.run.kills == 2 && armor.hp == 12);
+
+    auto fuse = armed(Flak);
+    auto &edge = place(fuse, Gunship, 15, 5);
+    auto &center = place(fuse, Gunship, 41);
+    auto &wing = place(fuse, Kite, 41, 6);
+    auto &outside = place(fuse, Kite, 41, 7);
+    fuse.step(shoot);
+    assert(edge.hp == 16 && center.hp == 12 && wing.hp == 6 && outside.hp == 8);
+    fuse.step({});
+    assert(center.hp == 12 && wing.hp == 6 && center.stagger && wing.stagger && !outside.stagger);
 }
 
 void harpoon() {
@@ -438,12 +481,23 @@ void harpoon() {
         }
     }
 
+    // Hold on deck to bring a gunship close without leaving the deck.
+    auto grounded = armed(Harpoon);
+    auto &ship = aim(grounded, Gunship, {22, 3, -28});
+    for (int i = 0; i < 115; ++i) {
+        grounded.step(fire);
+        assert(grounded.floor == 0 && !(grounded.flags & Leap));
+    }
+    assert(glm::distance(grounded.p, ship.pos) < 6.f);
+
     // Right-hand launches have their own overclock timer. A free hand
     // can still grab the gunship while the cable is extended.
     auto cabin = armed(Riveter, Harpoon);
     cabin.run.handsOut = 2;
     cabin.run.upgrades |= 1 << Overclock;
     cabin.syncHands();
+    cabin.floor = -1;
+    cabin.p += vec3(40, 18, 0);
     aim(cabin, Gunship, {22, 0, -28});
     cabin.step(fire);
     assert(cabin.harpoonRight && !cabin.cool && cabin.altCool == .86f / 1.4f);
@@ -453,22 +507,16 @@ void harpoon() {
         cabin.step(grip);
     assert(cabin.inCabin() && cabin.clinging && cabin.leftReach());
 
-    // A kill collects once, before the next spawn. Continue to the impact
-    // in the convoy's frame even when the slot is immediately recycled.
+    // A lethal hit salvages once and drops the line immediately.
     auto kill = armed(Harpoon);
     kill.run.loaded = false;
     auto &victim = aim(kill, Hornet, {22, 0, -28});
     kill.step(fire);
-    assert(kill.harpoonTarget < 0 && kill.floor < 0 && kill.run.scrap == 1);
-    auto point = kill.harpoonPoint;
+    assert(kill.harpoonTarget < 0 && kill.floor == 0 && kill.run.scrap == 1);
     auto &other = aim(kill, Hornet, {-35, 2, -15});
     assert(&victim == &other);
-    for (int i = 0; i < 220 && kill.harpoonFX > Game::harpoonTail; ++i) {
-        point += wind * timestep;
-        kill.step(grip);
-    }
-    assert(glm::distance(point, kill.p) < 3.5f && kill.run.scrap == 1 && kill.run.kills == 1);
-    assert(kill.speed < 14 && !kill.dead && kill.ride < 0);
+    for (int n = 0; n < 30; ++n) kill.step({});
+    assert(kill.run.scrap == 1 && kill.run.kills == 1 && kill.floor == 0);
 
     // Another weapon can finish a surviving target while the line is out.
     // Reusing its slot for the very same model must not retarget the reel.
@@ -480,39 +528,44 @@ void harpoon() {
     live.destroy(kite);
     assert(&place(live, Kite, 17, -34) == &kite && live.harpoonTarget < 0);
     live.step({});
-    assert(live.velocity.x > 0 && live.velocity.z < -15);
-    Input dodge;
-    dodge.dash = true;
-    live.step(dodge);
-    assert(live.harpoonFX <= Game::harpoonTail && (live.flags & Burst));
+    assert(live.floor == 0 && live.harpoonFX <= Game::harpoonTail);
 
-    // Cut a loaded line on each trigger, including a dual-wield off hand.
-    // Coast for 0.4 s into open air without an extra dash or reattachment.
+    // Reeling and releasing either trigger leave the jump arc unchanged.
     for (int layout = 0; layout < 3; ++layout) {
         auto swing = layout ? armed(Riveter, Harpoon) : armed(Harpoon);
         if (layout == 1) assert(swing.toggleHand(1));
         swing.floor = -1;
         swing.p += vec3(55, 24, 0);
-        aim(swing, Kite, {16, 5, -45});
+        auto &pulled = aim(swing, Kite, {16, 5, -45});
+        auto control = swing;
+        const float initial = glm::distance(pulled.pos, swing.p);
         Input hold;
         swing.handInput(hold, layout == 0, layout != 0);
-        for (int n=0; n<24; ++n) swing.step(hold);
-        const vec3 v = swing.velocity;
-        assert(swing.harpoonTarget == 0 && swing.speed > 40);
+        for (int n=0; n<24; ++n) { swing.step(hold); control.step({}); }
+        assert(glm::distance(pulled.pos, swing.p) < initial - 6.f);
+        assert(swing.harpoonTarget == 0 && swing.p == control.p);
         Input cut;
         cut.fire = layout == 2;  // Firing the other gun must not keep reeling.
         swing.step(cut);
         assert(swing.harpoonTarget < 0 && swing.harpoonFX <= Game::harpoonTail);
-        assert(abs(swing.velocity.x-v.x) < .01f && abs(swing.velocity.z-v.z) < .01f);
-        assert(abs(swing.velocity.y - (v.y - timestep * 23)) < .01f);
-        for (int n=0; n<58; ++n) swing.step({});
-        assert(swing.speed > 40 && swing.charged && swing.ride < 0);
+        control.step({});
+        assert(swing.velocity == control.velocity && swing.p == control.p);
     }
+
+    // A cable cannot stop the fall timer even with a surviving target.
+    auto falling = armed(Harpoon);
+    falling.floor = -1;
+    falling.p += vec3(40, -16, 0);
+    falling.fallGrace = timestep;
+    aim(falling, Kite, {0, 3, -18});
+    falling.step(fire);
+    assert(falling.dead && falling.foes[0].hp > 0 && falling.harpoonTarget == 0);
 
     // A target beneath the launch deck never pulls the boots through it.
     auto deck = armed(Harpoon);
-    aim(deck, Hornet, {.2f, -9, -.8f});
+    auto &below = aim(deck, Kite, {.2f, -9, -.8f});
     deck.step(fire);
+    assert(deck.harpoonTarget < 0 && below.hp == below.plating());
     for (int i = 0; i < 270; ++i) {
         deck.step({});
         auto local = deck.fleet[0].pose.local(deck.p);
@@ -527,7 +580,7 @@ void bothHands() {
     auto g = armed(Riveter, RailLance);
     auto &e = place(g, Gunship, 14);
     g.step(both);
-    assert(e.hp == 9 && g.cool && g.altCool > .64f && g.shotFX && g.altShotFX);
+    assert(e.hp == 7 && g.cool && g.altCool > .64f && g.shotFX && g.altShotFX);
     assert(glm::distance(g.tracer, g.altTracer) < .001f);
     for (int j = 0; j < 19; ++j)
         g.step({});

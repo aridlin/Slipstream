@@ -74,7 +74,18 @@ int main() {
     g.floor = -1;
     g.timeStep(1, true);
     assert(g.yb == .75f && g.slowed);
+    g = trial(Run::Empty);
+    auto *missile = g.spawn(Dart, 1, 3);
+    auto *heavy = g.spawn(Gunship, 1, 3);
+    auto *outside = g.spawn(Kite, 1, 3);
+    missile->pos = g.p + vec3(0, 21, 0);
+    heavy->pos = g.p + vec3(0, 0, 20);
+    outside->pos = g.p + vec3(17, 17, 0);
+    g.combat({.pulse = true});
+    assert(!missile->hp && heavy->hp == 12 && heavy->stagger > 1.48f);
+    assert(outside->hp == 8 && g.pulseCD == 5.f && g.pulseRange() == 22.f);
     g = trial(Run::BroadPulse);
+    assert(g.pulseRange() == 44.f);
     auto *fpv = g.spawn(Hornet, 1, 3);
     fpv->pos = g.p + vec3(23, 0, 0);
     g.combat({.pulse = true});

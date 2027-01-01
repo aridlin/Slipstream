@@ -497,7 +497,7 @@ void heavyThreats() {
     Input i;
     i.pulse = true;
     g.step(i);
-    assert(g.foes[0].hp == 5 && g.foes[0].stagger > 0 && !g.run.kills);
+    assert(g.foes[0].hp == 4 && g.foes[0].stagger > 1.48f && !g.run.kills);
 
     Game missile = stage(5);
     missile.trigger = 99;
@@ -555,6 +555,25 @@ void heavyThreats() {
     assert(!abort.summon && abort.run.loaded && !abort.rocket.active);
 }
 void gunCounter() {
+    Run late;
+    late.begin(7, {});
+    late.stage = 21;
+    late.upgrades = (1 << PulseLens) - 1;
+    late.second = RailLance;
+    late.cash = 1000;
+    late.restock();
+    for (int id : late.offers) assert(id >= PulseLens && !late.rank(id));
+    for (int id = PulseLens; id < Count; ++id) {
+        int base = late.cost(id);
+        for (int level = 1; level <= 7; ++level) {
+            late.offers[0] = id;
+            assert(late.cost(id) == base + 2 * (level - 1));
+            assert(late.buy(0) && late.rank(id) == level);
+        }
+        late.offers[0] = id;
+        assert(!late.buy(0));
+    }
+    for (int id = PulseLens; id < Count; ++id) assert(late.rank(id) == 7);
     unsigned seen = 0;
     for (unsigned seed = 0; seed < 96; ++seed) {
         for (int stop = 1; stop < stages; stop += 2) {
@@ -857,7 +876,7 @@ int main() {
         fire.fire = true;
         g.step(fire);
         assert((g.flags & Fire) && g.cool > 0 && g.shotFX > 0);
-        assert(!g.run.kills && g.foes[0].hp == 8 - (gun == 3 ? 6 : gun == 2 ? 5 : 1));
+        assert(g.run.kills == int(gun == RailLance) && g.foes[0].hp == (gun == RailLance ? 0 : gun == Shotgun ? 3 : 7));
     }
     auto g = stage(4);
     g.spawn(Hornet, 1, 2.4f);

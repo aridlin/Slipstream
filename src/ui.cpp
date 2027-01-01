@@ -611,7 +611,7 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
                 if (id < 0)
                     option(None, j + 1, 275 + j * 101, "Sold", "", "", false);
                 else
-                    option(Action(BuyA + j), j + 1, 275 + j * 101, stock[id].title,
+                    option(Action(BuyA + j), j + 1, 275 + j * 101, c.itemTitle(id, true),
                            !c.canOrder(id) ? "Sell a gun to free a slot" :
                            id == JumpJets ? "Tap " + key(Settings::Jump) + " for a second jump"
                                           : std::string(stock[id].desc),
@@ -1073,8 +1073,8 @@ void HUD::draw(Game &g, Renderer &r, Mode mode, float mx, float my, bool mute, f
             int y = 256;
             for (int i = 0; i < Count; i++)
                 if (g.run.has(i)) {
-                    text(left + 15, y, stock[i].title, 16, white);
-                    y += 32;
+                    text(left + 15, y, g.run.itemTitle(i, false), 16, white);
+                    y += 21;
                 }
             text(left + 15, 547, g.run.balance(), 17, legible);
             text(left + 15, 583, "RESCUE LINES    " + two(g.run.saves), 16, white);

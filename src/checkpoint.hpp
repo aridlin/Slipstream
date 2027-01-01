@@ -80,7 +80,7 @@ struct State {
             !between(r.handsOut,0,r.second?3:1) ||
             (r.pendingGun ? (r.second || !between(r.pendingGun,Shotgun,Flak) || r.owns(r.pendingGun) ||
             r.pickupStage<r.stage || r.pickupStage>29 || (r.pickupStage % 4 !=3 && r.pickupStage!=29)) : r.pickupStage!=0) ||
-            !between(r.upgrades, 0, (1 << Count) - 1) || !between(r.scrap, 0, r.loaded ? 1000000 : 2) ||
+            r.upgrades < 0 || !between(r.scrap, 0, r.loaded ? 1000000 : 2) ||
             !between(r.kills, 0, 1000000) || !between(r.drones, 0, r.kills) ||
             !between(r.initialDrones, 0, r.drones) || !between(r.rides, 0, 1000000) ||
             !between(r.initialRides, 0, r.rides) || !between(r.cash, 0, 1000) ||

@@ -26,6 +26,7 @@ enum Upgrade {
     Booster,
     Insulator,
     Coil, LineGun, AirDefence,
+    PulseLens, SalvageCable, TimeCell, JumpMemory, GuardLining,
     Count
 };
 struct Stock {
@@ -34,7 +35,7 @@ struct Stock {
     int price;
 };
 inline constexpr Stock stock[Count] = {{"Shotgun", "Both barrels fire at once. Aim down to jump", 7},
-                                       {"Rail lance", "Pierces a line of targets", 9},
+                                       {"Rail lance", "Aim at the center for extra damage", 9},
                                        {"Kick jets", "Tap SPACE for a second jump", 8},
                                        {"Quick charge", "EMP recovers twice as fast", 5},
                                        {"Grapnel", "Double your boarding range", 4},
@@ -47,8 +48,13 @@ inline constexpr Stock stock[Count] = {{"Shotgun", "Both barrels fire at once. A
                                        {"Slip drive", "Start each stage with a spare burst", 5},
                                        {"Arc mesh", "A burst can deflect an impact", 7},
                                        {"Arc caster", "Chain a stun through three targets", 10},
-                                       {"Harpoon", "Hold to reel. Release to coast", 11},
-                                       {"Flak", "Burst nearby missiles out of the sky", 9}};
+                                       {"Harpoon", "Hold to pull enemies toward you", 11},
+                                       {"Flak", "Blast and stagger groups of aircraft", 9},
+                                       {"EMP lens", "+1 m EMP radius", 6},
+                                       {"Salvage cable", "+0.5 m scrap reach", 5},
+                                       {"Time cell", "+0.2 s Time Slip per full charge", 7},
+                                       {"Jump memory", "Queue a jump 20 ms earlier", 5},
+                                       {"Guard lining", "+0.1 s protection after a hit", 7}};
 // Numeric IDs 1–3 are retained for older checkpoints and replays.
 enum Primary { Riveter = 1, Shotgun, RailLance, ArcCaster, Harpoon, Flak };
 inline const char *gunName(int w) {
@@ -355,7 +361,19 @@ struct Run {
     int reshuffles = 0, upgrades = 0, saves = 0;
     float clock = 0;
     std::array<int, 3> offers{};
-    bool has(int a) const { return (upgrades & (1 << a)) != 0; }
+    // Original saves use the low 16 bits. The five 3-bit ranks above
+    // them start at zero on existing runs and travel with rewind anchors.
+    static_assert(PulseLens == 16 && PulseLens + 3 * (Count - PulseLens) == 31);
+    static int rankShift(int id) { return PulseLens + 3 * (id - PulseLens); }
+    int rank(int id) const {
+        return id < PulseLens ? (upgrades >> id) & 1 : (upgrades >> rankShift(id)) & 7;
+    }
+    bool has(int id) const { return rank(id) != 0; }
+    std::string itemTitle(int id, bool offer) const {
+        std::string title = stock[id].title;
+        if (id >= PulseLens) title += " " + std::to_string(rank(id) + int(offer)) + "/7";
+        return title;
+    }
     void begin(uint32_t s, Logbook b) {
         *this = Run{};
         root = tender = s;
@@ -395,6 +413,7 @@ struct Run {
         int weapon = model(id);
         if (floormart())
             return weapon > 0 && takingOrders() && !owns(weapon);
+        if (id >= PulseLens) return rank(id) < 7;
         return weapon < 0 || (id == Rail && !second && !pendingGun && !owns(weapon));
     }
     void pickup(){
@@ -443,6 +462,9 @@ struct Run {
                 continue;
             pool[n++] = i;
         }
+        if (stage >= 5 || n < 3)
+            for (int id = PulseLens; id < Count; ++id)
+                if (canOrder(id)) pool[n++] = id;
         for (int k = 0; k < 3 && n; ++k) {
             int i = gen() % n;
             if (k == 0 && stage == 1 && pool[0] == Rail && !reshuffles)
@@ -451,7 +473,7 @@ struct Run {
             pool[i] = pool[--n];
         }
     }
-    int cost(int id) const { return stock[id].price + std::min(stage - 1, 4 + sector()); }
+    int cost(int id) const { return stock[id].price + std::min(stage - 1, 4 + sector()) + (id >= PulseLens ? 2 * rank(id) : 0); }
     bool buy(int slot) {
         if (slot == 3) {
             if (!canReroll())
@@ -489,7 +511,10 @@ struct Run {
             hearts = std::min(capacity, hearts + 2);
             break;
         default:
-            upgrades |= 1 << id;
+            if (id >= PulseLens)
+                upgrades += 1 << rankShift(id);
+            else
+                upgrades |= 1 << id;
         }
         return true;
     }

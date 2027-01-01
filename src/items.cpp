@@ -358,6 +358,7 @@ struct StockModel : Sculpture {
         case Count + 2:
             rockets();
             return Z(-.11f) * X(.19f) * Y(.28f);
+        case TimeCell:
         case Count + 3:
             cryostat();
             return Z(-.28f) * X(.15f) * Y(-.21f);
@@ -368,12 +369,15 @@ struct StockModel : Sculpture {
         case AirDefence:
             v = shopWeapon(Run::model(id));
             return Z(.49f) * X(.33f) * Y(-.46f);
+        case JumpMemory:
         case JumpJets:
             jets();
             return Z(-.31f) * X(-.36f) * Y(-.38f);
+        case PulseLens:
         case Capacitor:
             capacitor();
             return Z(-.24f) * X(.27f) * Y(-.3f);
+        case SalvageCable:
         case LongReach:
             grapnel();
             return Z(-.54f) * X(.37f);
@@ -386,6 +390,7 @@ struct StockModel : Sculpture {
         case Bloodhound:
             radio();
             return Z(.16f) * X(.25f) * Y(-.37f);
+        case GuardLining:
         case Shield:
             armour();
             return Z(-.14f) * Y(.23f) * X(.1f);

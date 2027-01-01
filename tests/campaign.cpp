@@ -44,9 +44,8 @@ void drive(Game &g, Tape &tape, float heading, Input input = {}) {
             if (range < nearest && abs(yaw - heading) < .38f) {
                 nearest = range;
                 pitch = clamp(atan2f(delta.y, glm::length(vec2(delta.x, delta.z))), -1.47f, 1.37f);
-                // Keep the wings clear during transfers. Firing a shotgun
-                // or pulling a harpoon in mid-jump would change the arc.
-                const bool movesRunner = g.weapon == Shotgun || g.weapon == Harpoon;
+                // Keep the wings clear during transfers. Shotgun recoil changes the jump arc.
+                const bool movesRunner = g.weapon == Shotgun;
                 input.fire = range < (g.weapon == Shotgun ? 25.f : 72.f) &&
                              (!movesRunner || (g.floor >= 0 && g.landingAge > .16f && g.speed > 13));
             }

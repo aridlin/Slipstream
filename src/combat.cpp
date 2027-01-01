@@ -34,9 +34,11 @@ Enemy *Game::spawn(int type, float side, float seconds, bool incoming) {
         if (!e.hp && e.flyTime <= 0) {
             if (rocket.target >= 0 && &foes[rocket.target] == &e)
                 rocket.target = -1;
-            // Keep reeling towards the last impact, never the replacement craft.
+            // Never transfer a cable to a replacement craft.
             if (harpoonTarget >= 0 && &foes[harpoonTarget] == &e)
-                harpoonTarget = -1;
+                releaseHarpoon();
+            // A new hull in a recycled slot can enter an existing burst.
+            flakHits &= ~(1u << (&e - foes.data()));
             e = {};
             e.kind = type;
             e.side = side;
@@ -809,16 +811,16 @@ void Game::combat(Input i) {
     if (linked) mergeHits();
     if (!occupied && i.pulse && pulseCD == 0 && mantle < 0) {
         pulseFX = .40f;
-        pulseCD = (run.has(Capacitor) ? 3.f : 6.f) * (run.perk(bko::Relay) ? .8f : 1.f);
+        pulseCD = (run.has(Capacitor) ? 2.5f : 5.f) * (run.perk(bko::Relay) ? .8f : 1.f);
         flags |= Pulse;
         for (int k = 0; k < int(foes.size()); k++) {
             auto &e = foes[k];
             if (e.hp && !e.mounted() && ride != k && glm::distance(p, e.pos) < pulseRange()) {
                 if(e.kind==Cathedral) { primaryHit(e,3,false); continue; }
-                if (e.kind == Gunship || e.kind == Kite || e.kind == Dart || e.kind==Mortar) {
-                    harm(e, 3);
-                    e.hit = .12f;
-                    e.stagger = 1.05f;
+                if (e.kind == Gunship || e.kind == Kite || e.kind == Mortar) {
+                    harm(e, 4);
+                    e.hit = .18f;
+                    e.stagger = 1.5f;
                     e.volley = e.muzzle = 0;
                     e.locked = false;
                 } else
@@ -842,6 +844,9 @@ void Game::combat(Input i) {
     }
     if (flakFX > 0)
         flakTick();
+    if (harpoonTarget >= 0 && (foes[harpoonTarget].hp <= 0 || ride >= 0 ||
+                               mantle >= 0 || (flags & Burst) || harpoonFX <= harpoonTail))
+        releaseHarpoon();
     for (int k = 0; k < int(foes.size()); k++) {
         auto &e = foes[k];
         if (e.flyTime > 0)
@@ -856,6 +861,8 @@ void Game::combat(Input i) {
             crashTick(e);
             continue;
         }
+        if (k == harpoonTarget && reelHarpoon(e))
+            continue;
         if (e.stagger > 0) {
             fade(e.stagger);
             fade(e.hit);

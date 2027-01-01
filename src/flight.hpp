@@ -115,7 +115,7 @@ struct Enemy {
     vec3 pos{}, aim{}, start{}, entry{};
     float volley = 0, muzzle = 0, stagger = 0;
     vec3 shot{};
-    float arrival = 0, arrivalLength = 0, flyTime = 0;
+    float flybyLift = 0, arrival = 0, arrivalLength = 0, flyTime = 0;
     vec3 fighter{}, source{};
     bool locked = false, boarded = false, stolen = false;
     int pilot = 3;
@@ -313,11 +313,11 @@ struct Game {
     void flybyTick(Enemy &e);
     void poseTick(bool holdReady);
     void wreckCraft(int id);
-    float pulseRange() const { return run.kit == Run::BroadPulse ? 32.f : 16.f; }
+    float pulseRange() const { return (22.f + run.rank(PulseLens)) * (run.kit == Run::BroadPulse ? 2.f : 1.f); }
     float yb = 1.f;
     bool slowed = false, echoReady = false;
     float timeSlipDuration() const {
-        return (run.kit == Run::Cryostat ? 4.f : 2.f) * (rules.timeSlipPct / 100.f);
+        return (run.kit == Run::Cryostat ? 4.f : 2.f) * (rules.timeSlipPct / 100.f) + .2f * run.rank(TimeCell);
     }
     float timeStep(float dt, bool held) {
         slowed = held && yb > 0 && floor < 0 && mantle < 0 && ride < 0 && !dead && !won;
@@ -375,6 +375,15 @@ struct Game {
     void land(int id, float y);
     vec3 target(int id, float ahead = 0) const;
 };
+// Keep a full wingspan between background traffic and the outermost
+// deck, even on routes that bend away from the world origin.
+inline float trafficLane(const Game &g, const Game *partner, float side) {
+    float edge = max(0.f, side * g.p.x);
+    if (partner) edge = max(edge, side * partner->p.x);
+    for (const auto &deck : g.fleet)
+        edge = max(edge, side * deck.base.x + abs(deck.side));
+    return side * (edge + 43.f);
+}
 struct Slab {
     float lo = 0, hi = 0;
     bool walk = true;

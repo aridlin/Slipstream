@@ -153,7 +153,7 @@ void verifyBank() {
     Input emp;
     emp.pulse = true;
     game.step(emp);
-    require(abs(game.pulseCD - 4.8f) < .001f, "Pulse relay did not shorten recharge");
+    require(abs(game.pulseCD - 4.f) < .001f, "Pulse relay did not shorten recharge");
     auto stop = game.run;
     stop.stage = 5;
     --stop.hearts;

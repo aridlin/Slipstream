@@ -657,10 +657,10 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
         if (g.flakFX > 0) {
             // A ragged, rapidly expanding shell of fragments silhouettes the
             // interception volume without filling in the player's sight line.
-            float age = 1.f - g.flakFX / .26f;
-            for (int i = 0; i < 62; ++i) {
+            float age = 1.f - g.flakFX / Game::flakLifetime;
+            for (int i = 0; i < 88; ++i) {
                 float phi = 2.399963f * i;
-                float y = (i + .5f) / 31.f - 1.f, radius = sqrtf(1.f - y * y);
+                float y = (i + .5f) / 44.f - 1.f, radius = sqrtf(1.f - y * y);
                 vec3 dir(radius * cosf(phi), y, radius * sinf(phi));
                 float reach = Game::flakRadius * sqrtf(age) * (.86f + .14f * sinf(phi * 3.74f));
                 vec3 tip = g.flakPoint + dir * reach - vec3(0, .66f * age * age, 0);
@@ -679,20 +679,36 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
                     ribbon(end, end - ray * (.04f + .13f * (1 - u)), sz, j % 4 == 0 ? 3 : j % 4 == 1 ? 2 : 0);
                 }
             }
-        if (g.pulseFX > 0)
-            for (int j = 0; j < 136; j++) {
-                float r0 = 1 + (g.pulseRange() - 1) * (1 - g.pulseFX / .4f);
-                auto ring = [&](int i) {
-                    return g.p +
-                           vec3(r0 * cosf(i * .0462f), .94f + sinf(i * 1.36f) * .16f, r0 * sinf(i * .0462f));
-                };
-                ribbon(ring(j), ring(j + 1), .124f, j % 5 ? 2 : 3);
+        if (g.pulseFX > 0) {
+            // Tangent arcs cover the whole sphere. Leave gaps across the
+            // reticle and taper each discharge as the front dissipates.
+            const float u = sat(1 - g.pulseFX / .4f);
+            const float radius = 1.2f + (g.pulseRange() - 1.2f) * (1 - (1-u)*(1-u));
+            const vec3 center = g.p + vec3(0, 1.15f, 0);
+            const float width = (.012f + .0021f * radius) * (1 - u*u);
+            for (int j = 0; j < 152; ++j) {
+                const float y = (j + .5f) / 76.f - 1.f, a = j * 2.399963f;
+                const float xz = sqrtf(1 - y*y);
+                const vec3 n(xz*cosf(a), y, xz*sinf(a)), east(-sinf(a), 0, cosf(a));
+                const vec3 north = glm::cross(n, east);
+                const vec3 axis = east*cosf(4*a) + north*sinf(4*a);
+                const vec3 across = glm::cross(n, axis);
+                vec3 prev = center + radius*n;
+                for (int k = 1; k <= 5; ++k) {
+                    const float bend = .022f * sinf(91*u + 3.1f*j + k*4.6f);
+                    vec3 next = center + radius * glm::normalize(n + axis*(k*.037f) + across*bend);
+                    ribbon(prev, next, width, (j+k)%4 ? 2 : 3);
+                    prev = next;
+                }
+                if (j % 3 == 0)
+                    ribbon(center + n*(radius*.84f), center + n*radius, width*.7f, 3);
             }
+        }
         // Passing traffic makes the forward velocity readable at low relative speed.
         for (int i = 0; i < 4; i++) {
             float s = i % 2 ? 1.f : -1.f;
             float z = 128.f - std::fmod(t * (23 + i * 2) + i * 111.f + 100.f, 454.f);
-            auto m = T({s * (37.f + 6 * sinf(t * .33f + i)), 6.f * (i - 1) + 3.f * sinf(t * .68f + i),
+            auto m = T({trafficLane(g, partner, s) + s * 6 * sinf(t * .33f + i), 6.f * (i - 1) + 3.f * sinf(t * .68f + i),
                         g.p.z + z}) *
                      Y(-s * .024f * cosf(t * .33f + i)) * X(.035f * cosf(t * .68f + i)) *
                      Z(s * .21f * sinf(t * .33f + i));

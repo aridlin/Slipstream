@@ -15,7 +15,7 @@ bool Game::primaryHit(Enemy &e, int amount, bool gun) {
 }
 
 void Game::primaryFire(int model, bool secondary, bool right) {
-    constexpr float range[] = {0, 102, 25, 102, 46, 54, 32};
+    constexpr float range[] = {0, 102, 25, 102, 46, 54, 46};
     if (model < Riveter || model > Flak)
         return;
     flags |= Fire;
@@ -24,6 +24,7 @@ void Game::primaryFire(int model, bool secondary, bool right) {
     (right ? altCool : cool) = primaryDuration(model);
     const vec3 dir = sight(), eye = p + vec3(0, eyeHeight(), 0);
     float nearest = range[model];
+    float bestOffset = flakRadius;
     int first = -1;
     auto &trace = secondary ? altTracer : tracer;
     trace = eye + dir * nearest;
@@ -46,9 +47,17 @@ void Game::primaryFire(int model, bool secondary, bool right) {
                                                 : 1.42f;
         const float spread = model == Shotgun ? .245f : model == RailLance ? .049f : .056f;
         const float radius = model == Flak ? flakRadius : body + depth * spread;
-        if (glm::length(delta - dir * depth) > radius)
+        const float offset = glm::length(delta - dir * depth);
+        if (offset > radius)
             continue;
-        if (depth <= nearest) {
+        if (model == Harpoon && !clearReach(*this, e.pos))
+            continue;
+        // Set the fuse at the closest point to the reticle. An aircraft
+        // clipping the outer blast radius should not steal a direct hit.
+        if (model == Flak && offset > bestOffset)
+            continue;
+        if (depth <= nearest || (model == Flak && offset < bestOffset)) {
+            bestOffset = offset;
             first = k;
             nearest = depth;
             trace = e.pos;
@@ -57,7 +66,7 @@ void Game::primaryFire(int model, bool secondary, bool right) {
         if (model == Shotgun)
             primaryHit(e, depth < 7.5f ? 8 : depth < 14.f ? 5 : 3);
         if (model == RailLance)
-            primaryHit(e, 6);
+            primaryHit(e, offset <= body * .65f ? 8 : 6);
     }
 
     auto impulse = [&](vec3 kick) {
@@ -91,7 +100,7 @@ void Game::primaryFire(int model, bool secondary, bool right) {
         // A near miss leaves a short-lived interception cloud in convoy
         // space. Each hull can be struck by this cloud only once.
         flakPoint = trace = eye + dir * (first >= 0 ? nearest : 22.f);
-        flakFX = .26f;
+        flakFX = flakLifetime;
         flakHits = 0;
     } else if (first >= 0 && model == Riveter) {
         primaryHit(foes[first], 1);
@@ -111,11 +120,10 @@ void Game::primaryFire(int model, bool secondary, bool right) {
             part.age = 3.f;
         }
         harpoonTarget = killed ? -1 : first;
-        harpoonDeck = floor;
-        if (mantle >= 0 || ride >= 0)
+        if (killed || mantle >= 0 || ride >= 0 || e.kind == Cathedral || e.stolen)
             releaseHarpoon();
         else
-            reelHarpoon(true);
+            e.arrival = 0; // A hooked aircraft leaves its scripted approach.
     } else if (first >= 0 && model == ArcCaster) {
         // Find the next nearest chassis from the last point of contact,
         // not from the player. A dead target still conducts this one shot.
@@ -150,10 +158,69 @@ void Game::primaryFire(int model, bool secondary, bool right) {
 void Game::flakTick() {
     for (int k = 0; k < int(foes.size()); ++k) {
         auto &e = foes[k];
-        if ((flakHits & (1u << k)) || !e.hp || e.mounted() || k == ride ||
-            glm::distance(e.pos, flakPoint) > flakRadius)
+        if ((flakHits & (1u << k)) || !e.hp || e.mounted() || k == ride)
+            continue;
+        const float distance = glm::distance(e.pos, flakPoint);
+        if (distance > flakRadius)
             continue;
         flakHits |= 1u << k;
-        primaryHit(e, e.kind == Dart ? 5 : e.kind == Hornet ? 2 : 1);
+        primaryHit(e, e.kind == Dart ? 5 : distance <= flakCore ? 4 : 2);
+        if (e.hp > 0 && e.kind != Cathedral)
+            e.stagger = max(e.stagger, .16f);
     }
+}
+
+// Pull in convoy space. A tether replaces the enemy's approach for this tick.
+// The runner keeps normal gravity, steering and deck contact throughout.
+bool Game::reelHarpoon(Enemy &e) {
+    const vec3 drift = wind * timestep;
+    const vec3 from = e.pos + drift;
+    vec3 hand = p + vec3(0, e.mountable() && floor < 0 ? .15f : 1.41f, 0);
+    if (e.kind == Gunship)
+        hand -= mat3(Y(e.yaw)) * vec3(-1.7f * e.side, -.24f, .48f);
+    const vec3 delta = hand - from;
+    const float distance = glm::length(delta);
+    const float gap = e.mountable() && rideBuffer > 0 && floor < 0 ? .25f : 2.25f;
+    const float step = min(48.f * timestep, max(0.f, distance - gap));
+    const vec3 next = from + delta * (step / max(.01f, distance));
+    if (!clearReach(*this, from)) {
+        releaseHarpoon();
+        return false;
+    }
+    for (const auto &deck : fleet)
+        if (deck.wreck < 0 && hullContact(deck, deck.old, e.pos, next, .1f) < 1.f) {
+            releaseHarpoon();
+            return false;
+        }
+    e.pos = harpoonPoint = next;
+    e.aim += drift;
+    e.shot += drift;
+    e.hit = max(0.f, e.hit - timestep);
+    e.stagger = max(0.f, e.stagger - timestep);
+    // Scripted approaches interpolate from start. Resume at the pulled
+    // position on release instead of snapping back to the old flight path.
+    e.start = next;
+    if (e.kind == Hornet || e.kind == Kite || e.kind == Splitter) {
+        e.duration = max(.35f, e.remaining());
+        e.age = 0;
+    } else if ((e.kind == Harrier && e.age < 1.62f) ||
+               ((e.kind == Winch || e.kind == Scythe) && e.age < 1.4f) ||
+               e.kind == Relay || e.kind == Mortar) {
+        e.age = 0;
+    }
+    if (e.mountable() && rideBuffer > 0) {
+        rideBuffer = max(rideBuffer, .06f);
+        if (inReach(e)) {
+            const int slot = harpoonTarget;
+            releaseHarpoon();
+            rideOn(slot);
+            rideBuffer = 0;
+            return true;
+        }
+    }
+    if (distance <= gap + step + .001f) {
+        e.stagger = max(e.stagger, .18f);
+        releaseHarpoon();
+    }
+    return true;
 }

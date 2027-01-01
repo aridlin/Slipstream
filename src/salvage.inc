@@ -14,7 +14,7 @@ struct Missile {
 };
 std::array<Wreckage, 12> parts{};
 int nextPart = 0;
-float scrapReach() const { return radius(1.5f) * (run.perk(bko::Magnet) ? 1.25f : 1.f); }
+float scrapReach() const { return radius(1.5f) * (run.perk(bko::Magnet) ? 1.25f : 1.f) + .5f * run.rank(SalvageCable); }
 Missile rocket{};
 float blastFX = 0, rocketJumpWindow = 0;
 static constexpr float blastRadius = 8.3f, fallWindow = .46f;
@@ -26,24 +26,24 @@ std::array<vec3, 3> arcs{};
 int arcCount = 0;
 float harpoonFX = 0, shotgunFX = 0, flakFX = 0;
 static constexpr float harpoonTime = 1.65f, harpoonTail = .11f;
-int harpoonTarget = -1, harpoonDeck = -1;
+int harpoonTarget = -1;
 bool harpoonRight = false, winchHeld = false;
 vec3 harpoonTip() const {
     return harpoonTarget >= 0 && foes[harpoonTarget].hp > 0 ? foes[harpoonTarget].pos : harpoonPoint;
 }
-void reelHarpoon(bool launch);
+bool reelHarpoon(Enemy &e);
 void releaseHarpoon() {
     harpoonPoint = harpoonTip();
-    harpoonTarget = harpoonDeck = -1;
+    harpoonTarget = -1;
     harpoonFX = min(harpoonFX, harpoonTail);
 }
 vec3 flakPoint{};
-static constexpr float flakRadius = 5.2f;
+static constexpr float flakRadius = 6.5f, flakCore = 2.5f, flakLifetime = .35f;
 unsigned flakHits = 0;
 float altCool = 0, altShotFX = 0, arcFX = 0;
 vec3 altTracer{}, harpoonPoint{};
 float primaryDuration(int model) const {
-    constexpr float cooldown[] = {0, .128f, .62f, .65f, .84f, .86f, .51f};
+    constexpr float cooldown[] = {0, .128f, 1.8f, .65f, .84f, .86f, .51f};
     return model >= Riveter && model <= Flak ? cooldown[model] / (run.has(Overclock) ? 1.4f : 1.f) : 0.f;
 }
 void primaryFire(int model, bool secondary, bool right);

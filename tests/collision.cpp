@@ -433,6 +433,28 @@ void reachThroughFin() {
 } // namespace
 
 int main() {
+    for (float side : {-1.f, 1.f}) {
+        Game g, partner;
+        g.p.x = side * 37;
+        partner.p.x = side * 56;
+        auto &d = g.fleet.emplace_back();
+        d.base.x = side * 65;
+        d.side = 6;
+        assert(side * trafficLane(g, &partner, side) - 6 >= 71 + 36);
+        g.p.x = side * 128;
+        assert(side * trafficLane(g, &partner, side) - 6 >= 128 + 36);
+        auto &jet = *g.spawn(Dart, side, 5, true);
+        int passes = 0;
+        for (int n = 0; n < 370; ++n) {
+            g.p += wind * timestep;
+            g.flybyTick(jet);
+            if (abs(jet.fighter.z - g.p.z) < 14) {
+                ++passes;
+                assert(jet.fighter.y >= g.p.y + 17.99f);
+            }
+        }
+        assert(passes > 0);
+    }
     wingReach();
     deckPrecision();
     finClearance();

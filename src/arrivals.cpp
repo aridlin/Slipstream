@@ -30,6 +30,7 @@ vec3 rack(float side) {
 mat4 interceptor(const Enemy &e, float behind) {
     float t = passTime(e) - behind;
     vec3 at = e.source + crossing(t, e.side) - wind * behind;
+    at.y += e.flybyLift;
     return T(at) * attitude(t, e.side);
 }
 float interceptorScale(const Enemy &e) {
@@ -89,6 +90,12 @@ void Game::flybyTick(Enemy &e) {
     e.source += wind * timestep;
     float t = passTime(e);
     e.fighter = e.source + crossing(t, e.side);
+    // Climb clear after launch without moving the missile's release point.
+    if (t > 0) {
+        float rise = max(0.f, p.y + 18.f - e.fighter.y);
+        e.flybyLift = max(e.flybyLift, rise * ease(t / .25f));
+        e.fighter.y += e.flybyLift;
+    }
     if (before < pass && t >= pass)
         flags |= Flyby;
 }

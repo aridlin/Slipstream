@@ -19,7 +19,7 @@ void Game::hitRunner(const Enemy &attacker) {
     if (hitCue.armor)
         --run.shields;
     run.hearts -= lost;
-    damage = rules.immunityMs / 1000.f;
+    damage = (rules.immunityMs + 100 * run.rank(GuardLining)) / 1000.f;
     chain = 0;
     bounce = .18f;
     if (!run.hearts)
