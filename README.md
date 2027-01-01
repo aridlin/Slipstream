@@ -43,6 +43,17 @@ Click the sliders beside **Endless** or press **U** on the title screen. Press *
 
 Custom flights stay off the global boards. A completed combat run can leave a local best ghost for the same course and rules. Changing the camera keeps that ghost. There is one custom ghost slot, separate from regular Endless and Daily. Retry keeps the same course. Quick launch with **E** or **D** still uses your usual settings.
 
+### Flight replay · Linux playtest
+
+Pause a solo flight and press **F8** or choose **Replay**. You can also review a missed landing from the loss screen. The viewer keeps up to 30 seconds of flight simulation in memory, including abandoned paths across rewinds. Events that replace the world can shorten the history. **Esc** returns to the paused game. A new flight clears the recording.
+
+- **Space** plays or pauses. Drag the timeline to scrub. The left and right arrows skip a second. Comma and period step by a single physics tick. Square brackets move between highlights. **Home** and **End** jump to the ends.
+- **Tab** cycles normal, half, quarter and eighth speed. **H** hides the controls. Click or tap to show them.
+- **1** selects first person, **2** chase, **3** orbit and **4** free camera. Drag to turn, scroll to zoom, use WASD and Q/E to move and hold Shift for faster travel.
+- For a moving camera, pause near the start, choose orbit, frame the pilot and press **K**. Move along the timeline, reframe and press **K** again. Play from the start to see the move. Press **K** on an existing key to remove it. A rewind cuts between views.
+- In the local Linux preview, press **X** or **Save MP4** to render the full buffer from the selected camera at the chosen speed. Set your window size first. **F9** on the title screen gives you a vertical frame. The export excludes the interface. Preview playback is silent. The MP4 uses the game's effects mix, including the master level and mute switch, with music and dialogue omitted.
+- The Linux exporter requires FFmpeg with libx264 and AAC on PATH. Set `SLIPSTREAM_CLIP_DIR` to an existing absolute folder on a secondary drive before launching. The local preview launcher sets this for you. Allow 1 GiB for a normal clip and 6 GiB for a full eighth-speed clip. Resizing during a save cancels it. **Esc** cancels a save and keeps the viewer open.
+
 ### Vertical recording
 
 Click **9:16** on the title screen or press **F9** to fit a portrait window on your display. Press **F9** again to restore the previous window. Desktop builds also accept `--portrait`. If you already bound F9 to a game action, use the title button. In a browser open `?portrait=1` for a fixed portrait frame or resize the tab freely. On a phone, turn the screen upright.

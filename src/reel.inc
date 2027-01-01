@@ -13,16 +13,29 @@ void reviewAction(int id) {
         input={};
         hud.pad.clear();
         review.open(v,world.chase,hud.settings.verticalFov);
+#ifdef SLIPSTREAM_LOCAL_MOVIE
+        const char *dir=std::getenv("SLIPSTREAM_CLIP_DIR");
+        v.canSave=dir && *dir;
+#endif
         sound.mute(true);
         return;
     }
     hud.hot=None;
+#ifdef SLIPSTREAM_LOCAL_MOVIE
+    if (v.exporting) {
+        if (id==ReelExport || id==ReelClose) stopClip("SAVE CANCELLED");
+        return;
+    }
+    if (id==ReelExport) {startClip();return;}
+#endif
+    v.message.clear();
     if (id==ReelClose) {
         v.open=false;
         hud.pad.clear();
         sound.mute(muted);
     } else if (id==ReelPlay) {
         if (v.tick==v.last) review.seek(v,0);
+        if (v.camera==2 && v.playing) review.lens=review.sample(v);
         v.playing=!v.playing;
     } else if (id==ReelView) {
         review.view(v,(v.camera+1)%4);
@@ -46,7 +59,9 @@ void reviewAction(int id) {
 }
 void reviewKey(SDL_Keycode k) {
     auto &v=hud.reel;
+    if (v.exporting && k!=SDLK_ESCAPE) return;
     switch(k) {
+    case SDLK_x: reviewAction(ReelExport); break;
     case SDLK_ESCAPE: case SDLK_F8: reviewAction(ReelClose); break;
     case SDLK_SPACE: reviewAction(ReelPlay); break;
     case SDLK_h: reviewAction(ReelHide); break;
@@ -75,7 +90,7 @@ void reviewEvent(const SDL_Event &e) {
     if (e.type==SDL_KEYDOWN && (!e.key.repeat || e.key.keysym.sym==SDLK_LEFT ||
         e.key.keysym.sym==SDLK_RIGHT || e.key.keysym.sym==SDLK_COMMA || e.key.keysym.sym==SDLK_PERIOD))
         reviewKey(e.key.keysym.sym==SDLK_AC_BACK ? SDLK_ESCAPE : e.key.keysym.sym);
-    if (e.type==SDL_MOUSEWHEEL) review.lens.fov=clamp(review.lens.fov-3*e.wheel.y,28.f,110.f);
+    if (!v.exporting && e.type==SDL_MOUSEWHEEL) review.lens.fov=clamp(review.lens.fov-3*e.wheel.y,28.f,110.f);
     int w,h;
     SDL_GetWindowSize(window,&w,&h);
     if (w<=0 || h<=0) return;
@@ -92,6 +107,10 @@ void reviewEvent(const SDL_Event &e) {
     if (down) {
         if (v.clean) {v.clean=false;return;}
         hud.draw(review.scene,world,mode,x,y,true,0);
+        if (v.exporting) {
+            if (hud.hot==ReelExport) reviewAction(ReelExport);
+            return;
+        }
         review.scrubbing=hud.hot==ReelSeek;
         review.dragging=hud.hot==None;
         if (!review.dragging && !review.scrubbing) {reviewAction(hud.hot);return;}
@@ -112,7 +131,11 @@ void reviewFrame(const std::string &save) {
     SDL_GL_GetDrawableSize(window,&w,&h);
     SDL_GetWindowSize(window,&ww,&hh);
     if (w<=0 || h<=0 || ww<=0 || hh<=0) return;
-    review.render(hud.reel,world,w,h);
+#ifdef SLIPSTREAM_LOCAL_MOVIE
+    if (hud.reel.exporting) movieFrame(w,h);
+    else
+#endif
+        review.render(hud.reel,world,w,h);
     SDL_GetMouseState(&x,&y);
     auto point=hud.pad.enabled ? hud.pad.cursor : vec2(float(x)/ww,float(y)/hh);
     hud.draw(review.scene,world,mode,point.x,point.y,true,0);

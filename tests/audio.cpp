@@ -5,6 +5,58 @@
 #include <cstdio>
 
 struct AudioTest {
+    static void bounce() {
+        assert(!SDL_WasInit(SDL_INIT_AUDIO));
+        Run run;
+        run.begin(1, {});
+        run.stage = 7;
+        Game g;
+        g.stage(run, 0);
+        g.step({.f = 1.f});
+        g.flags = Foot | Blast;
+        {
+            Sound full, quiet, off;
+            for (auto *s : {&full, &quiet, &off}) {
+                assert(s->openBounce() && !s->open() && !s->mixer->device);
+                s->score(18, 3, .5f, Fire, 1, false, 1);
+                s->speak({"ECHO", 4, .2f, true});
+                assert(!s->mixer->voice.request.load());
+            }
+            quiet.volumes(.5f, 1, .5f);
+            off.volumes(1.f, 1.f, 0.f);
+            std::array<float, 2 * 2667> a{}, b{}, c{};
+            // Splitting a long slow-motion block must not duplicate events.
+            full.bounce(g, a.data(), 2667);
+            quiet.bounce(g, b.data(), 333);
+            quiet.bounce(g, b.data() + 666, 2334);
+            off.bounce(g, c.data(), 2667);
+            float peak = 0;
+            for (size_t j = 0; j < a.size(); ++j) {
+                assert(std::isfinite(a[j]) && b[j] == .25f * a[j] && c[j] == 0);
+                peak = max(peak, std::abs(a[j]));
+            }
+            assert(peak > .01f && peak < .63f);
+            for (int i = 0; i < 80; ++i) quiet.bounce(g, b.data(), 334);
+            assert(quiet.mixer->movement.stride == 1 && quiet.mixer->head == 2);
+            assert(!SDL_WasInit(SDL_INIT_AUDIO));
+        }
+        // A separate playback device must outlive the export.
+        assert(!SDL_WasInit(SDL_INIT_AUDIO));
+        SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
+        {
+            Sound live;
+            assert(live.open() && !live.openBounce());
+            {
+                Sound clip;
+                assert(clip.openBounce() && !clip.mixer->device);
+                float stereo[668]{};
+                clip.bounce(g, stereo, 334);
+            }
+            assert(SDL_GetAudioDeviceStatus(live.mixer->device) == SDL_AUDIO_PLAYING);
+        }
+        assert(!SDL_WasInit(SDL_INIT_AUDIO));
+    }
+
     static void headroom() {
         // Deliberately overload alternating sides, including a callback boundary.
         std::vector<float> signal(rate, .25f);
@@ -336,6 +388,7 @@ struct AudioTest {
 int main(int argc, char **argv) {
     auto *out = argc > 1 ? std::fopen(argv[1], "wb") : nullptr;
     assert(argc == 1 || out);
+    AudioTest::bounce();
     AudioTest::run(out);
     if (out)
         std::fclose(out);

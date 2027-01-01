@@ -52,7 +52,7 @@ void verifyPortrait() {
     applyRules();
     keydown(SDLK_F9);
 #ifdef SLIPSTREAM_PLAYTEST
-    require(std::string(profileName(false)) == "Slipstream-08-test" && !telemetry.enabled(),
+    require(std::string(profileName(false)) == "Slipstream-09-test" && !telemetry.enabled(),
             "Playtest profile is not isolated");
     keydown(SDLK_p);
     require(hud.console.open && !hud.room.active(), "Practice did not open");

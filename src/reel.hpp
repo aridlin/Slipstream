@@ -34,7 +34,7 @@ struct ReplaySession {
         ui.available = tape.size() > 1;
         if (tape.empty()) { moments.clear(); return; }
         while (!moments.empty() && moments.front().tick <= clock-int(tape.size())) moments.pop_front();
-        const int flags = g.flags & (Catch|Perfect|Saved|Kill|Spring|Board|NearMiss|Blast);
+        const int flags = g.flags & (Catch|Perfect|Saved|Kill|Spring|Board|NearMiss|Blast|Leap);
         if (tape.cutBefore(tape.size()-1))
             moments.push_back({clock,0});
         else if (flags && (moments.empty() || clock-moments.back().tick >= 48))
@@ -59,13 +59,17 @@ struct ReplaySession {
         ui.tick = tick;
         position = float(tick);
         scene = cursor.game();
+        if (ui.camera == 2 && !ui.playing && !ui.exporting) lens=sample(ui);
     }
     void play(ReelPanel &ui,float delta) {
         if (!ui.playing) return;
         float next = std::min(float(ui.last),position+delta*ReplayTape::hz*ui.speeds[ui.rate]);
         if (int(next)!=ui.tick) seek(ui,int(next));
         position = next;
-        if (ui.tick == ui.last) ui.playing = false;
+        if (ui.tick == ui.last) {
+            if (ui.camera == 2) lens=sample(ui);
+            ui.playing = false;
+        }
     }
     // Keyframes follow the pilot's position. Going through an origin shift
     // stays continuous. A rewind starts a new shot, never a long camera pan.
@@ -121,7 +125,7 @@ struct ReplaySession {
         r.chase = ui.camera==1;
         r.rewindPhase=-1;
         r.reelCamera=ui.camera>=2;
-        Lens v=ui.camera==2 && ui.playing ? sample(ui) : lens;
+        Lens v=ui.camera==2 && (ui.playing || ui.exporting) ? sample(ui) : lens;
         if (r.reelCamera) {
             r.reelEye = ui.camera==2 ? focus()-v.length*v.facing() : v.eye+offset();
             r.reelAim = ui.camera==2 ? focus() : r.reelEye+v.facing();

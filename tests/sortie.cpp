@@ -116,7 +116,9 @@ struct AudioTest {
         r.stage = route == Cable ? 9 : 15;
         Game g;
         g.stage(r, 0);
-        Sound s;
+        Sound s, replay;
+        if (!music && !replay.openBounce())
+            throw std::runtime_error("Replay mixer unavailable");
         s.mixer = new Sound::Mixer;
         s.mixer->enabled = true;
         std::ofstream out(base + ".f32", std::ios::binary), tape(base + ".txt");
@@ -160,6 +162,12 @@ struct AudioTest {
             int count = (tick + 1) * 48000 / 144 - tick * 48000 / 144;
             float buffer[2 * 334]{};
             s.mixer->render(buffer, count);
+            if (!music) {
+                float copy[2 * 334]{};
+                replay.bounce(g, copy, count);
+                if (!std::equal(buffer, buffer + 2 * count, copy))
+                    throw std::runtime_error("Replay mix differs from live controls: " + name);
+            }
             for (int n = 0; n < 2 * count; ++n) {
                 if (!std::isfinite(buffer[n]))
                     throw std::runtime_error("Non-finite mix");

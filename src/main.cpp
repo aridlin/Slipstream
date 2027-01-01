@@ -11,6 +11,10 @@
 #include "room_http.hpp"
 #include <SDL.h>
 #include "reel.hpp"
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#include "replay_export.hpp"
+#define SLIPSTREAM_LOCAL_MOVIE
+#endif
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -50,6 +54,7 @@ struct App {
     // Cap presentation only. Physics and scrap consumption stay at 144 Hz.
     int frameLimit() const {
         int limit = hud.settings.limit();
+        if (hud.reel.exporting) return 0;
         if (hud.reel.open) return limit;
         if (world.opening < 0 && world.room < 0 && world.ending < 0 && mode != Mode::Running)
             return 30;
@@ -310,6 +315,7 @@ struct App {
 #include "online.inc"
 #include "distance.inc"
 #include "planner.inc"
+#include "reel_export.inc"
 #include "reel.inc"
 #include "reeltest.inc"
 #include "plannertest.inc"
@@ -1161,6 +1167,7 @@ struct App {
     }
     void advance(float delta) {
         if (hud.reel.open) {
+            if (hud.reel.exporting) return;
             if (!testing) review.move(hud.reel,delta);
             review.play(hud.reel,delta);
             return;

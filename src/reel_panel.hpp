@@ -1,11 +1,13 @@
 #pragma once
 #include <vector>
+#include <string>
 
 // Draw-only state. Opening the viewer never changes the paused flight.
 struct ReelPanel {
     bool available = false, open = false, clean = false, playing = false;
     int tick = 0, last = 0, camera = 0, rate = 0;
-    float fov = 68;
+    bool canSave = false, exporting = false;
+    std::string message;
     static constexpr float speeds[] = {1, .5f, .25f, .125f};
     struct Mark { int tick, event; };
     std::vector<Mark> marks;
@@ -19,6 +21,7 @@ struct ReelPanel {
         if (event & Perfect) return "PERFECT";
         if (event & Catch) return "CATCH";
         if (event & Blast) return "BLAST";
+        if (event & Leap) return "JUMP";
         return "REWIND";
     }
     int recent() const {

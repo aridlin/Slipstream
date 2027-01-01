@@ -15,7 +15,19 @@ void HUD::drawReel(const Theme &p) {
     rect(left,top,270,54,p.ink);
     rect(left,top,6,54,p.accent);
     text(left+17,top+34,"REPLAY",21,light);
-    text(left+104,top+34,stamp(v.tick)+" / "+stamp(v.last),17,p.paper);
+    text(left+104,top+34,stamp(v.tick)+" / "+stamp(v.last+1),17,p.paper);
+    if (v.exporting) {
+        rect(left+span-322,top,195,54,p.ink);
+        center(left+span-224,top+34,v.message,19,light);
+        buttonAt(ReelExport,left+span-120,top,120,"CANCEL",true);
+        return;
+    }
+    if (v.canSave) buttonAt(ReelExport,left+span-362,top,122,"SAVE MP4",true);
+    if (!v.message.empty()) {
+        float size=min(450.f,span-155);
+        rect(left+span-size,top+60,size,42,p.ink);
+        center(left+span-size*.5f,top+87,v.message,17,p.paper);
+    }
     buttonAt(ReelHide,left+span-234,top,110,"HIDE");
     buttonAt(ReelClose,left+span-116,top,116,"BACK");
     if (v.recent() >= 0) {

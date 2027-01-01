@@ -46,6 +46,7 @@ void verifyReel() {
     review.lens.yaw=-.83f;
     keydown(SDLK_k);
     keydown(SDLK_LEFT);keydown(SDLK_TAB);
+    check(std::abs(review.lens.yaw-1.27f)<.001f, "Scrub to lens key");
     keydown(SDLK_SPACE);advance(1);
     check(v.rate==1 && v.tick==v.last-72 && v.playing && v.camera==2 && v.keys.size()==2 &&
           std::abs(review.sample(v).yaw-.22f)<.001f, "Slow camera arc");

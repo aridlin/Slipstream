@@ -24,7 +24,7 @@ work/obj/threats.o: src/heavymodels.inc src/coredeck.inc
 work/obj/terminal.o: src/rookpanel.inc
 work/boss work/obj/main.o: src/siegetest.inc
 work/obj/main.o: src/firstreadtest.inc src/echotest.inc src/rigtest.inc src/thermaltest.inc src/acetest.inc src/depthtest.inc
-work/obj/main.o: src/reel.inc src/reeltest.inc src/plannertest.inc src/planner.inc src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
+work/obj/main.o: src/reel.inc src/reel_export.inc src/reeltest.inc src/plannertest.inc src/planner.inc src/distance.inc src/journeytest.inc src/portraittest.inc src/stunttest.inc src/refuelflight.inc src/online.inc src/crossingtest.inc src/touch.inc src/console.inc src/settings.inc src/checkpoint.inc src/bank.inc src/rewindtest.inc src/damagetest.inc src/supplytest.inc src/atmtest.inc assets/Slipstream.png
 work/obj/suit.o: assets/sova.motion src/opening.inc src/portal.inc src/salvageWeapon.inc src/helm.inc src/talons.inc src/falcon.inc
 work/obj/carrier.o: src/beacon.inc assets/transport.bin
 work/obj/threats.o: src/airbattle_render.inc src/arrival.inc src/blast.inc src/gunship.inc src/itemgeometry.hpp assets/threats.bin
@@ -64,7 +64,7 @@ work/score: tests/score.cpp work/obj/music.o work/obj/packed.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ $(LDLIBS) -o $@
 work/check: tests/check.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
-work/replay: tests/replay.cpp tests/campaign.cpp src/replay.hpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
+work/replay: tests/replay.cpp tests/campaign.cpp src/replay.hpp src/rewind.hpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/replay.cpp $(filter %.o,$^) -o $@
 work/campaign: tests/campaign.cpp work/obj/flight.o work/obj/combat.o work/obj/arrivals.o
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ -o $@
@@ -94,6 +94,13 @@ outputs/Slipstream-playtest: $(PLAYTEST_OBJECTS)
 	@mkdir -p outputs
 	$(CXX) $^ $(LDLIBS) -o $@.new
 	mv -f $@.new $@
+
+# Linux offscreen export check. Run with an explicit secondary output directory.
+work/replay_export: tests/replay_export.cpp src/replay_export.hpp
+	@mkdir -p work
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< -o $@
+work/replay_movie: tests/replay_movie.cpp tests/campaign.cpp $(PLAYTEST_OBJECTS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DSLIPSTREAM_PLAYTEST tests/replay_movie.cpp $(filter-out work/playtest/main.o,$(PLAYTEST_OBJECTS)) $(LDLIBS) -o $@
 
 .PHONY: test-cargo
 # Generate the regular medium convoy, then take the falling shortcut on Flight 10.

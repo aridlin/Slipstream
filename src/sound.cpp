@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <new>
 
 const char *slipstreamAudioCredits() { return packed::recordingCredits; }
 
@@ -266,6 +267,9 @@ struct Sound::Mixer {
     dialogue::Reader reader;
     dialogue::Voice voice;
     SDL_AudioDeviceID device = 0;
+    bool bouncing = false;
+    float bounceTime = -1, bounceGain = 1;
+    uint32_t bounceSeed = 0;
     std::array<Hit, 32> hits{};
     DamageCue damage;
     std::array<WeaponAction, 2> actions{};
@@ -531,7 +535,7 @@ struct Sound::Mixer {
 
 bool Sound::open() {
     if (mixer)
-        return true;
+        return !mixer->bouncing;
     auto m = std::make_unique<Mixer>();
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
         return false;
@@ -555,10 +559,63 @@ bool Sound::open() {
     return true;
 }
 
+bool Sound::openBounce() {
+    if (mixer)
+        return mixer->bouncing;
+    mixer = new (std::nothrow) Mixer{};
+    if (!mixer)
+        return false;
+    mixer->bouncing = true;
+    mixer->enabled = !muted;
+    mixer->scoreLevel = mixer->scoreTarget = 0;
+    return true;
+}
+
+void Sound::bounce(const Game &g, float *stereo, int frames) {
+    if (!stereo || frames <= 0)
+        return;
+    if (!mixer || !mixer->bouncing) {
+        std::fill_n(stereo, size_t(frames) * 2, 0.f);
+        return;
+    }
+    // A held frame can drain a tail, but must never trigger the event again.
+    // Time can jump backwards when Endless rebases its world.
+    const bool fresh = mixer->bounceTime != g.time || mixer->bounceSeed != g.seed;
+    if (fresh) {
+        mixer->bounceTime = g.time;
+        mixer->bounceSeed = g.seed;
+        battle(g);
+        if (g.flags & Foot) step();
+        if (g.flags & Touch) land(g.slam);
+        if (g.flags & Bump) land(.9f);
+        if (g.flags & Burst) dash();
+        if (g.flags & Catch) grab();
+        enemies(g);
+    }
+
+    float rotor = 0, jet = 0, power = 0;
+    for (const auto &d : g.fleet) {
+        float near = sat(1.f - glm::length(g.p - d.pose.p) / 45);
+        if (d.heli())
+            rotor = max(near, rotor);
+        else if (near > jet) {
+            jet = near;
+            power = d.pose.throttle;
+        }
+    }
+    turbine(jet, power);
+    // Keep sample pitch fixed in slow playback. Only actual in-game time
+    // slip turns the recorded wind backwards, as in the live mix.
+    mixer->rewindTarget = g.slowed ? .44f : 0.f;
+    mixer->effectTarget = mixer->bounceGain * (1 - .22f * mixer->rewindTarget);
+    update(fresh ? timestep : 0.f, g.speed, g.floor < 0, rotor, true);
+    mixer->render(stereo, frames);
+}
+
 Sound::~Sound() {
     if (!mixer)
         return;
-    if (SDL_WasInit(SDL_INIT_AUDIO)) {
+    if (mixer->device && SDL_WasInit(SDL_INIT_AUDIO)) {
         SDL_CloseAudioDevice(mixer->device);
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
     }
@@ -568,6 +625,13 @@ Sound::~Sound() {
 void Sound::volumes(float master, float music, float effects, float reverse) {
     if (mixer)
         mixer->edit([&] {
+            if (mixer->bouncing) {
+                mixer->bounceGain = master * effects;
+                // Start at the requested gain, with no full-volume transient.
+                if (mixer->bounceTime < 0)
+                    mixer->effectLevel = mixer->bounceGain;
+                return;
+            }
             mixer->scoreTarget = master * music;
             mixer->effectTarget = master * effects;
             mixer->rewindTarget = reverse;
@@ -618,7 +682,7 @@ void Sound::floorCreak() {
         mixer->edit([&] { mixer->hit(floorboard, 1.8f, 1.f, .61f); });
 }
 void Sound::speak(const dialogue::Caption &caption) {
-    if (mixer)
+    if (mixer && !mixer->bouncing)
         mixer->voice.send(mixer->reader.read(muted ? dialogue::Caption{} : caption));
 }
 void Sound::quietRoom() {
@@ -666,7 +730,7 @@ void Sound::grab() {
 }
 
 void Sound::score(float speed, int chain, float progress, int flags, int state, bool off, uint32_t seed) {
-    if (mixer)
+    if (mixer && !mixer->bouncing)
         mixer->edit([&] { mixer->music.control(speed, chain, progress, flags, state, muted || off, seed); });
 }
 void Sound::battle(const Game &game) {
