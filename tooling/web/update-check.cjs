@@ -51,8 +51,12 @@ async function run() {
             pages = checks = 0;
             page = await browser.newPage({viewport:{width:960,height:540}});
             page.on('pageerror', e => errors.push(e.message));
-            await page.goto(base + (path || '/slipstream/index.html?keep=1'));
-            await phase('menu');
+            // A slow WebGL frame can delay the menu observation until
+            // after the first update request. Listen before navigation.
+            const probe = test === 'delay' ?
+                page.waitForRequest(r => r.resourceType() === 'fetch' && r.url().endsWith('/index.html')) : null;
+            await Promise.all([probe, page.goto(base + (path || '/slipstream/index.html?keep=1'))
+                .then(() => phase('menu'))]);
         }
         await open('upgrade');
         await page.evaluate(() => localStorage.setItem('save-test', 'present'));
@@ -73,7 +77,6 @@ async function run() {
         await page.waitForURL(base + '/slipstream/index.html?keep=1&slipstream-build=' + version);
         console.log('Settings blocked the check until returning to the title');
         await open('delay');
-        await page.waitForRequest(r => r.resourceType() === 'fetch' && r.url().endsWith('/index.html'));
         await page.keyboard.press('Enter');
         await phase('opening');
         await page.keyboard.press('Space');
