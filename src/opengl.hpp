@@ -47,9 +47,15 @@ inline void loadOpenGL() {}
                                                 X(glVertexAttrib3f) X(glVertexAttribIPointer)                \
                                                     X(glVertexAttribPointer) X(glViewport)
 
+#ifdef SLIPSTREAM_VR
+#define SLIP_GL_VR(X) X(glBlendFuncSeparate) X(glDeleteFramebuffers) X(glGenRenderbuffers) X(glDeleteRenderbuffers) X(glBindRenderbuffer) X(glRenderbufferStorage) X(glFramebufferRenderbuffer) X(glDeleteTextures) X(glDeleteProgram) X(glDeleteVertexArrays) X(glBlitFramebuffer) X(glFlush)
+#else
+#define SLIP_GL_VR(X)
+#endif
 namespace slipGL {
 #define SLIP_DECLARE(name) inline decltype(&::name) p_##name = nullptr;
 SLIP_GL_ENTRIES(SLIP_DECLARE)
+SLIP_GL_VR(SLIP_DECLARE)
 #undef SLIP_DECLARE
 
 inline void *resolve(const char *name) {
@@ -65,9 +71,25 @@ inline void *resolve(const char *name) {
 inline void loadOpenGL() {
 #define SLIP_BIND(name) slipGL::p_##name = reinterpret_cast<decltype(&::name)>(slipGL::resolve(#name));
     SLIP_GL_ENTRIES(SLIP_BIND)
+    SLIP_GL_VR(SLIP_BIND)
 #undef SLIP_BIND
 }
 #undef SLIP_GL_ENTRIES
+#undef SLIP_GL_VR
+#ifdef SLIPSTREAM_VR
+#define glBlendFuncSeparate ::slipGL::p_glBlendFuncSeparate
+#define glDeleteFramebuffers ::slipGL::p_glDeleteFramebuffers
+#define glGenRenderbuffers ::slipGL::p_glGenRenderbuffers
+#define glDeleteRenderbuffers ::slipGL::p_glDeleteRenderbuffers
+#define glBindRenderbuffer ::slipGL::p_glBindRenderbuffer
+#define glRenderbufferStorage ::slipGL::p_glRenderbufferStorage
+#define glFramebufferRenderbuffer ::slipGL::p_glFramebufferRenderbuffer
+#define glDeleteTextures ::slipGL::p_glDeleteTextures
+#define glDeleteProgram ::slipGL::p_glDeleteProgram
+#define glDeleteVertexArrays ::slipGL::p_glDeleteVertexArrays
+#define glBlitFramebuffer ::slipGL::p_glBlitFramebuffer
+#define glFlush ::slipGL::p_glFlush
+#endif
 
 #define glBindFramebuffer ::slipGL::p_glBindFramebuffer
 #define glGenFramebuffers ::slipGL::p_glGenFramebuffers

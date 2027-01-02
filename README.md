@@ -1,6 +1,6 @@
 # Slipstream
 
-**Linux and Windows x86-64, Android and WebGL 2 • 0.95.3**
+**Linux and Windows x86-64, Android and WebGL 2 • 0.95.4**
 
 You’re Sova. You swore an oath to Ukraine. Then Aurelia spoke four words that woke up a much older allegiance to DESTINY. You’ve taken your unit’s last supply of Ytterbium. Thirty flights stand between you and the border. Your orders come over the radio twice. The second voice is yours.
 
@@ -294,7 +294,11 @@ To revisit a formation, use its hexadecimal seed. For example, `./Slipstream --s
 
 Use `--audio-credits` on desktop to print the embedded recording sources. The combined Rookfall desktop build includes them in `--licenses`. In the browser console, call `Module.audioCredits()` after the menu loads.
 
-The 48 kHz score plays 68 acoustic one-shots. The harmony draws on the historic [Folia ground from Corelli’s Op. 5, No. 12](https://imslp.org/wiki/Violin_Sonata_in_D_minor%2C_Op.5_No.12_%27La_Folia%27_%28Corelli%2C_Arcangelo%29), first published in Rome in 1700 by Gasparo Pietra Santa. The hardtekk-inspired flight arrangement runs at 176–184 BPM. Distorted acoustic kick layers and pitch-bent offbeat upright bass drive the rhythm. Strings, brass and fills react to movement and kills. The shop has its own 96 BPM swing arrangement with a quieter piano part.
+**Mach Cut IVb** plays on the title screen and in flight. The 48 kHz sampler follows speed, style and combat at 188–202 BPM in flight. A pump action, an aluminium plate and a ratchet replace selected drum hits. See the [sample credits](assets/band/MACH-CUT.txt). The shop and result cues stay the same.
+
+For the same arrangement with the ordinary drum kit, run `SLIPSTREAM_PERCUSSION=kit Slipstream` on desktop. [SteamVR](tooling/steamvr.md) and [standalone Quest 2](tooling/android/quest/Quest-2.md) are separate experimental builds.
+
+Start with `SLIPSTREAM_SCORE=classic Slipstream` to play the previous score on desktop. The original arrangement uses 68 acoustic one-shots. The harmony draws on the historic [Folia ground from Corelli’s Op. 5, No. 12](https://imslp.org/wiki/Violin_Sonata_in_D_minor%2C_Op.5_No.12_%27La_Folia%27_%28Corelli%2C_Arcangelo%29), first published in Rome in 1700 by Gasparo Pietra Santa. The hardtekk-inspired flight arrangement runs at 176–184 BPM. Distorted acoustic kick layers and pitch-bent offbeat upright bass drive the rhythm. Strings, brass and fills react to movement and kills. The shop has its own 96 BPM swing arrangement with a quieter piano part.
 
 - [Instrument credits and sample sources](assets/band/SOURCES.txt) cover VCSL, VSCO 2 Community Edition and Virtuosity Drums. [Field recordings and foley](assets/audio/SOURCES.txt) include real footsteps on metal, turbines, rotor noise, wind, a nailer and fireworks. The [enemy recordings](assets/audio/ENEMIES.txt) include an actual quadcopter, propeller aircraft, gas torch and firework. The samples are CC0. The game loads the embedded Opus banks before opening the audio device.
 - The 0.7 recording sheets list the sources and edits for [movement](assets/audio/MOVEMENT.txt), [engines and airflow](assets/audio/AIR.txt), [weapons](assets/audio/WEAPONS.txt), [airframe damage](assets/audio/STRUCTURE.txt), [aiming and close passes](assets/audio/INCOMING.txt) and [Relay Zero thunder](assets/audio/RELAY.txt).

@@ -505,6 +505,14 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
         shift[3][1] = .685f;
         relativeVP = shift * relativeVP;
     }
+#ifdef SLIPSTREAM_VR
+    if(stereo) {
+        eye=stereo->eye;
+        camera=stereo->rotation;
+        relativeVP=stereo->projection*glm::transpose(camera);
+        following=false;
+    }
+#endif
     vp = relativeVP * T(-eye);
     const bool roomScene = offer || room >= 0 || ending >= 11.4f;
     sky.climate = menu || roomScene || opening >= 0 || g.shop ? 0 : int(g.weather);
@@ -516,6 +524,10 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
     const float travel = menu ? t * 11 : g.originZ() - eye.z;
     if (!roomScene)
         sky.prepare(relativeVP, eye, travel, w, h);
+#ifdef SLIPSTREAM_VR
+    if(stereo) glBindFramebuffer(GL_FRAMEBUFFER,stereo->target);
+#endif
+
     glViewport(0, 0, w, h);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
@@ -721,6 +733,11 @@ void Renderer::render(Game &g, int width, int height, float now, bool menu, floa
             const float tuck = g.mantle >= 0 ? 1.f : 0.f;
             const bool twin = kind == Shotgun && !g.spinning;
             const vec3 offset = gripOffset(*this, twin, side);
+#ifdef SLIPSTREAM_VR
+            // Muzzle position is common to both eyes, including during a lean.
+            if(stereo) return stereo->center + mat3(Y(g.yaw)*X(g.pitch)*Z(.5f*g.roll)) *
+                (offset + vec3(0,-.04f*tuck+.045f*kick,-length+.104f*tuck+.054f*kick));
+#endif
             return eye + mat3(camera) * (offset + vec3(0, -.04f * tuck + .045f * kick,
                                                         -length + .104f * tuck + .054f * kick));
         };

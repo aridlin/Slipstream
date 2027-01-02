@@ -3,13 +3,63 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <cstdlib>
+#include <string_view>
 
 namespace {
 // Folia ground after Arcangelo Corelli, La Follia, Op. 5 no. 12, first
 // edition (Rome, Gasparo Pietra Santa, 1700), pp. 62-68. New top lines,
 // movement variations, orchestration, jazz interlude and percussion.
 constexpr int rate = 48000;
-enum Part { Piano, Bow, Short, Bass, Horn, Trumpet, Kick, Snare, Hat, Tom, Ride, Crash };
+enum Part {
+    Piano,
+    Bow,
+    Short,
+    Bass,
+    Horn,
+    Trumpet,
+    Kick,
+    Snare,
+    Hat,
+    Tom,
+    Ride,
+    Crash,
+    Cut0,
+    Cut1,
+    Cut2,
+    Cut3,
+    Cut4,
+    Cut5,
+    Cut7,
+    Cut9,
+    Cut18,
+    Cut20,
+    Cut30,
+    Suck,
+    Body,
+    Lash,
+    Wire,
+    Mach,
+    Fly,
+    Inhale,
+    Ratchet,
+    Under,
+    Shard,
+    Drift,
+    Mouth,
+    Motor,
+    Grit,
+    Bark,
+    Wake,
+    Snap,
+    JetAir,
+    Rip,
+    Haze,
+    Foil,
+    Slide,
+    Lock,
+    Plate
+};
 enum Scene { Title, Run, Pause, Shop, Win, Fall };
 enum Gesture {
     Touchdown = 2,
@@ -49,6 +99,46 @@ const Sample hat[] = {KEY(hat, 60)};
 const Sample tom[] = {KEY(tom, 60)};
 const Sample ride[] = {KEY(ride, 60)};
 const Sample crash[] = {KEY(crash, 60)};
+const Sample cuts[] = {
+    KEY(cut0, 60),
+    KEY(cut1, 60),
+    KEY(cut2, 60),
+    KEY(cut3, 60),
+    KEY(cut4, 60),
+    KEY(cut5, 60),
+    KEY(cut7, 60),
+    KEY(cut9, 60),
+    KEY(cut18, 60),
+    KEY(cut20, 60),
+    KEY(cut30, 60),
+    KEY(suck, 60),
+    KEY(body, 60),
+    KEY(lash, 60),
+    KEY(wire, 60),
+    KEY(mach, 60),
+    KEY(fly, 60),
+    KEY(inhale, 60),
+    {packed::audio_w_ratchet.samples(), packed::audio_w_ratchet.frames, 60},
+    KEY(under, 36),
+    KEY(shard, 60),
+    KEY(drift, 60),
+    KEY(mouth, 60),
+    KEY(motor, 36),
+    KEY(grit, 34),
+    KEY(bark, 38),
+    KEY(wake, 36),
+    KEY(snap, 60),
+    KEY(jetair, 60),
+    KEY(rip, 60),
+    KEY(haze, 60),
+    KEY(foil, 60),
+    // Trim two strokes from the same packed recording at 32 kHz.
+    {packed::audio_w_action.samples()+16*32, (116-16)*32, 60},
+    {packed::audio_w_action.samples()+199*32, packed::audio_w_action.frames-199*32, 60},
+    {packed::audio_w_impact.samples(), packed::audio_w_impact.frames, 60},
+};
+static_assert(packed::audio_w_action.frames > 230*32);
+static_assert(std::size(cuts) == Plate - Cut0 + 1);
 #undef KEY
 struct Bank {
     const Sample *keys;
@@ -94,7 +184,7 @@ float Music::random() {
 void Music::play(int part, int note, float gain, float seconds, float pan, float delay) {
     if (gain < .002f || note < 0)
         return;
-    const auto bank = banks[part];
+    const auto bank = part >= Cut0 ? Bank{cuts + (part-Cut0),1} : banks[part];
     const Sample *key = bank.keys;
     for (int i = 1; i < bank.size; ++i) {
         const auto *candidate = bank.keys + i;
@@ -110,7 +200,7 @@ void Music::play(int part, int note, float gain, float seconds, float pan, float
         if (voice.left < v->left)
             v = &voice;
     }
-    const bool drum = part >= Kick;
+    const bool drum = part >= Kick && part <= Ratchet;
     const float weight = section == Run ? clip(gain * 1.65f) : 1.f;
     float stretch = float(note - key->root) + (random() - .5f) * (drum ? .96f : .055f);
     double step = (32000. / rate) * std::exp2(stretch / 12.);
@@ -129,14 +219,46 @@ void Music::play(int part, int note, float gain, float seconds, float pan, float
         gain *= .76f;
     gain *= (.92f + random() * .14f) / 32768.f;
     float shift = std::clamp(pan + (random() - .5f) * .075f, -.95f, .95f);
-    float release = drum ? .035f : part == Bow ? .19f : part == Piano ? .115f : part == Bass ? .054f : .08f;
-    float roomSend = part == Bass || part == Kick  ? .09f
-                     : part == Bow || part == Horn ? .67f
-                     : drum                        ? .24f
-                                                   : .43f;
+    float release = part == Drift                  ? .051f
+                    : part == Under                ? .028f
+                    : part >= Shard                ? .011f
+                    : part >= Cut0 && part <= Suck ? .009f
+                    : drum                         ? .035f
+                    : part == Bow                  ? .19f
+                    : part == Piano                ? .115f
+                    : part == Bass                 ? .054f
+                                                   : .08f;
+    float roomSend = part == Drift                  ? .48f
+                     : part == Under                ? .02f
+                     : part >= Shard                ? .23f
+                     : part >= Cut0                 ? .118f
+                     : part == Bass || part == Kick ? .09f
+                     : part == Bow || part == Horn  ? .67f
+                     : drum                         ? .24f
+                                                    : .43f;
+    if (part >= Motor) {
+        release = part == Haze    ? .081f
+                  : part == Foil  ? .029f
+                  : part == Wake  ? .044f
+                  : part == Motor ? .024f
+                  : part == Snap  ? .038f
+                                  : .012f;
+        roomSend = part == Haze    ? .62f
+                   : part == Foil  ? .40f
+                   : part == Motor ? .015f
+                   : part == Wake  ? .6f
+                   : part == Snap  ? .32f
+                                   : .21f;
+    }
+    if (part == Slide || part == Lock || part == Plate) {
+        release = .009f;
+        roomSend = .085f;
+    }
     *v = {key->wave,
           key->frames,
-          int(rate * (delay + random() * (drum ? .0025f : .007f))),
+          int(rate * (delay + random() * (part >= Cut0 ? .00065f
+                                          : drum       ? .0025f
+                                                       : .007f))),
           duration,
           std::min(duration / 2, int(rate * release)),
           0.,
@@ -145,6 +267,12 @@ void Music::play(int part, int note, float gain, float seconds, float pan, float
           gain * std::sqrt(1 + shift),
           roomSend};
     if (section == Run || section == Title) {
+        if (part == Body || part == Cut0 || part == Cut9 || part == Snap || part == Lock || part == Plate)
+            v->bus = Bus::Key;
+        if (part == Motor)
+            v->bus = Bus::Low;
+        if (part == Grit || part == Bark || part == Wake || part == Haze)
+            v->bus = Bus::Edge;
         if (part == Kick) {
             v->drive = 1;
             v->bend = 1.81f;
@@ -199,6 +327,7 @@ void Music::control(float speed, int chain, float progress, int flags, int state
         dynamics = state == Run ? target : 0;
         events = 0;
         section = state;
+        detector = 0;
         arrangement = {};
         flight = {};
         untilNext = 0;
@@ -429,7 +558,262 @@ void Music::overture(int bar, int n, int chord) {
     }
 }
 
+// The standard kit is available for comparison with the same arrangement.
+// Read only once at startup, outside the render callback.
+static const bool useHardware = [] {
+    const char *percussion = std::getenv("SLIPSTREAM_PERCUSSION");
+    return !percussion || std::string_view(percussion) != "kit";
+}();
+
+// Mach Cut IV, alternate take. An edit is one bar on the sampler. Capital letters
+// strike the kit. K/L put the bass on the kick, d/p/m/o answer it between
+// hits, and x/X replay pieces of the printed snare, reese and rocket tail.
+// Each successive hit or hard rest closes the previous bass gate.
+void Music::mach(int bar, int n, float tick) {
+    const bool title = section == Title;
+    if (!title) conduct(n);
+    auto &p = arrangement;
+    const float energy = title ? .46f : dynamics;
+    const float style = p.style * (1 - p.combat);
+    const int row = bar % 8, phrase = bar / 8 % 8;
+    const bool push = phrase == 2 || phrase == 5 || phrase == 7;
+    const bool half = (phrase == 3 && row < 6) || (title && phrase % 2 == 0 && row < 4);
+    const bool drop = phrase == 3 || phrase == 6;
+    const float drums = (.69f + .27f*energy) * (1 - .83f*p.relief) * (1 - .15f*p.combat);
+    const float width = .20f + .54f*style;
+    const float air = (1 - p.combat*.74f)*(1 - .84f*p.relief);
+    const int turn = (seed >> 5) % 3;
+    struct Edit { int root; char hits[17]; };
+    static constexpr Edit edits[] = {
+        {29, "K--g" "S.dp" "-gK-" "Sgm-"}, // 0
+        {29, "K-gk" "S.od" "--Sg" "p--x"},
+        {29, "K--g" "S.dp" "-gK-" "S.od"},
+        {29, "k.p-" "SxgK" "-gSf" "txX!"},
+        {32, "K--g" "S.dp" "-gK-" "Sgdk"}, // 4
+        {32, "K.gK" "S.gd" "-gL-" "Sfkg"},
+        {29, "K--g" "S.dp" "gKSt" "tSfx"},
+        {29, "K.xk" "S.d-" "kgSX" "X!!!"},
+        {29, "K.g-" "S.K-" "g.d-" "S.gk"}, // 8
+        {29, "K.K-" "S.gk" "gK.S" "gp.d"},
+        {27, "K--g" "S.dp" "-gK-" "S.gx"},
+        {27, "K-gd" "Skxg" "L-gk" "S.Xx"},
+        {29, "K.gx" "S.dp" "-gK-" "Sxm-"}, // 12
+        {29, "K.gK" "Sxod" "-.Sg" "p-Xx"},
+        {32, "K..g" "S.dx" "K.gk" "S.gX"},
+        {29, "K-Kg" "Sxgk" "SX!!" "!!!!"},
+        {29, "K---" "--pp" "S.m-" "d---"}, // 16
+        {29, "K--g" "k.d-" "S.op" "----"},
+        {32, "K---" "-gK-" "S--g" "d-p-"},
+        {27, "K-gd" "-.k-" "S.xt" "ttXX"},
+        {29, "k.d-" "F.dp" "-gK-" "Sxm-"}, // 20
+        {29, "k.dp" "F.od" "k.Sg" "p-Xx"},
+        {32, "k.p-" "F.d-" "k.gK" "S.dx"},
+        {29, "K-gk" "Sx.K" "-gsx" "SXx!"},
+        {29, "K--." "S.dp" "-.K-" "S..g"}, // 24
+        {29, "K.gk" "S..." "L--." "S.x."},
+        {29, "K--." "g.dp" "-gK-" "Sgm-"}, // 26
+        {29, "K--g" "S.od" "----" "p---"},
+        {29, "K.xk" "S.d-" "kgSX" "d---"},
+        {29, "K..g" "Sxtt" "tx.g" "SX!!"},
+        // Second endings. r/R are the two parts of one pump action.
+        {29, "K.xk" "S.d-" "kgSX" "r!R!"}, // 30
+        {29, "K.gk" "S..." "L--." "r.R."},
+        {29, "K--." "S.dp" "--k." "S..k"},
+        {27, "k..d" "S.gK" "--.g" "P..."},
+        {29, "K-g." "S.p-" "gK--" "---!"}, // 34
+        {29, "K..k" "S.gd" "--k." "Sg.."},
+        {29, "k.p-" "S.xK" "--Sg" "d--k"},
+        {32, "K-.g" "S..d" "gL--" "Pwk."},
+        {29, "K--g" "S.dp" "--.K" "S.og"}, // 38
+        {27, "K..d" "-.k-" "S.xt" "ttXX"},
+        {29, "K.gK" "S.d-" "g.k." "r.R!"},
+        {29, "K..g" "S.kp" "--K-" "S.wk"},
+        {29, "K..k" "S.gd" "-K.g" "Sxp-"}, // 42
+        {29, "K--." "S.dp" "-.K-" "P.gk"},
+        {29, "K--g" "S.dp" "-gK-" "S.m-"},
+        {29, "k.gd" "S--k" ".K-g" "P.x."}
+    };
+    static constexpr int page[][8] = {
+        {0,1,2,3,4,37,0,30},    {0,8,38,9,10,40,6,28},
+        {12,13,44,36,14,5,6,29},   {16,17,26,27,18,19,21,15},
+        {0,42,38,3,4,11,6,23},   {20,21,22,13,41,9,10,28},
+        {8,9,10,40,16,39,12,15}, {0,13,38,36,14,37,6,23}
+    };
+    static_assert([] {
+        for (auto &edit : edits)
+            if (std::string_view(edit.hits).size() != 16) return false;
+        for (auto &section : page)
+            for (int id : section)
+                if (id < 0 || id >= int(std::size(edits))) return false;
+        return true;
+    }());
+    int id = page[phrase][row];
+    if (half && title && phrase != 3) id = 16 + row;
+    if (p.grouped) {
+        // Keep the first statement, then displace the pickup or tie
+        // the low note across beat four instead of looping two bars.
+        static constexpr int danger[2][8] = {
+            {24,25,32,33,24,31,43,35}, {24,45,32,25,24,35,34,33}
+        };
+        id = danger[(bar/32)%2][row];
+    }
+    const auto &edit = edits[id];
+    const int root = edit.root;
+    char c = edit.hits[n];
+    const bool reply = c == 'd' || c == 'p' || c == 'm' || c == 'o';
+    // Keep the two-note response audible on the busier flight bars and
+    // under threat. Leave the game effects and the main kick untouched.
+    const bool answer = (row == 4 || row == 6 || p.grouped) &&
+                        edit.hits[6] == 'd' && edit.hits[7] == 'p';
+    const bool accent = !title && !p.accent && !p.pressure && !p.release &&
+                         (events & (Boost | Perfect | Spring | Kill | Catch));
+    if (accent && (c == '.' || c == 'g')) {
+        c = 'x';
+        p.accent = 8;
+    }
+    const int pitch = tick < .077f ? 66 : 65;
+    const float side = (row % 2 ? width : -width);
+    auto hit = [&](int part, int note, float gain, float len, float pan, float at = 0.f) {
+        play(part,note,gain*drums,len,pan,at);
+    };
+    // Continuous ride and alternating ghost hands keep the pulse through the recuts.
+    if (c != '!' && c != 'X' && c != 'r' && c != 'R' && c != 'w') {
+        const float hats = (half ? (.04f+.126f*row) : 1.f) * (1 - .63f*p.combat) * (reply ? .59f : 1.f) *
+                           (answer && n >= 6 && n <= 8 ? .78f : 1.f);
+        // Keep the offbeat, but drop the downbeat ride on answering bars.
+        const bool skip = (id==32 || id==35 || id==38 || id==42 || id==34 || id==36);
+        if (skip && !(n%4)) {
+            if (n==8 && id!=34) hit(Cut1,pitch-1,.21f*hats,tick,-side,.004f);
+        } else if (!(n%2)) {
+            hit(Ride, 62 + (row+turn)%3, (n%4 ? .19f : .125f)*hats, .31f, width*.76f);
+            hit(n%4 ? Cut2 : Cut1, pitch, (n%4 ? .39f : .21f)*hats, tick, -width);
+        } else if (c == 'g' || c == '-' || c == '.') {
+            hit(Cut1, pitch+1, (n%4 == 3 ? .23f : .155f)*hats, tick, .4f*side, .0028f);
+        }
+    }
+    const bool main = c == 'K' || c == 'L';
+    const bool kick = main || c == 'k' || c == 'F';
+    if (kick) {
+        const float level = main || n%4 == 0 ? 1.f : .78f;
+        hit(n%2 ? Cut9 : Cut0, pitch-1, .49f*level, tick*1.05f, 0);
+        hit(Body, 60, .57f*level, tick*1.65f, 0);
+    }
+    // Each substitution uses a single sampler trigger, so switching to
+    // the regular kit keeps the random seed and the rest of the take intact.
+    if (c == 'r') {
+        if (useHardware) hit(Slide,59,.98f,tick*1.25f,-.15f);
+        else hit(Cut3,pitch,.40f,tick,-.15f);
+    } else if (c == 'R') {
+        if (useHardware) hit(Lock,58,1.08f,tick*1.23f,.09f);
+        else hit(Snap,62,.54f,.17f,.09f);
+    } else if (c == 'P') {
+        if (useHardware) hit(Plate,63,.73f,tick*1.55f,-.05f);
+        else hit(Snap,61,.56f,.17f,-.05f);
+    } else if (c == 'w') {
+        if (useHardware) hit(Ratchet,67,.66f,tick*1.47f,-side*.55f);
+        else hit(Cut2,pitch,.41f,tick,-side*.55f);
+    } else if (c == 'S' || c == 'F') {
+        const bool hard = (n == 4 && !(row%2)) || half || n == 10;
+        hit(Snap, hard ? 61 : 60, hard ? .605f : .52f,
+            answer && n==4 ? tick*2.1f : hard ? .28f : .18f, -.035f);
+        hit(hard ? Cut4 : Cut20, pitch, hard ? .34f : .275f, tick, .045f);
+        if (hard) hit(JetAir, 67, .078f, answer ? .093f : .135f, -side, .007f);
+        else hit(Lash, 65, .18f, .155f, .12f);
+    } else if (c == 'g' || c == 'f' || c == 's') {
+        hit(c == 'g' ? ((n+row+turn)%2 ? Cut7 : Cut3) : Cut20, pitch, c == 'g' ? .265f : .48f,
+            tick*1.05f, side*.58f, .0025f);
+        if (style > .32f || push)
+            hit(JetAir, 66+n%4, .145f*std::max(.56f,style), tick*.74f, -side);
+    }
+    if (main || reply) {
+        int span = 1;
+        while (n+span < 16 && std::string_view("-.g").find(edit.hits[n+span]) != std::string_view::npos)
+            ++span;
+        const int note = root + (c == 'p' ? 7 : c == 'm' ? 3 : c == 'o' ? 12 : c == 'L' ? -2 : 0);
+        const bool lift = ((phrase == 4 || phrase == 7) && (row == 0 || row == 2))
+                       || ((phrase == 0 || phrase == 2 || phrase == 5) && row == 1 && n == 12);
+        // Long low attacks swell back through the first backbeat.
+        if (main && n+span+1 < 16 && edit.hits[n+span] == 'S' && edit.hits[n+span+1] == '.') span += 2;
+        const float delay = main ? .018f : .002f;
+        const float gate = (span-.06f)*tick - delay;
+        hit(Motor, c == 'o' ? root : note, main ? .61f : .53f, gate, 0, delay);
+        if (main) {
+            hit(Grit,note,half ? .19f : .32f,gate,.08f,delay*.55f);
+            hit(Wake,note,.33f,gate,-side*.71f,delay);
+            if (span >= 3) {
+                hit(Wake,note+12,.12f+.064f*style,gate,side,delay+.008f);
+                const float bloom = (half ? .325f : .205f) * air;
+                hit(Haze,note+24,bloom,gate+.045f,-.58f,delay);
+                hit(Haze,note+24,.75f*bloom,gate+.026f,.61f,delay+.023f);
+            }
+        } else {
+            hit(Grit,note+12,.18f,std::min(.105f,gate),side*.43f);
+            hit(Wake,note+12,.24f,gate,-side*.46f);
+            const bool call = row < 2 || id == 26 || id == 27 || (answer && (n==6 || n==7));
+            hit(Foil,note+(lift ? 36 : 24),call ? .525f : .432f,gate+.016f,side*.48f);
+            hit(Haze,note+24,.25f,gate+.048f,-side*.76f,.005f);
+            if (n==12 && call && !p.grouped)
+                hit(Foil,note+24,.20f,tick*1.1f,side,tick*1.52f);
+            hit(Cut5,pitch-5,.25f,tick*.68f,side);
+            if (span >= 2 && !(call && n==12))
+                hit(Foil,note+24,.125f,gate*.82f,-side,.066f);
+        }
+    }
+    if (!p.grouped && push && style > .35f && n == 11 && (row == 1 || row == 5)) {
+        // A short descending snare drag lands on the returning pitched attack.
+        for (int j=0; j<3; ++j)
+            hit(Cut30,72-j*4,.34f+.035f*j,tick*.33f,side*(j-1),tick*j/3);
+    }
+    if (c == 't') {
+        // Follow a rough tom with a double kick, then cut both to the same length.
+        for (int j=0; j<2; ++j) {
+            hit(Tom,64-(n%4)*2-j,.435f,tick*.77f,(j ? .35f : -.35f),j*tick*.5f);
+            hit(Cut9,pitch+1,.37f,tick*.48f,0,j*tick*.5f);
+        }
+    }
+    if (c == 'x' || c == 'X') {
+        const int count = c=='X' ? (push || style > .67f ? 3 : 2) : 1;
+        for (int j=0; j<count; ++j) {
+            const float length = tick/count;
+            hit(Rip,60 + (n%3-1)*3 + (row%2 ? -2 : 3)*j,
+                (c=='X' ? .63f : .54f)-j*.068f, length, (j%2 ? side : -side)*.8f, j*length);
+        }
+    }
+    // The flyby and its reversed intake lead into the same shared cut as the drums.
+    if (row==0 && !n && !half) {
+        hit(Crash,62,.26f,1.26f,.37f);
+        if (!title && (phrase==0 || phrase==4)) play(Mach,58,.30f*air,.46f,0);
+        if (phrase%2) {
+            play(Fly,63,.32f*air,1.75f,-.5f);
+            play(Fly,59,.23f*air,2.1f,.57f,.097f);
+        }
+    }
+    if (row == 7 && !n && (drop || phrase==0)) play(Inhale,62,.24f*air,tick*13,-.29f);
+    if (drop && row == 7 && n == 14) play(Suck,57,.48f*air,tick*2,.24f);
+    if (!half && row == 3 && n == 10 && !p.grouped) hit(Wire,61,.19f,tick*3,-side);
+    if (p.release == 16 && !title) {
+        play(Inhale,65,.21f,tick*13,-.5f);
+        play(Haze,root+24,.19f,tick*13,.51f);
+    }
+    events = 0;
+}
+
+
+
+// Read once during static startup, outside the audio callback.
+static const bool classicScore = [] {
+    auto choice = std::getenv("SLIPSTREAM_SCORE");
+    return choice && std::string_view(choice) == "classic";
+}();
+
 void Music::perform() {
+    if (!classicScore && (section == Run || section == Title)) {
+        const float tick = 15.f / (section==Title ? 180.f : 188.f + 14.f*dynamics);
+        untilNext += rate * double(tick);
+        mach(pulse/16,pulse%16,tick);
+        ++pulse;
+        return;
+    }
     const int steps = 16;
     const int n = pulse % steps, bar = pulse / steps;
     int chord = folia[bar % 16];
@@ -494,6 +878,7 @@ void Music::mix(float &left, float &right) {
     if (--untilNext <= 0)
         perform();
     float l = 0, r = 0, toL = 0, toR = 0;
+    float lowL = 0, lowR = 0, midL = 0, midR = 0, key = 0;
     kickDrop *= .99958f;
     for (Voice &voice : voices) {
         if (!voice.wave)
@@ -521,8 +906,23 @@ void Music::mix(float &left, float &right) {
         if (!voice.drive)
             x *= 1.f - .8f * kickDrop;
         const float u = x * voice.gainL, v = x * voice.gainR;
-        l += u;
-        r += v;
+        switch (voice.bus) {
+        case Bus::Low:
+            lowL += u;
+            lowR += v;
+            break;
+        case Bus::Edge:
+            midL += u;
+            midR += v;
+            break;
+        case Bus::Key:
+            key = std::max(key, std::abs(u + v));
+            [[fallthrough]];
+        case Bus::Main:
+            l += u;
+            r += v;
+            break;
+        }
         toL += u * voice.send;
         toR += v * voice.send;
         // Keep the pitch drop attached to the recorded transient even
@@ -535,6 +935,13 @@ void Music::mix(float &left, float &right) {
         if (--voice.left <= 0)
             voice.wave = nullptr;
     }
+    // Short sidechain from the sounding kit after wait, velocity and gate.
+    // 0.6 ms attack and 47 ms recovery. A quiet ghost leaves the sub intact.
+    detector += (std::min(1.f, key * 1.36f) - detector) * (key * 1.36f > detector ? .034f : .00044f);
+    if (detector < 1e-14f)
+        detector = 0;
+    l += lowL * (1 - .84f * detector) + midL * (1 - .56f * detector);
+    r += lowR * (1 - .84f * detector) + midR * (1 - .56f * detector);
     // Orthogonal feedback diffusion. The two shorter reflections bring
     // the players together, the long diagonal pair decays behind them.
     const float a = room[0].read(), b = room[1].read(), c = room[2].read(), d = room[3].read();

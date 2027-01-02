@@ -10,8 +10,15 @@ CPPFLAGS := -Isrc -Iwork/banks -isystem $(INC) -isystem $(INC)/SDL2 -isystem $(I
 # Keep the release and the private playtest link inputs disjoint. Make
 # does not otherwise rebuild a .o file when only a preprocessor flag changes.
 ifeq ($(PLAYTEST),1)
+ifeq ($(STEAMVR),1)
+OBJDIR := $(WIN)/steamvr
+OUT := outputs/Slipstream-VR.exe
+CPPFLAGS += -DSLIPSTREAM_VR -Iwork/openvr
+VR_DLL := work/openvr/openvr_api.dll
+else
 OBJDIR := $(WIN)/playtest
 OUT := outputs/Slipstream-playtest.exe
+endif
 CPPFLAGS += -DSLIPSTREAM_PLAYTEST
 PRIVATE_RC := -DSLIPSTREAM_PLAYTEST
 else
@@ -53,8 +60,11 @@ $(WIN)/Slipstream.ico: assets/Slipstream.png tooling/win_icon.py
 $(OBJDIR)/windows-res.o: tooling/windows.rc $(WIN)/Slipstream.ico
 	@mkdir -p $(@D)
 	$(RC) $(PRIVATE_RC) -i $< -o $@
-$(OUT): $(OBJ) $(OBJDIR)/windows-res.o
+$(OUT): $(OBJ) $(OBJDIR)/windows-res.o $(VR_DLL)
 	@mkdir -p outputs
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@.new
 	mv -f $@.new $@
+ifneq ($(VR_DLL),)
+	cp $(VR_DLL) outputs/
+endif
 -include $(OBJ:.o=.d)

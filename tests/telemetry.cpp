@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
         g.run.completed = g.grabs = g.dashes = 0;
         t.next(g);
         auto body = await(1);
-        check(body, {"\"game\":\"0.95.3\"", "\"outcome\":\"stage\"", "\"seq\":0,", "\"stage\":1,",
+        check(body, {"\"game\":\"0.95.4\"", "\"outcome\":\"stage\"", "\"seq\":0,", "\"stage\":1,",
                      "\"active_ms\":1000,", "\"shop_ms\":1250}", "\"purchases\":1,", "\"rewinds\":1,",
                      "\"deaths\":1,", "\"falls\":1,", "\"grabs\":3,", "\"dashes\":2,", "\"shots\":1,",
                      "\"rockets\":1,", "\"kills\":2,", "\"contracts\":7,"});

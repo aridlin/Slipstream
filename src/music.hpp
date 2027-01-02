@@ -16,6 +16,7 @@ class Music {
     void mix(float &l, float &r);
 
   private:
+    enum class Bus { Main, Key, Low, Edge };
     struct Voice {
         const std::int16_t *wave = nullptr;
         int frames = 0, wait = 0, left = 0, release = 0;
@@ -23,6 +24,7 @@ class Music {
         float gainL = 0, gainR = 0, send = 0;
         int drive=0;
         float bend=0;
+        Bus bus = Bus::Main;
     };
     struct Reflection {
         std::array<float, 4096> line{};
@@ -36,12 +38,13 @@ class Music {
     int section = -1, events = 0, clean = 0;
     std::uint32_t seed = 0, rng = 1, pulse = 0, resumeBar = 0;
     double untilNext = 0;
-    float kickDrop=0;
+    float kickDrop=0, detector=0;
     float dynamics = 0, target = 0, master = 0, bus = 0;
     bool paused = false, silent = false;
     float random();
     void play(int part, int note, float gain, float seconds, float pan, float delay = 0);
     void perform();
+    void mach(int bar, int n, float tick);
     ScoreFlight flight;
     struct Arrangement {
         float style = 0, combat = 0, relief = 0;

@@ -280,3 +280,18 @@ test-room-reconnect: work/room_client
 	python3 -B tooling/rooms/check_reconnect.py
 test-room-lift: work/room_client
 	python3 -B tooling/rooms/check_lift.py
+
+# Standalone SteamVR target. Plain desktop, mobile and web have no OpenVR dependency.
+VR_OBJECTS = $(patsubst src/%.cpp,work/steamvr/%.o,$(wildcard src/*.cpp))
+VR_FLAGS = -DSLIPSTREAM_PLAYTEST -DSLIPSTREAM_VR -Iwork/openvr
+VR_LIBS = -Lwork/openvr -lopenvr_api -Wl,-rpath,'$$ORIGIN'
+-include $(VR_OBJECTS:.o=.d)
+work/steamvr/%.o: src/%.cpp work/banks/samples.inc work/openvr/openvr.h $(wildcard assets/*.bin assets/*.png assets/*.xz assets/*.motion assets/*.ttf)
+	@mkdir -p work/steamvr
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(VR_FLAGS) -MMD -MP -c $< -o $@
+outputs/Slipstream-VR: $(VR_OBJECTS) work/openvr/libopenvr_api.so
+	@mkdir -p outputs
+	cp work/openvr/libopenvr_api.so outputs/
+	$(CXX) $(VR_OBJECTS) $(LDLIBS) $(VR_LIBS) -o $@
+work/test-steamvr: tests/steamvr.cpp $(VR_OBJECTS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(VR_FLAGS) $< $(filter-out work/steamvr/main.o,$(VR_OBJECTS)) $(LDLIBS) $(VR_LIBS) -o $@

@@ -8,7 +8,11 @@ bool padHeld(Settings::Bind key) const {
     return flightPad.handle && flightPad.held(hud.settings.controller.button(key));
 }
 void startPad() {
+    #ifdef SLIPSTREAM_QUEST
+    flightPad.virtualOnly=true;
+#else
     flightPad.virtualOnly=testing;
+#endif
     if (!flightPad.started) flightPad.started=SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)==0;
     flightPad.scan();
     hud.controller.attached=flightPad.handle!=nullptr;

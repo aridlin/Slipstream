@@ -53,7 +53,19 @@ static void iconFor(SDL_Window *window) {
 }
 // Shared with Rookfall's story_launch.hpp. A window close still returns 0.
 static constexpr int rookfallMenu = 30;
+#ifdef SLIPSTREAM_VR
+#ifdef SLIPSTREAM_QUEST
+#include "questflight.hpp"
+using SteamFlight=QuestFlight;
+#else
+#include "steamflight.hpp"
+#endif
+#endif
 struct App {
+#ifdef SLIPSTREAM_VR
+    SteamFlight *vrFlight=nullptr;
+#endif
+
     // Cap presentation only. Physics and scrap consumption stay at 144 Hz.
     int frameLimit() const {
         int limit = hud.settings.limit();
@@ -145,6 +157,11 @@ struct App {
     }
     void init(uint32_t seed, int diff, bool check, bool story = false, SDL_Window *host = nullptr) {
         testing = check;
+#ifdef SLIPSTREAM_QUEST
+        SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE,"0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
+        hud.pad.enabled=false;
+#endif
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
         storyMenu = story;
 #endif
@@ -1281,6 +1298,7 @@ struct App {
     }
     void advance(float delta) {
         padTick(delta);
+
         if (hud.reel.open) {
             if (hud.reel.exporting) return;
             if (!testing) review.move(hud.reel,delta);
@@ -1362,6 +1380,9 @@ struct App {
         game.pitch =
             clamp(game.pitch + delta * (keys.held(Settings::LookUp) - keys.held(Settings::LookDown)) * 1.9f,
                   -1.47f, 1.37f);
+#ifdef SLIPSTREAM_VR
+        if(vrFlight && padFlight()) vrFlight->aim(game);
+#endif
         if (hud.school.flying)
             acc += min(delta,.095f);
         else if (hud.stunt.active())
@@ -1423,6 +1444,9 @@ struct App {
         int w, h, x, y, ww, hh;
         SDL_GL_GetDrawableSize(window, &w, &h);
         SDL_GetWindowSize(window, &ww, &hh);
+#ifdef SLIPSTREAM_QUEST
+        if(vrFlight) vrFlight->canvas(w,h);
+#endif
         if (w <= 0 || h <= 0 || ww <= 0 || hh <= 0)
             return;
         SDL_GetMouseState(&x, &y);
@@ -1446,6 +1470,11 @@ struct App {
             world.chase = true;
             world.suitDesign = world.partnerDesign;
         }
+#ifdef SLIPSTREAM_VR
+        const bool stereo=vrFlight && padFlight() && !watch && !hud.stunt.active() && !game.shop;
+        if(stereo) vrFlight->flightPanel(*this,w,h);
+        else
+#endif
         world.render(watch ? online.peer.model : game, w, h, tm, mode == Mode::Menu, hud.settings.verticalFov,
                      hud.offer.active() ? &hud.offer : nullptr);
         world.suitDesign = pilotDesign;
@@ -1456,6 +1485,10 @@ struct App {
         hud.draw(game, world, mode, float(x) / ww, float(y) / hh, muted,
                  displayedTime());
         sound.speak(hud.speech);
+#ifdef SLIPSTREAM_VR
+        // The desktop shutter is screen-space and would float across the visor.
+        if(!stereo)
+#endif
         if (entryWipe > 0) {
             glEnable(GL_SCISSOR_TEST);
             glClearColor(.055f, .055f, .055f, 1);
@@ -1470,6 +1503,12 @@ struct App {
         hud.history.end();
         if (!path.empty())
             world.screenshot(path);
+#ifdef SLIPSTREAM_VR
+        if(vrFlight) vrFlight->present(*this,w,h,stereo);
+#endif
+#ifdef SLIPSTREAM_QUEST
+        if(!vrFlight)
+#endif
         SDL_GL_SwapWindow(window);
     }
     void verifyThemes() {
@@ -2124,12 +2163,18 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
 #endif
     try {
         App a;
+#ifdef SLIPSTREAM_VR
+        SteamFlight steam; bool useVR=true;
+#endif
         uint32_t seed = a.seeds();
         int diff = 1;
         bool story = false, reveal = false, menu = false, portrait = false;
         std::string record,challengeFile,drill;
         for (int i = 1; i < argc; i++) {
             std::string arg = argv[i];
+#ifdef SLIPSTREAM_VR
+            if(arg=="--desktop" || arg=="--vr") { useVR=arg=="--vr"; continue; }
+#endif
             if (arg == "--from-rookfall")
                 a.storyMenu = story = true;
             else if (arg == "--menu")
@@ -2167,6 +2212,13 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
             SDL_GetWindowSize(host, &originalW, &originalH);
         a.portraitCheck = record == "reel" || record == "planner" || record == "tempest" || record == "thermal" || record == "ace" || record == "rigs" || record == "echo" || record == "firstread" || record == "portrait" || record == "intro" || (portrait && !record.empty());
         a.init(seed, diff, !record.empty(), story, host);
+#ifdef SLIPSTREAM_VR
+        if(useVR && record.empty()) {
+            steam.init();
+            SDL_GL_SetSwapInterval(0);
+            a.vrFlight=&steam;
+        }
+#endif
         if (portrait)
             a.togglePortrait();
         if (!story && !host && record.empty() && !challengeFile.empty()) a.trialDrop(challengeFile);
@@ -2283,13 +2335,25 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
 #endif
             double next = 0;
             while (a.running) {
+#ifdef SLIPSTREAM_VR
+                if(a.vrFlight && !steam.poll(a)) {
+                    if(a.running) a.events();
+                    last=std::chrono::steady_clock::now();
+                    continue;
+                }
+#endif
                 auto current = std::chrono::steady_clock::now();
                 float dt = std::chrono::duration<float>(current - last).count();
                 last = current;
                 a.events();
                 if (!a.running)
                     break;
-                if (SDL_GetWindowFlags(a.window) & SDL_WINDOW_MINIMIZED) {
+#ifdef SLIPSTREAM_VR
+                const bool allowSleep=!a.vrFlight;
+#else
+                const bool allowSleep=true;
+#endif
+                if (allowSleep && (SDL_GetWindowFlags(a.window) & SDL_WINDOW_MINIMIZED)) {
                     SDL_Delay(100);
                     next = 0;
                     continue;
@@ -2302,6 +2366,9 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
 #endif
                 a.advance(dt);
                 a.frame();
+#ifdef SLIPSTREAM_VR
+                if(a.vrFlight) continue;
+#endif
                 // Sleep against a cumulative clock so a blocking vsync or
                 // an over-budget frame never costs an extra refresh.
                 if (int cap = a.frameLimit()) {
@@ -2322,6 +2389,9 @@ int slipstreamIntoWindow(SDL_Window *host, int argc, char **argv) {
         if (a.returning)
             result = rookfallMenu;
     } catch (const std::exception &e) {
+#ifdef SLIPSTREAM_QUEST
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"Slipstream XR: %s",e.what());
+#endif
         std::cerr << "Slipstream: " << e.what() << "\n";
 #ifdef _WIN32
         if (argc == 1)

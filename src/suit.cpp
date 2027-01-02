@@ -782,6 +782,9 @@ struct Suit {
         float run = ease(g.speed / 12.f);
         float dash = ease(g.dashFX / .34f), dashFold = g.floor >= 0 ? dash : 0;
         const float slide = !sonic && form < .01f ? g.slidePose : 0;
+#ifdef SLIPSTREAM_VR
+        if(r.stereo && !third) eye=inverse*(r.stereo->center-g.p);
+#endif
         const float chatter = .006f * sinf(g.time * 47.f + phase) * run;
         float air = g.airborne;
         float glide = !sonic && form < .01f ? spreadWing : g.gliding ? ease(.42f - g.velocity.y * .34f) : 0;

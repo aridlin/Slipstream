@@ -147,6 +147,9 @@ void reviewFrame(const std::string &save) {
     int w,h,x,y,ww,hh;
     SDL_GL_GetDrawableSize(window,&w,&h);
     SDL_GetWindowSize(window,&ww,&hh);
+#ifdef SLIPSTREAM_QUEST
+    if(vrFlight) vrFlight->canvas(w,h);
+#endif
     if (w<=0 || h<=0 || ww<=0 || hh<=0) return;
 #ifdef SLIPSTREAM_LOCAL_MOVIE
     if (hud.reel.exporting) movieFrame(w,h);
@@ -157,5 +160,11 @@ void reviewFrame(const std::string &save) {
     auto point=hud.pad.enabled ? hud.pad.cursor : vec2(float(x)/ww,float(y)/hh);
     hud.draw(review.scene,world,mode,point.x,point.y,true,0);
     if (!save.empty()) world.screenshot(save);
+#ifdef SLIPSTREAM_VR
+    if(vrFlight) vrFlight->present(*this,w,h,false);
+#endif
+#ifdef SLIPSTREAM_QUEST
+    if(!vrFlight)
+#endif
     SDL_GL_SwapWindow(window);
 }

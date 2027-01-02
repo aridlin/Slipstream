@@ -1,0 +1,105 @@
+Mach Cut / Slipstream
+All recordings CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+
+Virtuosity Drums, Austin McMahon, Versilian Studios and Karoryfer Samples
+https://github.com/sfzinstruments/virtuosity_drums/blob/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/LICENSE
+Isolated hits trimmed, filtered and level matched. An original two-bar drum performance
+was assembled at 144 BPM, compressed and sliced. No commercial drum loops.
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/kickmic/kick/kickmic_kick_snon_vl4_rr3.flac
+kickmic_kick_snon_vl4_rr3.flac at 0.0010s for 0.580s, 34-14500 Hz, SHA256 c6343a0c3d65fd275515109451731ad896ead3813eb48d907311524739c866b6
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/snaremic/snare/snaremic_snare_rimshot_vl11.flac
+snaremic_snare_rimshot_vl11.flac at 0.0018s for 0.580s, 100-14500 Hz, SHA256 e996ebbcf7e375437a01dfdef6dee544b94a5344c1adcd920ab0c1d04ce682e9
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/oh/snare/oh_snare_flam_vl11.flac
+oh_snare_flam_vl11.flac at 0.0050s for 0.580s, 100-14500 Hz, SHA256 09d0046ac4559df7dd9a52eec450dfcce659d6f484ab1321dd3c9f837bf74226
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/snaremic/snare/snaremic_snare_center_vl13.flac
+snaremic_snare_center_vl13.flac at 0.0030s for 0.580s, 100-14500 Hz, SHA256 c114876e77aebb86e38898b7dc55b8a670d4f60943c15e44ac41d979ba21124b
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/snare/lofi_snare_center_vl13.flac
+lofi_snare_center_vl13.flac at 0.0070s for 0.580s, 100-14500 Hz, SHA256 52c1f762f0f32d2b8e072846682008db033bc6689526b37864dd8d0a5ec9468c
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/lofi/snare/lofi_snare_buzz_vl11.flac
+lofi_snare_buzz_vl11.flac at 0.0060s for 0.580s, 100-14500 Hz, SHA256 5b2ce3ef3cff6c2c408590d2877feabf5bfb496d0c349a7bfda8e6a7b712a9bf
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/mid/snare/mid_snare_crossstick_vl15.flac
+mid_snare_crossstick_vl15.flac at 0.0060s for 0.580s, 100-14500 Hz, SHA256 78761342fccf817f03a0f8abf1cadce1c0ec557e5f66c77ee1b7069dbdcdfc9d
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/oh/hh/oh_hh_half_vl4_rr3.flac
+oh_hh_half_vl4_rr3.flac at 0.0030s for 0.580s, 630-14500 Hz, SHA256 736d7f3f6c0c25611de775bf44e651ed827e4a884e474b5e96bc83e793da341d
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/mid/hh/mid_hh_pedal_vl3_rr3.flac
+mid_hh_pedal_vl3_rr3.flac at 0.0510s for 0.580s, 710-14500 Hz, SHA256 4fbaa45bcecc119b03072817c2c04f3aee40bc13952970d907d7f5983f8d0069
+https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/oh/ride/oh_ride_bell_vl3_rr2.flac
+oh_ride_bell_vl3_rr2.flac at 0.0020s for 0.580s, 390-14500 Hz, SHA256 89f73fcf2c149f89c4cee3d904ad37d4e2d47aad6a5693f8386977009584e4dd
+cut0.pcm
+cut1.pcm
+cut2.pcm
+cut3.pcm
+cut4.pcm
+suck.pcm
+cut5.pcm
+cut7.pcm
+cut9.pcm
+cut18.pcm
+cut20.pcm
+cut30.pcm
+body.pcm
+lash.pcm
+wire.pcm
+
+g0ggs, Sonic boom from Falcon 9 rocket landing
+https://freesound.org/people/g0ggs/sounds/668561/
+https://cdn.freesound.org/previews/668/668561_1181012-hq.mp3
+668561.mp3 at 1.8830s for 1.560s, 31-10000 Hz, SHA256 edb3390d50720a08f66422f08a434990853627e56a02cb6218da7a42128bf0fe
+mach.pcm
+
+qubodup, Sonic Boom, jet fighter
+https://freesound.org/people/qubodup/sounds/182050/
+https://cdn.freesound.org/previews/182/182050_71257-hq.mp3
+182050.mp3 at 0.6130s for 2.520s, 94-10500 Hz, SHA256 7c804df2b4275bfc5580e8afc4dede53412b6b3e7094e39dc75b25fec03079eb
+fly.pcm
+182050.mp3 at 0.9730s for 1.340s, 205-11500 Hz, SHA256 7c804df2b4275bfc5580e8afc4dede53412b6b3e7094e39dc75b25fec03079eb
+inhale.pcm
+
+Rudmer_Rotteveel, Ratchet Wrench Fast Multiple, reused from assets/audio/w_ratchet.pcm
+https://freesound.org/people/Rudmer_Rotteveel/sounds/591529/
+See assets/audio/WEAPONS.txt for the original edit.
+
+Second arrangement, resampled from the VSCO 2 CE CC0 recordings in SOURCES.txt.
+undertow.pcm — strings47.pcm, 0.28–2.46 s, filtered, compressed and saturated.
+slipveil.pcm — strings69.pcm, 0.23–2.50 s, reversed, filtered and compressed.
+
+Mach Cut III. Sound sources under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+bassimat, Synth Ambient Pad note C4 #009
+https://freesound.org/people/bassimat/sounds/831751/
+https://cdn.freesound.org/previews/831/831751_15636277-hq.mp3
+SHA256 8cbad06e4e8fd6098ee143b794f59b84df7bf122f6f50c93a87d731a29c0478c
+shard.pcm — 9.26 and 22.40 s, EQ, reverse layer and saturation.
+drift.pcm — 7.99 s, filtered, reversed and level matched.
+under.pcm — 1.075 s, low band compressed, driven and filtered.
+
+Kenney Voiceover Pack https://kenney.nl/assets/voiceover-pack
+mouth.pcm — Female/ready vowel from dialogue_pcm.hpp, resampled, filtered and saturated.
+All arrangements original. No reference track audio included.
+
+Mach Cut IV. CC0 1.0 sources. All reference songs were excluded.
+laffik, Drum and Bass Reese
+https://freesound.org/people/laffik/sounds/592713/
+SHA256 9d9ff209bb08fb38c03972d30f8c9edfa1870fdc511980f1575325367cedd88d
+bassimat, Synth Ambient Pad note C4 #001
+https://freesound.org/people/bassimat/sounds/830472/
+SHA256 25aa10306711a7e9ec14f5fa013fd48ed888bfa0bc55e94b0a66f95a36486251
+haze.pcm is the filtered opening bloom at 0.405 to 2.440 s.
+foil.pcm uses #009 at 0.275 s and 6.53 s with the jet intake from qubodup.
+grit.pcm and bark.pcm use the first 0.012 to 0.832 s and 1.253 to 1.653 s,
+filtered, saturated and trimmed. Both share the bass bus with motor.pcm.
+motor.pcm and wake.pcm are edits of the bassimat recording credited above
+at 1.255 s, 5.886 s and 19.05 s. Filtered, saturated and reverse layered.
+snap.pcm combines the Virtuosity close, lo-fi and overhead snare takes above.
+jetair.pcm is the filtered air tail of the Falcon 9 recording above.
+rip.pcm is an original mix of snap, grit and jetair for the sampler rolls.
+
+Mach Cut IVb. Mechanical percussion uses the following CC0 recordings in
+assets/audio/WEAPONS.txt, also included in the embedded credits.
+w_action, Pump Action Shotgun by awrmacd, split into the slide and lock.
+https://freesound.org/people/awrmacd/sounds/387190/
+w_impact, FX_ALUMINUM_PLATE_SMALL_HITS.wav by Olichite.
+https://freesound.org/people/Olichite/sounds/238897/
+w_ratchet, Ratchet Wrench Fast Multiple by Rudmer_Rotteveel.
+https://freesound.org/people/Rudmer_Rotteveel/sounds/591529/

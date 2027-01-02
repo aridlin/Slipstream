@@ -488,6 +488,10 @@ void Sky::init() {
 
 void Sky::prepare(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition, float travel, int w, int h) {
     const int width = (w + 1) / 2, height = (h + 1) / 2;
+    GLint previous = 0;
+#ifdef SLIPSTREAM_QUEST
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
+#endif
     glBindFramebuffer(GL_FRAMEBUFFER, lightBuffer);
     if (lightWidth != width || lightHeight != height) {
         glActiveTexture(GL_TEXTURE3);
@@ -521,7 +525,7 @@ void Sky::prepare(const glm::mat4 &viewProjection, const glm::vec3 &cameraPositi
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glBindVertexArray(0);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, previous);
 }
 
 void Sky::draw(const glm::mat4 &viewProjection, const glm::vec3 &cameraPosition, float travel, bool menu,
