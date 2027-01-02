@@ -10,7 +10,7 @@ class ReplayTape;
 namespace dialogue {struct Caption;}
 struct MixOptions {
     float radio = 1, air = 1;
-    bool night = false, focus = false;
+    bool night = false, focus = false, classic = false;
     bool operator==(const MixOptions &) const = default;
 };
 class Sound {

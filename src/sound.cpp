@@ -539,8 +539,8 @@ struct Sound::Mixer {
         if (school.count) school.mix(left, right, reduction);
         scoreLevel += (scoreTarget - scoreLevel) * .004f;
         effectLevel += (effectTarget - effectLevel) * .004f;
-        // Suppress hit-driven music ducking when the player mutes effects.
-        const float musicGain = scoreLevel * (1.f - max(.39f * duck, reduction * sat(effectLevel * 4)));
+        // Hits duck the effects bus only. Leave a little room for warning cues.
+        const float musicGain = scoreLevel * (1.f - min(.12f, reduction * sat(effectLevel * 4)));
         left = left * effectLevel + l * musicGain;
         right = right * effectLevel + r * musicGain;
     }
@@ -1133,7 +1133,7 @@ void Sound::score(float speed, int chain, float progress, int flags, int state, 
         mixer->edit([&] {
             auto flight = mixer->scoreFlight;
             flight.danger |= (flags & (NearMiss | Impact | Kill | Katana)) != 0;
-            mixer->music.control(speed, chain, progress, flags, state, muted || off, seed, flight);
+            mixer->music.control(speed, chain, progress, flags, state, muted || off, seed, flight, mixer->options.classic);
         });
 }
 void Sound::battle(const Game &game) {

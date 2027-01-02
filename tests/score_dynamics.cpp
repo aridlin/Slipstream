@@ -51,9 +51,40 @@ void pacing() {
     assert(slow[5].rms() > .045);
     assert(slow[8].rms() > slow[5].rms() * .65);
     assert(slow[10].rms() > .045);
-    assert(slow[13].rms() < slow[14].rms() * .8);
+    assert(slow[13].rms() > slow[14].rms() * .55);
     assert(slow[17].rms() > slow[1].rms() * .45);
     assert(slow[5].width > slow[1].width);
+}
+
+void continuity() {
+    // At constant speed a pause and same-stage retry must be sample-exact.
+    for (bool classic : {false, true}) {
+        Music direct, interrupted;
+        for (int state : {1, 2, 5, 1}) {
+            direct.control(18, 3, .4f, 0, 1, false, 408, {}, classic);
+            interrupted.control(18, 3, .4f, 0, state, false, 408, {}, classic);
+            Meter heard;
+            for (int i = 0; i < rate * 2; ++i) {
+                float l = 0, r = 0, a = 0, b = 0;
+                interrupted.mix(l,r);
+                direct.mix(a,b);
+                assert(l == a && r == b);
+                if (i >= rate) heard.read(l,r);
+            }
+            assert(heard.rms() > .005);
+        }
+        // Switching while paused changes what we hear immediately.
+        interrupted.control(18, 3, .4f, 0, 2, false, 408, {}, !classic);
+        Meter changed, difference;
+        for (int i = 0; i < rate; ++i) {
+            float l = 0, r = 0, a = 0, b = 0;
+            interrupted.mix(l,r);
+            direct.mix(a,b);
+            changed.read(l,r);
+            difference.read(l-a,r-b);
+        }
+        assert(changed.rms() > .005 && difference.rms() > .005);
+    }
 }
 
 void stress() {
@@ -73,7 +104,7 @@ void stress() {
             float l = 0, r = 0;
             music.mix(l, r);
             meter.read(l, r);
-            if ((quiet || state == 2) && tick % 144 > 36) assert(!l && !r);
+            if (quiet && tick % 144 > 36) assert(!l && !r);
         }
     }
     printf("Five-minute event stress, %d frames, RMS %.4f peak %.4f\n",
@@ -179,6 +210,7 @@ struct AudioTest {
 int main() {
     AudioTest::jumpContinuity();
     pacing();
+    continuity();
     AudioTest::startup();
     AudioTest::controls();
     stress();

@@ -64,6 +64,8 @@ void loadTheme(bool existingCampaign=false) {
         hud.settings.sharing = false;
         hud.settings.playerId.clear();
     }
+    if (const char *score = SDL_getenv("SLIPSTREAM_SCORE"))
+        hud.settings.mix.classic = SDL_strcmp(score, "classic") == 0;
     if (inheritedDisplay)
         hud.settings.fullscreen = full;
     // Persist the first ID before a run can finish, even if Settings
@@ -270,6 +272,10 @@ bool settingsKey(SDL_Keycode k) {
             act(Mute);
         else if (k == SDLK_b)
             act(ToggleMusic);
+        else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+            s.mix.classic = !s.mix.classic;
+            saveTheme();
+        }
     } else if (s.view != Settings::Display)
         return true;
     else if (!s.editing && (k == SDLK_LEFT || k == SDLK_RIGHT)) {
@@ -308,8 +314,12 @@ bool settingsEvent(const SDL_Event &e) {
     } else if (press || move) {
         int w, h;
         SDL_GetWindowSize(window, &w, &h);
-        if (h > 0) {
-            auto canvas = hud.layout(w, h, mode);
+        if (w > 0 && h > 0) {
+            int cw = w, ch = h;
+#ifdef SLIPSTREAM_QUEST
+            if (vrFlight) vrFlight->canvas(cw, ch);
+#endif
+            auto canvas = hud.layout(cw, ch, mode);
             auto at = canvas.at(float(press ? e.button.x : e.motion.x) / w,
                                 float(press ? e.button.y : e.motion.y) / h);
             const auto previous = s.rules;
@@ -526,6 +536,13 @@ void verifySettings() {
     press(230, 550);
     press(155, 602);
     press(495, 602);
+    require(!s.mix.classic);
+    press(455, 262);
+    require(s.mix.classic && !hud.quiet && s.music == .25f);
+    keydown(SDLK_LEFT);
+    require(!s.mix.classic);
+    keydown(SDLK_RIGHT);
+    require(s.mix.classic);
     keydown(SDLK_b);
     require(hud.quiet);
     frame("work/audio-options.png");
@@ -535,7 +552,7 @@ void verifySettings() {
     hud.quiet = false;
     loadTheme();
     require(hud.quiet && s.music == .25f && s.master == .5f && s.effects == .75f);
-    require(s.mix==MixOptions{.88f,.25f,true,true});
+    require(s.mix==MixOptions{.88f,.25f,true,true,true});
     require(s.label(Settings::Grab) == "MOUSE 4" && s.mouseScale() > .003f);
     press(160, 700);
     require(s.resetting);

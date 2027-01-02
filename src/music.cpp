@@ -290,20 +290,24 @@ void Music::play(int part, int note, float gain, float seconds, float pan, float
 }
 
 void Music::control(float speed, int chain, float progress, int flags, int state, bool muted,
-                    std::uint32_t songSeed, ScoreFlight context) {
+                    std::uint32_t songSeed, ScoreFlight context, bool classic) {
     silent = muted;
-    paused = state == Pause;
-    if (paused)
-        return;
+    // Keep the sequencer running through pauses, overlays and retries. Ignore
+    // frozen game events, but allow switching soundtracks while paused.
+    if (state == Pause || state == Fall) {
+        if (section >= 0 && classic == classicScore)
+            return;
+        state = section < 0 ? Title : section;
+        flags = 0;
+        context = {};
+    }
+    const bool switching = classicScore != classic && (state == Run || state == Title);
+    classicScore = classic;
     const float motion = clip((speed - 2.f) / 18.f);
     clean = std::max(0, chain);
     target = clip(.065f + .59f * motion + .061f * std::min(clean, 5) + .19f * clip(progress));
-    if (section != state || (state == Run && songSeed != seed)) {
-        // Retries pick up the next phrase. A new stage or shop gets its own downbeat.
-        if (section == Run)
-            resumeBar = (pulse / 64 + 1) * 64;
-        if (seed != songSeed || state == Title)
-            resumeBar = 0;
+    if (switching || section != state || (state == Run && songSeed != seed)) {
+        // Release the outgoing samples while the new downbeat starts.
         for (auto &voice : voices)
             if (voice.wave) {
                 if (voice.wait > 0)
@@ -321,7 +325,7 @@ void Music::control(float speed, int chain, float progress, int flags, int state
                     }
                 }
             }
-        pulse = (state == Run && section == Fall) ? resumeBar : 0;
+        pulse = 0;
         seed = songSeed;
         rng = (seed ^ 0x6746eb39u ^ pulse) | 1u;
         dynamics = state == Run ? target : 0;
@@ -393,7 +397,7 @@ void Music::action(int bar, int n, int chord) {
     const bool peak = e > .69f && combat < .45f && relief < .45f;
     const bool stopTime = (row == 7 || row == 15) && n >= 6 && n < 12;
     const bool answering = (bar / 16) % 2;
-    const float drive = (.62f + .31f * e) * (1 - .8f * relief) *
+    const float drive = (.62f + .31f * e) *
                         (1 - .23f * combat - .25f * style);
     // In combat, trade the four-on-the-floor for a lower, uneven pulse.
     // Avoid adding a musical attack to the actual lock or round.
@@ -579,9 +583,9 @@ void Music::mach(int bar, int n, float tick) {
     const bool push = phrase == 2 || phrase == 5 || phrase == 7;
     const bool half = (phrase == 3 && row < 6) || (title && phrase % 2 == 0 && row < 4);
     const bool drop = phrase == 3 || phrase == 6;
-    const float drums = (.69f + .27f*energy) * (1 - .83f*p.relief) * (1 - .15f*p.combat);
+    const float drums = (.69f + .27f*energy) * (1 - .15f*p.combat);
     const float width = .20f + .54f*style;
-    const float air = (1 - p.combat*.74f)*(1 - .84f*p.relief);
+    const float air = 1 - p.combat*.74f;
     const int turn = (seed >> 5) % 3;
     struct Edit { int root; char hits[17]; };
     static constexpr Edit edits[] = {
@@ -798,14 +802,6 @@ void Music::mach(int bar, int n, float tick) {
     events = 0;
 }
 
-
-
-// Read once during static startup, outside the audio callback.
-static const bool classicScore = [] {
-    auto choice = std::getenv("SLIPSTREAM_SCORE");
-    return choice && std::string_view(choice) == "classic";
-}();
-
 void Music::perform() {
     if (!classicScore && (section == Run || section == Title)) {
         const float tick = 15.f / (section==Title ? 180.f : 188.f + 14.f*dynamics);
@@ -831,11 +827,6 @@ void Music::perform() {
         shop(bar, n);
     if (section == Title)
         overture(bar, n, chord);
-    if (section == Fall && !pulse) {
-        play(Tom, 54, .36f, .51f, -.07f);
-        play(Bass, 33, .21f, .38f, .15f);
-        play(Short, 52, .16f, .32f, .3f);
-    }
     if (section == Win) {
         if (pulse == 0 || pulse == 3 || pulse == 6 || pulse == 8) {
             int note = pulse == 0 ? 69 : pulse == 3 ? 73 : pulse == 6 ? 76 : 86;
@@ -868,7 +859,7 @@ void Music::Reflection::write(float value, int length) {
 void Music::mix(float &left, float &right) {
     if (section < 0)
         return;
-    const float targetGain = (paused || silent) ? 0.f : 1.f;
+    const float targetGain = silent ? 0.f : 1.f;
     master += (targetGain - master) / 620.f;
     if (!targetGain && master < .00005f) {
         master = 0;

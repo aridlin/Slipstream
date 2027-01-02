@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
                 peak = std::max({peak, std::abs(l), std::abs(r)});
                 power += (l * l + r * r) * .5;
                 stereo += (l - r) * (l - r);
-                if ((muted || state == 2) && block > 15)
+                if (muted && block > 15)
                     assert(!l && !r);
             }
             if (out && std::fwrite(output, sizeof(float), 1600, out) != 1600)
@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
         const double rms = std::sqrt(power / (seconds * 48000));
         std::printf("state %d   RMS %.4f   peak %.4f\n", state, rms, peak);
         assert(peak < .85f);
-        if (state != 2 && !muted)
+        if (!muted)
             assert(stereo > .01 && rms > .003);
         return true;
     };

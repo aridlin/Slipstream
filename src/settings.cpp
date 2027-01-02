@@ -76,7 +76,10 @@ Hit slider(S::Drag d) {
     return {0, 201 + (d - S::Master) * 82.f, span, 42};
 }
 constexpr Hit nightSwitch{0,578,249,49}, focusSwitch{265,578,263,49};
+constexpr Hit scoreSwitch{264,243,185,39};
 Hit toggle(S::Drag d) {
+    if (d == S::Music)
+        return {119, slider(d).y - 40, 135, 39};
     return {193, slider(d).y - 40, 180, 39};
 }
 constexpr const char *names[] = {
@@ -340,6 +343,7 @@ void Settings::write(std::ostream &out) const {
     out << "\nMIX1 " << percent(mix.radio) << ' ' << percent(mix.air) << ' ' << mix.night << ' ' << mix.focus;
     out << '\n';
     controller.write(out);
+    out << "SCORE1 " << mix.classic << '\n';
 }
 void Settings::read(std::istream &in) {
     controller = {};
@@ -473,6 +477,9 @@ void Settings::read(std::istream &in) {
                         voice>=0 && voice<=100 && air>=0 && air<=100)
                         mix={voice/100.f,air/100.f,night,focus};
                     if (in.peek() != std::char_traits<char>::eof()) controller.read(in);
+                    bool classic;
+                    if (in >> token && token == "SCORE1" && in >> classic)
+                        mix.classic = classic;
                 }
             }
         }
@@ -555,6 +562,7 @@ void Settings::pointer(Renderer &r, float width, float mx, float y, bool press, 
             if (slider(Sensitivity).has(x, y))
                 dragging = Sensitivity;
         } else if (view == Audio) {
+            if (scoreSwitch.has(x,y)) mix.classic = !mix.classic;
             if (nightSwitch.has(x,y)) mix.night=!mix.night;
             if (focusSwitch.has(x,y)) mix.focus=!mix.focus;
             if (toggle(Master).has(x, y))
@@ -835,12 +843,17 @@ void Settings::draw(HUD &ui, Renderer &r) {
             frame(b, on ? p.ink : over(b) && !resetting ? p.disabled : p.paper, p.ink);
             ui.center(x+b.x+b.w/2,b.y+31,std::string(name)+(on ? "  ON" : "  OFF"),18,on?p.paper:p.ink);
         };
+        frame(scoreSwitch, over(scoreSwitch) && !resetting ? p.disabled : p.paper, p.ink);
+        ui.center(x + scoreSwitch.x + scoreSwitch.w / 2, scoreSwitch.y + 26,
+                  mix.classic ? "<  CLASSIC  >" : "<  MACH CUT IVb  >", 17, p.ink);
         choice(nightSwitch,"NIGHT MIX",mix.night);
         choice(focusSwitch,"RADIO FOCUS",mix.focus);
         if (resetting)
             ui.text(x,656,"RESET MIX AND UNMUTE?",18,p.ink);
         else if (muted || master == 0)
             ui.text(x,656,"MASTER MUTED",18,p.ink);
+        else if (over(scoreSwitch))
+            ui.text(x,656,"Switch soundtrack",16,p.ink);
         else if (over(nightSwitch))
             ui.text(x,656,"Soften loud peaks and steady engine noise",16,p.ink);
         else if (over(focusSwitch))

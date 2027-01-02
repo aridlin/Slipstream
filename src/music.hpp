@@ -12,7 +12,7 @@ struct ScoreFlight {
 class Music {
   public:
     void control(float speed, int chain, float progress, int flags, int state, bool muted,
-                 std::uint32_t seed, ScoreFlight flight = {});
+                 std::uint32_t seed, ScoreFlight flight = {}, bool classic = false);
     void mix(float &l, float &r);
 
   private:
@@ -36,11 +36,11 @@ class Music {
     std::array<Voice, 48> voices{};
     std::array<Reflection, 4> room{};
     int section = -1, events = 0, clean = 0;
-    std::uint32_t seed = 0, rng = 1, pulse = 0, resumeBar = 0;
+    std::uint32_t seed = 0, rng = 1, pulse = 0;
     double untilNext = 0;
     float kickDrop=0, detector=0;
     float dynamics = 0, target = 0, master = 0, bus = 0;
-    bool paused = false, silent = false;
+    bool classicScore = false, silent = false;
     float random();
     void play(int part, int note, float gain, float seconds, float pan, float delay = 0);
     void perform();

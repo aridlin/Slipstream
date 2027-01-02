@@ -1408,20 +1408,21 @@ struct App {
                 turb = n;
             }
         }
-        if (hud.offer.active() || world.room >= 0 || world.ending >= 11.4f) {
-            sound.volumes(hud.settings.master, 0, hud.settings.effects, 0, hud.settings.mix);
+        const bool quietRoom = hud.offer.active() || world.room >= 0 || world.ending >= 11.4f;
+        const int state = quietRoom || mode == Mode::Paused || hud.wires.open ? 2
+                        : mode == Mode::Menu || mode == Mode::Supplies       ? 0
+                        : mode == Mode::Shop                                 ? 3
+                        : mode == Mode::Finish                               ? 4
+                        : game.dead                                          ? 5
+                                                                             : 1;
+        float back = 0;
+        if (quietRoom) {
             sound.quietRoom();
         } else {
             sound.enemies(game);
-            int state = mode == Mode::Menu || mode == Mode::Supplies ? 0
-                        : mode == Mode::Paused || hud.wires.open     ? 2
-                        : mode == Mode::Shop                         ? 3
-                        : mode == Mode::Finish                       ? 4
-                        : game.dead                                  ? 5
-                                                                     : 1;
             world.rewindPhase = rewind.active && mode == Mode::Running ? rewind.phase : -1;
             world.rewindSeconds = rewind.seconds;
-            float back = world.rewindPhase < 0 ? 0 : sinf(world.rewindPhase * 3.14159265f);
+            back = world.rewindPhase < 0 ? 0 : sinf(world.rewindPhase * 3.14159265f);
             if (world.opening >= 0) {
                 float t = world.opening;
                 back = ease((t - 3.98f) / .33f) * (1 - ease((t - 4.58f) / .5f));
@@ -1432,11 +1433,13 @@ struct App {
                 back = max(.44f, back);
             if (world.ending >= 0)
                 back = ease((world.ending - 8.55f) / 1.9f);
-            sound.volumes(hud.settings.master, hud.settings.music * (1 - back * .79f),
-                          hud.settings.effects * (1 - back * .22f), back, hud.settings.mix);
-            sound.score(game.speed, game.chain, game.last / float(game.fleet.size() - 1), notes, state,
-                        hud.quiet, game.seed);
-            notes = 0;
+        }
+        sound.volumes(hud.settings.master, hud.settings.music,
+                      hud.settings.effects * (1 - back * .22f), back, hud.settings.mix);
+        sound.score(game.speed, game.chain, game.last / float(game.fleet.size() - 1), notes, state,
+                    hud.quiet, game.seed);
+        notes = 0;
+        if (!quietRoom) {
             sound.turbine(turb, throttle);
             sound.update(frameTime, game.speed, game.floor < 0, prox,
                          mode == Mode::Running || world.ending >= 0);
