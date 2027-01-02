@@ -21,6 +21,7 @@ credits = (
       for p in sorted((root / 'assets' / folder).glob('*.txt'))),
     'assets/THREATS.txt', 'assets/TRANSPORT.txt', 'assets/RUNNER.txt',
     'assets/Barlow-LICENSE', 'assets/Plex-LICENSE', 'tooling/telemetry/README.md', 'tooling/preview.md',
+    'tooling/steamvr.md', 'tooling/android/quest/Quest-2.md',
 )
 toolchain = Path(os.environ.get('WIN_TOOLCHAIN_ROOT', '/usr'))
 licenses = toolchain / 'share/licenses'
